@@ -1,0 +1,54 @@
+[package]
+name = "rs-lua"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "MIT"
+publish = false
+
+[lib]
+name = "rs_lua"
+crate-type = ["rlib", "staticlib"]
+
+[workspace]
+members = ["rust-macros"]
+default-members = ["."]
+
+[dependencies]
+rs-lua-rust-macros = { path = "rust-macros", optional = true }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = "thin"
+
+[profile.native-release]
+inherits = "release"
+panic = "unwind"
+
+[features]
+default = ["rust-api"]
+full = ["rust-api", "c-api"]
+c-api = []
+rust-api = []
+rust-macros = ["rust-api", "dep:rs-lua-rust-macros"]
+plain-dispatch = []
+vm-profile = ["c-api"]
+stack-probe = ["c-api"]
+api-probe = ["stack-probe"]
+reserved-global = []
+gc-param-probe = ["c-api"]
+proto-probe = ["c-api"]
+
+[[bin]]
+name = "luac"
+path = "src/cli/luac.rs"
+
+[[bin]]
+name = "lua"
+path = "src/cli/lua.rs"
+required-features = ["c-api"]
+
+[[example]]
+name = "native_stream"
+required-features = ["rust-api"]

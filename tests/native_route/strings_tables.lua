@@ -1,0 +1,13 @@
+-- The host counts guard entries. Avoid even assert() on the success path.
+local t = table.create(4, 0)
+table.insert(t, 'b')
+table.insert(t, 1, 'a')
+table.move(t, 1, 2, 3)
+local tail = table.remove(t)
+local a, b, c = table.unpack(t)
+local s = string.format('%s%s%s%s', a, b, c, tail)
+local n = string.unpack('<I4', string.pack('<I4', 65))
+local i = string.find(s, 'ba')
+return string.reverse(string.upper(s)) .. string.char(n)
+    .. string.lower(string.sub('ABC', i)) .. string.match('42', '%d+')
+    .. string.packsize('<I4') .. string.byte(s) .. string.len(s)

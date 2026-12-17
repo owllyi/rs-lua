@@ -1,0 +1,791 @@
+use super::lresume::{Activation, FORWARD, Next, SELF_CLOSE};
+use super::{lhooks, lstate::lua_State};
+use crate::{defs::lobject::TValue, ffi::lua::*};
+use std::{ffi::c_int, mem::MaybeUninit};
+
+/// Suspended Lua and C callers, including re-entry through a hook.
+/// Every object they own remains rooted below the current stack top.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CallInfo {
+    pub func: usize,
+    pub base: usize,
+    // Bound bytecode registers independently of temporary space granted to
+    // a suspended hook or active C function. Both are stack indices,
+    // bounded by ERROR_STACK_SIZE.
+    pub limit: u32,
+    pub grant_top: u32,
+    pub pc: usize,
+    pub wanted: c_int,
+    pub tail: bool,
+    pub extraargs: u8,
+}
+
+impl CallInfo {
+    pub(super) fn reserved_top(&self) -> usize {
+        self.limit.max(self.grant_top) as usize
+    }
+
+    pub(super) fn visible_top(&self) -> usize {
+        // A C frame's spare capacity is not part of its arguments or
+        // results. A hook may only expose the registers of a Lua frame.
+        if self.limit == 0 {
+            0
+        } else {
+            self.reserved_top()
+        }
+    }
+}
+
+/// Only the current frame and suspended callers use this representation.
+/// VM locals keep usize indices. All live function slots fit in 21 bits,
+/// including the emergency stack and the slots reserved for error handling.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SavedCall {
+    func_flags: u32,
+    pub base: u32,
+    pub limit: u32,
+    pub grant_top: u32,
+    pub pc: u32,
+    pub wanted: c_int,
+}
+const FUNC_BITS: u32 = 21;
+const TAIL: u32 = 1 << (FUNC_BITS + 8);
+
+impl CallInfo {
+    #[inline]
+    pub(super) fn save(self) -> SavedCall {
+        debug_assert!(self.func < 1 << FUNC_BITS);
+        debug_assert!(u32::try_from(self.base).is_ok());
+        // Bytecode lengths are bounded by a C int in both readers.
+        debug_assert!(u32::try_from(self.pc).is_ok());
+        SavedCall {
+            func_flags: self.func as u32
+                | (u32::from(self.extraargs) << FUNC_BITS)
+                | if self.tail { TAIL } else { 0 },
+            base: self.base as u32,
+            limit: self.limit,
+            grant_top: self.grant_top,
+            pc: self.pc as u32,
+            wanted: self.wanted,
+        }
+    }
+}
+
+impl SavedCall {
+    #[inline]
+    pub(super) fn load(self) -> CallInfo {
+        CallInfo {
+            func: (self.func_flags & ((1 << FUNC_BITS) - 1)) as usize,
+            base: self.base as usize,
+            limit: self.limit,
+            grant_top: self.grant_top,
+            pc: self.pc as usize,
+            wanted: self.wanted,
+            tail: self.func_flags & TAIL != 0,
+            extraargs: (self.func_flags >> FUNC_BITS) as u8,
+        }
+    }
+}
+
+/// The two columns have independent depths. Lua-to-Lua calls save only a
+/// caller. A yieldable host boundary can suspend even without a parent.
+/// Neither column holds references into the movable value stack.
+struct FrameSlot {
+    caller: MaybeUninit<SavedCall>,
+    activation: MaybeUninit<Activation>,
+}
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<FrameSlot>() == 64);
+
+#[derive(Default)]
+pub(crate) struct CallStack {
+    data: *mut FrameSlot,
+    capacity: u32,
+    // Only this module can increase either length. Each such write
+    // follows initialization of the corresponding slot.
+    len: u32,
+    activations: u32,
+    // A yield count is consumed by resume_thread. A recovery status is
+    // consumed by recover before the continuation can yield again.
+    pub(super) transfer: c_int,
+}
+impl lua_State {
+    /// Keep the retryable allocation separate from committing a frame.
+    /// In particular, a failed growth cannot change the visible depth.
+    #[inline]
+    pub(crate) fn reserve_call(&mut self) -> Option<()> {
+        if !self.calls.has_space() {
+            self.try_alloc(|s| {
+                let alloc = s.alloc;
+                s.calls.grow(&alloc).then_some(())
+            })?;
+        }
+        Some(())
+    }
+
+    #[inline]
+    pub(super) fn save_caller(&mut self, frame: SavedCall) -> Option<()> {
+        self.reserve_call()?;
+        let calls = &mut self.calls;
+        // SAFETY: reserve_call ensured a spare slot, and no allocation or
+        // callback occurs between that check and the write.
+        unsafe { (*calls.data.add(calls.len())).caller.write(frame) };
+        calls.len += 1;
+        Some(())
+    }
+
+    #[inline]
+    pub(super) fn activation_would_grow(&self) -> bool {
+        self.co.active() && self.calls.activations == self.calls.capacity
+    }
+
+    #[inline]
+    pub(super) fn save_activation(&mut self, frame: Activation) -> Option<()> {
+        if self.calls.activations == self.calls.capacity {
+            self.try_alloc(|s| {
+                let alloc = s.alloc;
+                s.calls.grow(&alloc).then_some(())
+            })?;
+        }
+        // SAFETY: growth succeeded. An activation write cannot invalidate
+        // the caller column, even when the two depths are equal.
+        unsafe {
+            (*self.calls.data.add(self.calls.activations as usize))
+                .activation
+                .write(frame)
+        };
+        self.calls.activations += 1;
+        Some(())
+    }
+
+    #[inline]
+    pub(super) fn last_activation(&mut self) -> &mut Activation {
+        assert!(self.calls.activations > 0);
+        // SAFETY: the committed activation prefix is initialized and every
+        // capacity change retains it. The borrow forbids a concurrent resize.
+        unsafe {
+            (*self.calls.data.add(self.calls.activations as usize - 1))
+                .activation
+                .assume_init_mut()
+        }
+    }
+
+    #[inline]
+    pub(super) fn set_next(&mut self, next: Next) {
+        self.last_activation().next = next;
+    }
+    fn closing(&mut self) -> bool {
+        self.calls.activations != 0 && matches!(self.last_activation().next, Next::Closing(_))
+    }
+}
+
+impl CallStack {
+    #[inline]
+    pub(super) fn storage_bytes(&self) -> usize {
+        self.capacity as usize * size_of::<FrameSlot>()
+    }
+
+    #[inline]
+    pub(crate) fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    #[inline]
+    pub(super) fn has_activation(&self) -> bool {
+        self.activations != 0
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.len = 0;
+        self.activations = 0;
+        self.transfer = 0;
+    }
+
+    #[inline]
+    pub(super) fn truncate(&mut self, depth: u32) {
+        assert!(depth <= self.len);
+        self.len = depth;
+    }
+
+    #[inline]
+    fn live(&self) -> u32 {
+        self.len.max(self.activations)
+    }
+
+    #[inline]
+    pub(super) fn has_space(&self) -> bool {
+        self.len < self.capacity
+    }
+
+    // Reserve before taking ownership of the next pending __gc. Running
+    // the finalizer itself and making one nested call need two free frames.
+    pub(super) fn reserve_finalizer(&mut self, alloc: &super::lmem::Allocator) -> bool {
+        while self.capacity - self.len < 2 {
+            if !self.grow(alloc) {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[cold]
+    fn grow(&mut self, alloc: &super::lmem::Allocator) -> bool {
+        // Most suspended coroutines have only a Lua frame and a yield frame.
+        let Some(cap) = self.capacity.checked_mul(2) else {
+            return false;
+        };
+        let cap = cap.max(1);
+        let data = unsafe { alloc.resize(self.data, self.capacity as usize, cap as usize) };
+        if data.is_null() {
+            return false;
+        }
+        self.data = data;
+        self.capacity = cap;
+        true
+    }
+    #[inline]
+    pub fn pop(&mut self) -> CallInfo {
+        assert!(self.len > 0);
+        self.len -= 1;
+        // SAFETY: the former last caller is initialized until overwritten.
+        unsafe { (*self.data.add(self.len())).caller.assume_init().load() }
+    }
+    pub fn get(&self, index: usize) -> Option<CallInfo> {
+        self.saved(index).map(SavedCall::load)
+    }
+    #[inline]
+    pub(super) fn saved(&self, index: usize) -> Option<SavedCall> {
+        // SAFETY: only the committed caller prefix may be read.
+        (index < self.len()).then(|| unsafe { (*self.data.add(index)).caller.assume_init() })
+    }
+    // Match luaE_shrinkCI after an error: retain every other spare frame
+    // (including the first) for future protected calls. Full collections and
+    // explicit resets can release the rest once the state is quiescent.
+    pub(super) fn shrink_spare(&mut self, alloc: super::lmem::Allocator) {
+        let live = self.live();
+        // Shrinking a small spare block would make throwing an ordinary
+        // error allocate again. Keep the same floor as a full collection.
+        if self.capacity <= 16 {
+            return;
+        }
+        let cap = live + (self.capacity - live).div_ceil(2);
+        if cap < self.capacity {
+            // SAFETY: all live frames fit, and no frame address survives
+            // resizing. A failed shrink preserves the original allocation.
+            let data = unsafe { alloc.resize(self.data, self.capacity as usize, cap as usize) };
+            if !data.is_null() {
+                self.data = data;
+                self.capacity = cap;
+            }
+        }
+    }
+
+    // Frames are accessed by index. A failed shrink leaves the old buffer valid.
+    pub(super) fn trim(&mut self, alloc: super::lmem::Allocator) {
+        let live = self.live();
+        if self.capacity > 3 * live.max(32) {
+            let cap = (2 * live).max(16);
+            let data = unsafe { alloc.resize(self.data, self.capacity as usize, cap as usize) };
+            if !data.is_null() {
+                self.data = data;
+                self.capacity = cap;
+            }
+        }
+    }
+    pub fn release(&mut self, alloc: super::lmem::Allocator) {
+        if self.capacity > 0 {
+            unsafe {
+                alloc.resize(self.data, self.capacity as usize, 0);
+            }
+        }
+        *self = Self::default();
+    }
+}
+
+fn fail(s: &mut lua_State, func: usize, code: c_int, obj: TValue) -> c_int {
+    s.top = func;
+    s.push(obj);
+    code
+}
+
+/// Copy only live results, moving left in ascending order so overlapping
+/// ranges keep their source values and the destination close links survive.
+/// The caller chooses whether to pad to a result count or a frame limit.
+#[inline]
+pub(crate) fn copy_results(s: &mut lua_State, func: usize, actual: usize, wanted: c_int) {
+    let count = match wanted {
+        LUA_MULTRET => actual,
+        n => actual.min(n as usize),
+    };
+    let src = s.top - actual;
+    match count {
+        0 => {}
+        1 => s.put(func, s.slot(src)),
+        _ => {
+            for i in 0..count {
+                s.put(func + i, s.slot(src + i))
+            }
+        }
+    }
+    s.top = func + count;
+}
+
+#[inline(always)]
+fn moveresults(s: &mut lua_State, func: usize, actual: usize, wanted: c_int) {
+    // Fixed zero/one-result calls never need a copy loop or a padding
+    // pass. Read the live stack only after hooks and closes have finished.
+    if wanted == 0 {
+        s.top = func;
+        return;
+    }
+    if wanted == 1 {
+        let value = if actual == 0 {
+            TValue::NIL
+        } else {
+            s.slot(s.top - actual)
+        };
+        s.put(func, value);
+        s.top = func + 1;
+        return;
+    }
+    copy_results(s, func, actual, wanted);
+    if wanted != LUA_MULTRET && actual < wanted as usize {
+        let end = func + wanted as usize;
+        s.clear_slots(s.top, end);
+        s.top = end;
+    }
+}
+
+/// Resolve nested __call values before deciding between an iterative Lua
+/// frame, a tail call or a protected host call. Lua reserves four bits
+/// for the argument count introduced by these conversions.
+#[cold]
+pub(crate) fn tryfuncTM(s: &mut lua_State, func: usize) -> Result<(), c_int> {
+    use super::ltm::TM_CALL;
+    use super::lvm::runtime::error;
+    for n in 0..=15 {
+        let obj = s.slot(func);
+        let Some(tm) = s.luaT_gettmbyobj(obj, TM_CALL) else {
+            return Err(super::ltm::type_error(
+                s,
+                obj,
+                b"call",
+                Some(lhooks::Operand::Call),
+            ));
+        };
+        if n == 15 {
+            break;
+        }
+        s.check_stack(1)?;
+        for at in (func..s.top).rev() {
+            s.put(at + 1, s.slot(at))
+        }
+        s.top += 1;
+        s.put(func, tm);
+        if tm.tt & 15 == LUA_TFUNCTION {
+            return Ok(());
+        }
+    }
+    Err(error(s, b"'__call' chain too long"))
+}
+
+// An internal call may return through several Rust and C guards before
+// reaching its protected boundary. One runtime error is transformed only
+// once. The marker is consumed at that boundary and never exported.
+pub(super) const HANDLED: c_int = 0x100 | LUA_ERRRUN;
+pub(crate) fn public_status(code: c_int) -> c_int {
+    if code == HANDLED { LUA_ERRRUN } else { code }
+}
+#[cold]
+pub(super) unsafe fn luaG_errormsg(l: *mut lua_State) -> c_int {
+    let s = unsafe { &mut *l };
+    let at = s.top - 1;
+    let obj = s.slot(at);
+    if obj.tt == (LUA_VSHRSTR | 64) && obj.raw_equal(s.heap.memerrmsg) {
+        // lua_error raised an existing object. Preserve this caller-owned
+        // slot and supply the separate result normally pushed by memory().
+        if s.co.unprotected() {
+            s.push(obj);
+        }
+        return LUA_ERRMEM;
+    }
+    if let Some(slot) = s.errfunc {
+        if let Err(status) = s.check_stack(1) {
+            return status;
+        }
+        s.put(at, s.slot((slot.get() - 1) as usize));
+        s.push(obj);
+        s.co.blocked += 1;
+        let status = unsafe { luaD_call(l, 1, 1) };
+        unsafe {
+            (*l).co.blocked -= 1;
+        }
+        if status != LUA_OK {
+            return status;
+        }
+    }
+    let s = unsafe { &mut *l };
+    if s.slot(at).tt == LUA_TNIL {
+        let Some(msg) = s.luaS_newlstr(b"<no error object>") else {
+            s.put(at, s.heap.memerrmsg);
+            return LUA_ERRMEM;
+        };
+        s.put(at, msg)
+    }
+    HANDLED
+}
+
+/// No protected boundary remains on this thread. A direct lua_error
+/// bypassed finish_call, so normalize its object exactly once. Close
+/// methods can replace both the error object and its status.
+#[cfg(feature = "c-api")]
+pub(crate) unsafe fn luaD_unprotected(l: *mut lua_State, mut status: c_int) {
+    if status == LUA_ERRRUN {
+        status = unsafe { luaG_errormsg(l) };
+    }
+    unsafe { (*l).status = public_status(status) };
+    let final_status = unsafe { super::lresume::rs_closethread(l, std::ptr::null_mut()) };
+    unsafe { (*l).status = final_status };
+}
+
+pub(crate) unsafe fn luaD_pcall(
+    l: *mut lua_State,
+    nargs: c_int,
+    wanted: c_int,
+    errfunc: c_int,
+) -> c_int {
+    let s = unsafe { &mut *l };
+    let old = s.errfunc;
+    s.errfunc = s.error_slot(errfunc);
+    let status = unsafe { protected_call(l, nargs, wanted) };
+    unsafe { (*l).errfunc = old };
+    status
+}
+
+// A load reader runs under the parser's protected boundary. Lua 5.5.1
+// passes L->errfunc to luaD_pcall so the surrounding handler still applies.
+pub(crate) unsafe fn protected_call(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
+    let s = unsafe { &mut *l };
+    s.co.blocked += 1;
+    s.co.protected += 1;
+    let status = unsafe { luaD_call(l, nargs, wanted) };
+    unsafe {
+        (*l).co.protected -= 1;
+        (*l).co.blocked -= 1;
+        if status != LUA_OK {
+            (*l).restore_stack_limit();
+        }
+    }
+    public_status(status)
+}
+/// A synchronous native caller cannot keep a Rust or C stack frame across
+/// a yield. This also applies when calling Lua from a line or count hook:
+/// only the low-level hook itself may request suspension.
+pub(crate) unsafe fn luaD_callnoyield(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
+    unsafe { (*l).co.blocked += 1 };
+    let status = unsafe { luaD_ccall(l, nargs, wanted) };
+    unsafe { (*l).co.blocked -= 1 };
+    status
+}
+
+pub(crate) unsafe fn luaD_call(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
+    // The VM and the return-time close path can both be resumed.
+    let s = unsafe { &mut *l };
+    if s.co.active() && s.hooks.current.limit == 0 && !s.closing() {
+        return unsafe { luaD_callnoyield(l, nargs, wanted) };
+    }
+    unsafe { luaD_ccall(l, nargs, wanted) }
+}
+
+pub(super) const MAX_C_CALLS: u16 = 200;
+
+/// Native re-entry consumes a C call until it returns or yields. The VM's
+/// direct CALL and TAILCALL already run inside the current native entry.
+pub(super) unsafe fn luaD_ccall(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
+    let s = unsafe { &mut *l };
+    s.co.ncalls += 1;
+    let status = if s.co.ncalls == MAX_C_CALLS || s.co.ncalls >= MAX_C_CALLS / 10 * 11 {
+        unsafe { cstack_overflow(l, nargs) }
+    } else {
+        unsafe { luaD_call_tm(l, nargs, wanted) }
+    };
+    unsafe { (*l).co.ncalls -= 1 };
+    status
+}
+
+/// The first overflow is an ordinary runtime error. Reserve another 10% of
+/// the native call budget for its message handler, then stop without calling
+/// the handler again if those calls overflow too.
+#[cold]
+unsafe fn cstack_overflow(l: *mut lua_State, nargs: c_int) -> c_int {
+    let s = unsafe { &mut *l };
+    let func = s.top - (nargs as usize + 1);
+    if s.co.ncalls != MAX_C_CALLS {
+        return if let Some(obj) = s.luaS_newlstr(b"error in error handling") {
+            fail(s, func, LUA_ERRERR, obj)
+        } else {
+            fail(s, func, LUA_ERRMEM, s.heap.memerrmsg)
+        };
+    }
+    let status = super::lvm::runtime::error(s, b"C stack overflow");
+    let status = if status == LUA_ERRRUN {
+        unsafe { luaG_errormsg(l) }
+    } else {
+        status
+    };
+    let s = unsafe { &mut *l };
+    fail(s, func, status, s.slot(s.top - 1))
+}
+
+#[cold]
+unsafe fn entry_error(l: *mut lua_State, func: usize, code: c_int) -> c_int {
+    let status = if code == LUA_ERRRUN {
+        unsafe { luaG_errormsg(l) }
+    } else {
+        code
+    };
+    let s = unsafe { &mut *l };
+    if s.co.unprotected() {
+        // No callee frame exists to unwind. check_stack and tryfuncTM
+        // already left the error object above the original arguments.
+        return status;
+    }
+    fail(s, func, status, s.slot(s.top - 1))
+}
+
+#[cold]
+fn entry_memory(s: &mut lua_State, func: usize) -> c_int {
+    if s.co.unprotected() {
+        // Keep the original function and arguments rooted. The reserved
+        // message doubles as the result to be moved out by the resumer.
+        super::lvm::runtime::memory(s)
+    } else {
+        fail(s, func, LUA_ERRMEM, s.heap.memerrmsg)
+    }
+}
+
+#[inline]
+fn enter_call(
+    s: &mut lua_State,
+    func: usize,
+    wanted: c_int,
+    extraargs: u8,
+    next: Next,
+) -> Option<Activation> {
+    let base = s.base;
+    let watermark = lhooks::enter(s, func, extraargs)?;
+    let activation = Activation {
+        base: base as u32,
+        func: func as u32,
+        wanted,
+        watermark,
+        next,
+    };
+    // Commit both frames before hooks or user code can observe them.
+    if s.co.active() && s.save_activation(activation).is_none() {
+        lhooks::leave(s, watermark);
+        return None;
+    }
+    s.base = func + 1;
+    s.depth += 1;
+    Some(activation)
+}
+
+unsafe fn luaD_call_tm(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
+    let s = unsafe { &mut *l };
+    let top = s.top;
+    let func = top - (nargs as usize + 1);
+    if s.slot(func).tt & 15 != LUA_TFUNCTION
+        && let Err(code) = tryfuncTM(s, func)
+    {
+        return unsafe { entry_error(l, func, code) };
+    }
+    let extraargs = (s.top - top) as u8;
+    let f = s.slot(func);
+    if let Some(c) = f.as_c_function() {
+        return unsafe { luaD_call_c(l, func, wanted, extraargs, c) };
+    }
+    let Some(activation) = enter_call(s, func, wanted, extraargs, Next::Lua) else {
+        return entry_memory(s, func);
+    };
+    let nargs = s.top - s.base;
+    let result = unsafe { super::lvm::runtime::luaV_execute(l, f, nargs) };
+    unsafe { finish_call(l, activation, result) }
+}
+
+/// CALL and TAILCALL have resolved __call and identified the C function.
+/// Carry that value across preparation, keeping its closure rooted in the
+/// original function slot. Stack growth cannot invalidate a function pointer.
+pub(super) unsafe fn luaD_call_c(
+    l: *mut lua_State,
+    func: usize,
+    wanted: c_int,
+    extraargs: u8,
+    c: lua_CFunction,
+) -> c_int {
+    let s = unsafe { &mut *l };
+    if let Err(status) = s.check_stack(LUA_MINSTACK) {
+        return unsafe { entry_error(l, func, status) };
+    }
+    let next = Next::Callback {
+        k: None,
+        ctx: 0,
+        handler: None,
+    };
+    let Some(activation) = enter_call(s, func, wanted, extraargs, next) else {
+        return entry_memory(s, func);
+    };
+    let nargs = s.top - s.base;
+    // No &mut lua_State and no pointer to a stack slot crosses this call.
+    let result = unsafe { lhooks::call_c(l, c, nargs) };
+    unsafe { finish_call(l, activation, result) }
+}
+
+/// A native return is observable only after every pending close succeeds.
+/// This is also the completion path for resumed callbacks and suspended closes.
+#[inline]
+unsafe fn finish_c(l: *mut lua_State, func: usize, count: usize) -> Result<usize, c_int> {
+    let s = unsafe { &mut *l };
+    if s.tbclist() > func {
+        if s.co.active() {
+            s.set_next(Next::Closing(Ok(count)));
+        }
+        unsafe { super::lfunc::luaF_close(l, func + 1, LUA_OK)? };
+    }
+    let s = unsafe { &*l };
+    if s.hooks.returns() && count <= s.top - s.base {
+        unsafe { lhooks::on_return(l, s.top - count, count)? };
+    }
+    Ok(count)
+}
+
+#[inline(always)]
+pub(super) unsafe fn finish_call(
+    l: *mut lua_State,
+    activation: Activation,
+    mut result: Result<usize, c_int>,
+) -> c_int {
+    let Activation {
+        base,
+        func,
+        wanted,
+        watermark,
+        ..
+    } = activation;
+    let (base, func) = (base as usize, func as usize);
+    if let Ok(count) = result
+        && unsafe { (*l).hooks.current.limit == 0 }
+    {
+        result = unsafe { finish_c(l, func, count) };
+    }
+    if let Err(code @ (LUA_YIELD | SELF_CLOSE | FORWARD)) = result {
+        return code;
+    }
+    if result == Err(LUA_ERRRUN) && unsafe { (*l).top } > func + 1 {
+        result = Err(unsafe { luaG_errormsg(l) });
+    }
+    let s = unsafe { &mut *l };
+    // An unprotected resume error preserves the failing stack. Pending
+    // variables close only when the host explicitly closes this thread.
+    if let Err(status) = result
+        && s.co.unprotected()
+    {
+        return status;
+    }
+    if s.tbclist() > func {
+        // A protected error unwinds to its caller *before* running __close.
+        // Keep the slots rooted, but hide abandoned frames from debug APIs.
+        // A suspended closer may have already restored this checkpoint.
+        if result.is_err() && s.calls.len() >= watermark.stop() {
+            lhooks::leave(s, watermark);
+            s.base = base;
+        }
+        if s.co.active() {
+            s.set_next(Next::Closing(result));
+        }
+        if let Err(status) =
+            unsafe { super::lfunc::luaF_close(l, func + 1, result.err().unwrap_or(LUA_OK)) }
+        {
+            if matches!(status, LUA_YIELD | SELF_CLOSE | FORWARD)
+                || unsafe { (*l).co.unprotected() }
+            {
+                return status;
+            }
+            result = Err(status)
+        }
+    } else if !s.openupval.is_null() {
+        s.luaF_closeupval(func + 1)
+    }
+    let s = unsafe { &mut *l };
+    if s.co.active() {
+        assert!(s.calls.has_activation());
+        s.calls.activations -= 1;
+    }
+    if result.is_ok() || s.calls.len() >= watermark.stop() {
+        lhooks::leave(s, watermark);
+        s.base = base;
+    }
+    s.depth -= 1;
+    match result {
+        Ok(count) if count < s.top - func => {
+            moveresults(s, func, count, wanted);
+            LUA_OK
+        }
+        Ok(_) => fail(s, func, LUA_ERRRUN, TValue::NIL),
+        Err(status) => {
+            let obj = if s.top > func + 1 {
+                s.slot(s.top - 1)
+            } else {
+                TValue::NIL
+            };
+            fail(s, func, status, obj)
+        }
+    }
+}
+
+#[cfg(feature = "stack-probe")]
+#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+unsafe extern "C" fn rs_test_resetci(l: *mut lua_State) -> bool {
+    // SAFETY: synchronous probe. Frames are indices, and only inactive
+    // storage may be removed. A failed resize leaves the old block intact.
+    let s = unsafe { &mut *l };
+    let alloc = s.alloc;
+    let calls = &mut s.calls;
+    let live = calls.live();
+    if live == calls.capacity {
+        return true;
+    }
+    if live == 0 {
+        calls.release(alloc);
+        return true;
+    }
+    let data = unsafe { alloc.resize(calls.data, calls.capacity as usize, live as usize) };
+    if data.is_null() {
+        return false;
+    }
+    calls.data = data;
+    calls.capacity = live;
+    true
+}
+
+/// Isolate a synchronous native operation that may invoke a metamethod.
+/// No outer Lua message handler can intercept a failure returned to Rust.
+#[cfg(feature = "rust-api")]
+pub(crate) unsafe fn native_protected<T>(
+    l: *mut lua_State,
+    op: impl FnOnce(*mut lua_State) -> Result<T, c_int>,
+) -> Result<T, c_int> {
+    let s = unsafe { &mut *l };
+    let handler = s.errfunc.take();
+    s.co.blocked += 1;
+    s.co.protected += 1;
+    let result = op(l);
+    let s = unsafe { &mut *l };
+    s.co.protected -= 1;
+    s.co.blocked -= 1;
+    s.errfunc = handler;
+    if result.is_err() {
+        s.restore_stack_limit();
+    }
+    result.map_err(public_status)
+}

@@ -1,0 +1,45 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from perf_gate import PACKAGES, read_samples, summarize
+
+
+class PerformanceGate(unittest.TestCase):
+    def test_noise_and_regression(self):
+        for count, expected in [(9, False), (10, True)]:
+            rows = [dict(c=100, before=100, after=111 if i < count else 105)
+                    for i in range(12)]
+            self.assertEqual(summarize(rows)[1:], (1.11, 1.11, count, expected))
+
+    def test_median_of_paired_ratios(self):
+        rows = [dict(c=c, before=c, after=a)
+                for c, a in [(1, 2), (10, 10), (100, 200)]] * 4
+        self.assertEqual(summarize(rows)[1:3], (2, 2))
+
+    def test_invalid_data(self):
+        header = "package,round,c,before,after,checksum\n"
+        row = "dkjson/pipeline,1,1,1,1,42\n"
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "pipeline.csv"
+            for extra, error in [("", "incomplete"), (row, "Invalid sample"),
+                                 ("dkjson/pipeline,2,1,1,nan,42\n", "Invalid sample"),
+                                 ("dkjson/pipeline,2,1,1,1,43\n", "inconsistent")]:
+                path.write_text(header + row + extra)
+                with self.assertRaisesRegex(ValueError, error):
+                    list(read_samples(path, True))
+
+    def test_seeded_inputs(self):
+        header = "package,round,c,before,after,checksum,seed,bytes,payload_sha256\n"
+        rows = "".join(
+            f"{pkg}/pipeline,{i+1},1,1,1,42,{(i * 0x9e3779b9) & 0xffffffff},5174,{'a'*64}\n"
+            for pkg in PACKAGES for i in range(12))
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "seeded.csv"
+            path.write_text(header + rows)
+            self.assertEqual(len(list(read_samples(path, True))), len(PACKAGES))
+            for old, new in [(",seed,", ","), (",0,5174,", ",1,5174,"),
+                             (",5174,", ",0,"), ("a"*64, "x"*64)]:
+                path.write_text((header + rows).replace(old, new, 1))
+                with self.assertRaisesRegex(ValueError, "seeded benchmark"):
+                    list(read_samples(path, True))

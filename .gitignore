@@ -1,0 +1,11 @@
+/target/
+
+# Local development
+**/__pycache__/
+*.py[cod]
+/.idea/
+/.vscode/
+.DS_Store
+/.env
+/.env.local
+/luac.out

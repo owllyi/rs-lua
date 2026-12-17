@@ -1,0 +1,43 @@
+-- Compare fixed result calls with and without call hooks.
+local function exercise()
+  math.randomseed(17,33)
+  local trace={}
+  local function save(x,y)
+    trace[#trace+1]=tostring(x)..'/'..tostring(y)
+  end
+  for i=1,200 do
+    local a,b=math.random()
+    save(a,b)
+    local c=math.random(0)
+    local d=math.random(i)
+    local e=math.random(-i,i)
+    save(c,d)
+    save(e,math.random(math.mininteger,math.maxinteger))
+    local ok=pcall(math.random,-1)
+    assert(not ok)
+    local v=math.random(1,1)
+    assert(v==1)
+    local x,y=utf8.offset('a中',2)
+    assert(x==2 and y==4)
+    x,y=utf8.len('a\255')
+    assert(not x and y==2)
+    x,y=utf8.len('a中')
+    assert(x==2 and y==nil)
+    assert(not pcall(function() local z=utf8.offset('a中',1,3) end))
+    assert(not pcall(function() local z=math.random(5,1) end))
+    local z=math.min(math.maxinteger,math.maxinteger-1)
+    assert(z==math.maxinteger-1)
+    local w=math.max(0.0,-0.0)
+    assert(1/w==math.huge)
+    assert(math.min('x','y')=='x')
+    assert(utf8.len(123)==3)
+  end
+  return table.concat(trace,';')
+end
+local plain=exercise()
+local hits=0
+debug.sethook(function() hits=hits+1 end,'c')
+local hooked=exercise()
+debug.sethook()
+assert(hits>1000 and plain==hooked)
+print(plain)
