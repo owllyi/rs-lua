@@ -2294,7 +2294,17 @@ pub(crate) mod runtime {
                 }
                 // Both entry and loop prefixes can load a raw table slot.
                 // A miss must leave the destination intact for __index.
-                OP_GETTABLE | OP_GETI | OP_GETFIELD if b < limit => {
+                OP_GETI if b < limit => {
+                    let object = s.slot(b);
+                    let index = i.c() as i64;
+                    let Some(value) = luaV_arrayget(object, index)
+                        .or_else(|| luaV_fastget(object, TValue::integer(index)))
+                    else {
+                        break;
+                    };
+                    s.put(a, value);
+                }
+                OP_GETTABLE | OP_GETFIELD if b < limit => {
                     let Some(key) = table_key(s, p, base, limit, i.op(), i.c()) else {
                         break;
                     };
@@ -2307,7 +2317,7 @@ pub(crate) mod runtime {
                         break;
                     }
                 }
-                OP_SETI if LOOP && c < limit && i.0 & (1 << 15) == 0 => {
+                OP_SETI if c < limit && i.0 & (1 << 15) == 0 => {
                     if !luaV_arrayset(s, s.slot(a), i.b() as i64, s.slot(c)) {
                         break;
                     }

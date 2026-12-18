@@ -37,3 +37,45 @@ for _,mode in ipairs{'incremental','generational'} do
   for i=1,256 do assert(t[i]==i) end
   print(mode,calls,#t)
 end
+
+-- Integer operands can address array slots, holes or hash entries.
+do
+  local function copy(src,dst)
+    dst[1]=src[2]
+    dst[0]=src[0]
+    dst[255]=src[255]
+    return dst[1],dst[0],dst[255]
+  end
+  local function check()
+    local src={1,false,[0]="zero",[255]="last"}
+    local dst={true}
+    local a,b,c=copy(src,dst)
+    assert(a==false and b=="zero" and c=="last")
+    src[2]=nil
+    dst[1]=nil
+    local reads,writes=0,0
+    setmetatable(src,{__index=function(_,k)
+      reads=reads+1
+      assert(k==2)
+      return coroutine.yield("read")
+    end})
+    setmetatable(dst,{__newindex=function(t,k,v)
+      writes=writes+1
+      assert(k==1 and v==17)
+      coroutine.yield("write")
+      rawset(t,k,v)
+    end})
+    local co=coroutine.create(function() return copy(src,dst) end)
+    local ok,v=coroutine.resume(co)
+    assert(ok and v=="read")
+    ok,v=coroutine.resume(co,17)
+    assert(ok and v=="write")
+    ok,a,b,c=coroutine.resume(co)
+    assert(ok and a==17 and b=="zero" and c=="last")
+    assert(reads==1 and writes==1)
+  end
+  check()
+  debug.sethook(function() end,"",1)
+  check()
+  debug.sethook()
+end
