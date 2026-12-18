@@ -2059,6 +2059,54 @@ pub(crate) mod runtime {
         Returned(usize),
     }
 
+    // The caller checks hooks and argument bounds. A miss must leave all
+    // stack slots and captured values unchanged for regular call dispatch.
+    #[inline]
+    fn try_leaf(s: &mut lua_State, a: usize, b: usize) -> Option<TValue> {
+        let next = s.slot(a).lua_closure()?;
+        // SAFETY: the stack roots the closure during this non-allocating call.
+        let proto = unsafe { &*(*next).prototype };
+        let op = proto.leaf()?;
+        if b <= usize::from(proto.params) {
+            return None;
+        }
+        match op.op() {
+            OP_SETUPVAL => {
+                unsafe { LClosure::captures(next).get(op.b()) }.and_then(|up| {
+                    // Commit only after both integer guards. Other
+                    // types still use the VM and its metamethods.
+                    let left = s.read_upval(up)?.as_integer()?;
+                    let right = s.slot(a + 1).as_integer()?;
+                    let sum = TValue::integer(left.wrapping_add(right));
+                    s.write_upval(up, sum)?;
+                    Some(sum)
+                })
+            }
+            OP_GETUPVAL => unsafe { LClosure::captures(next).get(op.b()) }
+                .and_then(|up| s.read_upval(up))
+                .and_then(|v| primitive(OP_ADD, s.slot(a + 1), v).ok().flatten()),
+            OP_GETFIELD | OP_GETI | OP_GETTABLE => {
+                let obj = s.slot(a + 1 + op.b());
+                table_key(s, proto, a + 1, a + b, op.op(), op.c())
+                    .and_then(|key| luaV_fastget(obj, key))
+            }
+            OP_NOT => Some(TValue::boolean(!s.slot(a + 1 + op.b()).truth())),
+            OP_RETURN1 => Some(s.slot(a + 1 + op.a())),
+            OP_LOADI => Some(TValue::integer(op.sbx())),
+            OP_LOADF => Some(TValue::float(op.sbx() as f64)),
+            OP_ADDI => primitive(
+                OP_ADD,
+                s.slot(a + 1 + op.b()),
+                TValue::integer(op.c() as i64 - 127),
+            )
+            .ok()
+            .flatten(),
+            _ => primitive(op.op(), s.slot(a + 1 + op.b()), s.slot(a + 1 + op.c()))
+                .ok()
+                .flatten(),
+        }
+    }
+
     // Execute a prefix in a prepared frame. No allocation, callback,
     // collection or hook is allowed inside this path. A failed guard
     // resumes checked dispatch at that instruction, preserving prior
@@ -2177,7 +2225,17 @@ pub(crate) mod runtime {
                         && s.top == limit =>
                 {
                     let Some(f) = s.slot(a).as_c_function() else {
-                        break;
+                        let Some(value) = try_leaf(s, a, i.b()) else {
+                            break;
+                        };
+                        count_vm!(Leaf);
+                        if i.c() > 1 {
+                            s.put(a, value);
+                        }
+                        s.top = a + usize::from(i.c() > 1);
+                        s.set_top(limit);
+                        pc += 1;
+                        continue;
                     };
                     s.top = a + i.b();
                     let wanted = i.c() - 1;
@@ -2364,6 +2422,16 @@ pub(crate) mod runtime {
                         _ => break,
                     };
                     s.put(a, TValue::integer(bitwise(op, lhs, rhs)));
+                    pc += 1;
+                }
+                OP_ADDK..=OP_MODK | OP_IDIVK if b < limit => {
+                    let Some(&k) = p.constants.get(i.c()) else {
+                        break;
+                    };
+                    let Ok(Some(v)) = primitive(i.op() - OP_ADDK + OP_ADD, s.slot(b), k) else {
+                        break;
+                    };
+                    s.put(a, v);
                     pc += 1;
                 }
                 OP_ADDI | OP_ADD | OP_SUB | OP_MUL
@@ -3437,53 +3505,7 @@ pub(crate) mod runtime {
                         let callee = unsafe { (*next).prototype };
                         if !cfg!(feature = "plain-dispatch")
                             && !s.hooks.enabled()
-                            // SAFETY: the stack roots the callee through this non-allocating lookup.
-                            && let proto = unsafe { &*callee }
-                            && let Some(op) = proto.leaf()
-                            // Fixed leaves read only their formal parameters. Extra
-                            // arguments are discarded when restoring the caller.
-                            && b > usize::from(proto.params)
-                            && let Some(v) = (match op.op() {
-                                OP_SETUPVAL => {
-                                    unsafe { LClosure::captures(next).get(op.b()) }.and_then(|up| {
-                                        // Commit only after both integer guards. Other
-                                        // types still use the VM and its metamethods.
-                                        let left = s.read_upval(up)?.as_integer()?;
-                                        let right = s.slot(a + 1).as_integer()?;
-                                        let sum = TValue::integer(left.wrapping_add(right));
-                                        s.write_upval(up, sum)?;
-                                        Some(sum)
-                                    })
-                                }
-                                OP_GETUPVAL => unsafe { LClosure::captures(next).get(op.b()) }
-                                    .and_then(|up| s.read_upval(up))
-                                    .and_then(|v| {
-                                        primitive(OP_ADD, s.slot(a + 1), v).ok().flatten()
-                                    }),
-                                OP_GETFIELD | OP_GETI | OP_GETTABLE => {
-                                    let obj = s.slot(a + 1 + op.b());
-                                    table_key(s, proto, a + 1, a + b, op.op(), op.c())
-                                        .and_then(|key| luaV_fastget(obj, key))
-                                }
-                                OP_NOT => Some(TValue::boolean(!s.slot(a + 1 + op.b()).truth())),
-                                OP_RETURN1 => Some(s.slot(a + 1 + op.a())),
-                                OP_LOADI => Some(TValue::integer(op.sbx())),
-                                OP_LOADF => Some(TValue::float(op.sbx() as f64)),
-                                OP_ADDI => primitive(
-                                    OP_ADD,
-                                    s.slot(a + 1 + op.b()),
-                                    TValue::integer(op.c() as i64 - 127),
-                                )
-                                .ok()
-                                .flatten(),
-                                _ => primitive(
-                                    op.op(),
-                                    s.slot(a + 1 + op.b()),
-                                    s.slot(a + 1 + op.c()),
-                                )
-                                .ok()
-                                .flatten(),
-                            })
+                            && let Some(v) = try_leaf(s, a, b)
                         {
                             count_vm!(Leaf);
                             // The leaf has already executed, including any upvalue

@@ -149,3 +149,31 @@ local function accumulator()
 end
 local add=accumulator()
 for i=1,1000 do assert(add(i)==i*(i+1)//2) end
+
+-- A failed constant operation after a leaf must never replay its side effects.
+do
+  local count = 0
+  local function bump(n) count = count + n; return count end
+  local function exercise(x)
+    bump(1)
+    local n, padding = bump(2)
+    local r = x % 7
+    return n, padding, r, x // 3
+  end
+  local n, padding, r, q = exercise(-8)
+  assert(n == 3 and padding == nil and r == 6 and q == -3)
+  local obj = setmetatable({}, {
+    __mod = function(_, k) return coroutine.yield(k) end,
+    __idiv = function(_, k) return coroutine.yield(k) end,
+  })
+  local co = coroutine.create(exercise)
+  local ok, key = coroutine.resume(co, obj)
+  assert(ok and key == 7 and count == 6)
+  ok, key = coroutine.resume(co, 12)
+  assert(ok and key == 3 and count == 6)
+  ok, n, padding, r, q = coroutine.resume(co, 13)
+  assert(ok and n == 6 and padding == nil and r == 12 and q == 13 and count == 6)
+  local function fail(x) bump(1); return x // 0 end
+  local success, err = pcall(fail, 1)
+  assert(not success and err:find("zero") and count == 7)
+end
