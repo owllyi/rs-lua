@@ -137,3 +137,36 @@ do
     assert(b==bytes[i])
   end
 end
+
+-- A prefix miss can suspend. The resumed instruction must not replay writes.
+local function project(src, dst, key)
+  dst.id=src.id
+  dst[1]=src[key]
+  dst.hidden=not src.visible
+  return dst.id,dst[1],dst.hidden
+end
+local function check_project()
+  local writes=0
+  local dst=setmetatable({}, {__newindex=function(t,k,v)
+    writes=writes+1
+    rawset(t,k,v)
+  end})
+  local src=setmetatable({id=7}, {__index=function(_,key)
+    return coroutine.yield(key)
+  end})
+  local co=coroutine.create(function() return project(src,dst,1) end)
+  local ok,key=coroutine.resume(co)
+  assert(ok and key==1 and writes==1)
+  ok,key=coroutine.resume(co,42)
+  assert(ok and key=="visible" and writes==2)
+  local done,id,value,hidden=coroutine.resume(co,0)
+  assert(done and id==7 and value==42 and hidden==false and writes==3)
+  for _,visible in ipairs{false,0,"",true} do
+    local a,b,c=project({id=8,9,visible=visible},dst,1)
+    assert(a==8 and b==9 and c==(not visible) and writes==3)
+  end
+end
+check_project()
+debug.sethook(function() end,"",1)
+check_project()
+debug.sethook()

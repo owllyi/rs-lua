@@ -1809,39 +1809,6 @@ pub(crate) mod runtime {
         luaV_fastget(methods, key)
     }
 
-    // Keep table lookup, write barriers and their operand checks out of
-    // the common arithmetic and call path. A miss leaves this instruction
-    // untouched for the ordinary dispatcher.
-    #[inline(never)]
-    fn prefix_table(
-        s: &mut lua_State,
-        p: &RuntimeProto,
-        base: usize,
-        limit: usize,
-        i: Instruction,
-    ) -> Option<()> {
-        let a = base + i.a();
-        let write = matches!(i.op(), OP_SETTABLE | OP_SETI | OP_SETFIELD);
-        let object = if write {
-            s.slot(a)
-        } else if base + i.b() < limit {
-            s.slot(base + i.b())
-        } else {
-            return None;
-        };
-        // fastget and fastset already reject missing keys that need a
-        // metamethod. Existing slots are safe even with a metatable.
-        if write {
-            let (key, value) = table_assignment(s, p, base, limit, i)?;
-            luaV_fastset(s, object, key, value).then_some(())
-        } else {
-            let key = table_key(s, p, base, limit, i.op(), i.c())?;
-            let value = luaV_fastget(object, key)?;
-            s.put(a, value);
-            Some(())
-        }
-    }
-
     // No slot mutation on a failed operand check. Unsigned counts may
     // use the full range of the integer slot, including negative bit patterns.
     #[inline(always)]
@@ -2277,19 +2244,11 @@ pub(crate) mod runtime {
                         break;
                     }
                 }
-                // Loop reads cannot write or allocate. A missing key with
-                // a metatable still needs normal dispatch at the same pc.
-                OP_GETTABLE | OP_GETI | OP_GETFIELD if LOOP && b < limit => {
-                    let key = match i.op() {
-                        OP_GETFIELD => {
-                            let Some(&key) = p.constants.get(i.c()) else {
-                                break;
-                            };
-                            key
-                        }
-                        OP_GETI => TValue::integer(i.c() as i64),
-                        _ if c < limit => s.slot(c),
-                        _ => break,
+                // Both entry and loop prefixes can load a raw table slot.
+                // A miss must leave the destination intact for __index.
+                OP_GETTABLE | OP_GETI | OP_GETFIELD if b < limit => {
+                    let Some(key) = table_key(s, p, base, limit, i.op(), i.c()) else {
+                        break;
                     };
                     let object = s.slot(b);
                     if let Some(i) = key.as_integer()
@@ -2305,8 +2264,12 @@ pub(crate) mod runtime {
                         break;
                     }
                 }
-                OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SETTABLE | OP_SETI | OP_SETFIELD => {
-                    if prefix_table(s, p, base, limit, i).is_none() {
+                OP_NOT if b < limit => s.put(a, TValue::boolean(!s.slot(b).truth())),
+                OP_SETTABLE | OP_SETI | OP_SETFIELD => {
+                    let Some((key, value)) = table_assignment(s, p, base, limit, i) else {
+                        break;
+                    };
+                    if !luaV_fastset(s, s.slot(a), key, value) {
                         break;
                     }
                 }
