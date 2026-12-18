@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "rs-lua"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rs-lua-rust-macros",
 ]
 
 [[package]]
 name = "rs-lua-rust-macros"
-version = "0.1.0"
+version = "0.1.1"

@@ -1,0 +1,31 @@
+# 更新记录 / Changelog
+
+## 0.1.1
+
+本次补丁继续对标 Lua 5.5.1，保持现有 Rust API、C API 和字节码格式。
+
+- 优化表构造时连续标量的写入。遇到需要垃圾回收的对象时，后续写入仍走完整的写屏障路径。GC 现在也会按组扫描 8 至 31 个元素的数组。
+- 增加 Rust 错误对象释放、协程挂起与关闭、回调借用恢复和实例隔离测试。
+- 对带调试信息和去除调试信息的字节码分别检查跨引擎加载和重新导出。长测校验器现在会拒绝非正数或非有限的内存基线。
+
+Linux x86-64 上的标量数组构造测试有所改善，混合表和部分 GC 负载仍有小幅退化。此版本的 Windows 复测和连续 24 CPU 小时长测尚未完成。详见[验证范围](docs/validation.md)。
+
+三种接口配置共通过 287 项 Cargo 测试。官方 `all.lua` 首次运行时，两端均在 `main.lua:584` 的中断测试中将子进程输出 `15` 读作进程号。原样重跑后，带测试驱动的 C Lua 和 rs-lua 均通过。
+
+### English
+
+This patch targets Lua 5.5.1 and keeps the existing Rust API, C API and bytecode format.
+
+- Batch scalar writes in table constructors. The first collectable value and all subsequent writes retain the normal barrier checks. GC now scans array tags in groups for arrays of 8 to 31 elements too.
+- Test Rust error object lifetimes, suspended coroutine cleanup, borrow recovery after callback errors and isolation between Lua states.
+- Check cross-engine loading and re-export of both full and stripped bytecode. Reject nonpositive or nonfinite memory baselines in soak logs.
+
+Linux x86-64 benchmarks improved for scalar array construction. Mixed tables and some GC workloads showed small regressions. Windows retesting and a continuous 24 CPU-hour soak remain pending for this version. See [validation details](docs/validation.md).
+
+All 287 Cargo tests across three configurations passed. On the first official `all.lua` run both engines read the child output `15` as a process ID in the interrupt test at `main.lua:584`. Both instrumented interpreters passed on an unchanged rerun.
+
+## 0.1.0
+
+首次公开源码，提供 Rust API、C API 和双接口构建。
+
+Initial public source snapshot with Rust, C and combined API builds.
