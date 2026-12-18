@@ -2,7 +2,7 @@
 
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[简体中文](README.md) · **English** · [v0.1.1 release notes](CHANGELOG.md)
+[简体中文](README.md) · **English** · [v0.1.1 release notes](CHANGELOG.md) · [0.2.0 candidate assessment](docs/benchmarks/0.2.0/README.md)
 
 A Rust implementation of the Lua 5.5.1 interpreter, bytecode compiler and embeddable runtime. The project aims to run existing Lua scripts, binary chunks and C extensions. The reference configuration is Linux x86-64 with Lua's default numeric types and Rust 1.100.1.
 

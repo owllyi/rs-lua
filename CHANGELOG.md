@@ -6,6 +6,11 @@
 
 For longer inputs, `string.find` can build a byte lookup table once per search for a single unanchored bracket set. Locale-dependent classes still use the general matcher. Run `tools/runtime_matrix.py` with `--cases byte_sets` to measure this path.
 
+- 优化短列表写入、数组标记、位运算和连续寄存器操作。复用部分 Lua 函数的返回路径，覆盖丢弃结果、补齐 nil 和开放返回。固定整数下标访问在数组未命中时回到常规表处理。新增可暂停元方法和返回值重叠测试。
+- Improved short list writes, array marking, bit operations and register dispatch. Lua leaf calls can share result handling for discarded, padded and open returns. Fixed integer indices fall back to normal table handling on array misses. Added coverage for yielding metamethods and overlapping results.
+
+[候选版评估与原始数据 / Candidate assessment and samples](docs/benchmarks/0.2.0/README.md)
+
 ## 0.1.1
 
 本次补丁继续对标 Lua 5.5.1，保持现有 Rust API、C API 和字节码格式。

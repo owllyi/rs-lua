@@ -2,7 +2,7 @@
 
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**简体中文** · [English](README.en.md) · [v0.1.1 更新记录](CHANGELOG.md)
+**简体中文** · [English](README.en.md) · [v0.1.1 更新记录](CHANGELOG.md) · [0.2.0 候选版评估](docs/benchmarks/0.2.0/README.md)
 
 **用 Rust 实现的 Lua 5.5.1 解释器、字节码编译器和可嵌入运行时。** 在仓库根目录执行 `make build`，即可得到 `lua`、`luac` 和供 C/C++ 宿主链接的 `librs_lua.a`。已验证的环境为 Linux x86-64、默认数值配置和 Rust 1.100.1。
 
