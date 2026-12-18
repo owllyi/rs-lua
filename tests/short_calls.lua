@@ -237,3 +237,31 @@ check_returns()
 debug.sethook(function() end,"",1)
 check_returns()
 debug.sethook()
+
+-- Immediate equality never coerces strings or calls a table's __eq.
+local function branch(v)
+  if not v then return 1 end
+  if v=="null" then return 2 end
+  if v==0 then return 3 end
+  if v==-127 then return 4 end
+  if v==128 then return 5 end
+  return 6
+end
+local function check_branches()
+  local obj=setmetatable({}, {__eq=function() error("unexpected comparison") end})
+  local values={false,"null",0,-127,128,0.0,-0.0,-127.0,128.0,"0",obj,0/0,true}
+  local expected={1,2,3,4,5,3,3,4,5,6,6,6,6}
+  assert(branch(nil)==1)
+  for i,v in ipairs(values) do
+    local result=branch(v)
+    assert(result==expected[i])
+    assert((v==0)==(result==3) and (v=="null")== (result==2))
+  end
+  local n=0
+  repeat n=n+1 until n==8
+  assert(n==8)
+end
+check_branches()
+debug.sethook(function() end,"",1)
+check_branches()
+debug.sethook()

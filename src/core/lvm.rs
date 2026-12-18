@@ -1852,6 +1852,16 @@ pub(crate) mod runtime {
         Some(true)
     }
 
+    #[inline(always)]
+    fn equal_immediate(x: TValue, operand: usize) -> bool {
+        let n = operand as i64 - 127;
+        match x.tt {
+            LUA_TNUMBER => x.as_integer() == Some(n),
+            LUA_VNUMFLT => x.number() == Some(n as f64),
+            _ => false,
+        }
+    }
+
     // Checked pure register arithmetic. Failure has no side effects so that
     // dispatch can execute the very same instruction and its metamethod.
     #[inline(always)]
@@ -2388,11 +2398,11 @@ pub(crate) mod runtime {
                             };
                             if i.op() == OP_LE { x <= y } else { x < y }
                         }
-                        op @ OP_EQI..=OP_GEI => {
+                        OP_EQI => equal_immediate(x, i.b()),
+                        op @ OP_LTI..=OP_GEI => {
                             let Some(x) = x.as_integer() else { break };
                             let y = i.b() as i64 - 127;
                             match op {
-                                OP_EQI => x == y,
                                 OP_LTI => x < y,
                                 OP_LEI => x <= y,
                                 OP_GTI => x > y,
@@ -2748,7 +2758,7 @@ pub(crate) mod runtime {
                         || !matches!(
                             i.op(),
                             OP_ADDI | OP_ADD | OP_SUB | OP_MUL | OP_SHLI | OP_SHRI | OP_BAND
-                                ..=OP_SHR | OP_FORLOOP
+                                ..=OP_SHR | OP_FORLOOP | OP_TEST | OP_EQK | OP_EQI
                         ))
                 {
                     break;
@@ -2768,6 +2778,29 @@ pub(crate) mod runtime {
                             return Err(bad(s));
                         };
                         s.put(a, v);
+                    }
+                    OP_TEST | OP_EQK | OP_EQI => {
+                        // Keep forward branches in register dispatch. Back edges
+                        // still return to the interrupt-aware dispatcher.
+                        // SAFETY: the active closure roots this prototype and
+                        // neither comparison nor instruction fetch can reenter.
+                        let proto = unsafe { &*p };
+                        let Some(jump) = proto.code.get(pc).filter(|j| j.op() == OP_JMP) else {
+                            return Err(bad(s));
+                        };
+                        if jump.sj() < 0 {
+                            break;
+                        }
+                        let x = s.slot(a);
+                        let cond = match i.op() {
+                            OP_TEST => x.truth(),
+                            OP_EQK => x.raw_equal(*proto.constants.get(b).ok_or_else(|| bad(s))?),
+                            _ => equal_immediate(x, b),
+                        };
+                        pc += 1;
+                        if cond == (i.0 & (1 << 15) != 0) {
+                            pc += jump.sj() as usize;
+                        }
                     }
                     OP_MOVE if base + b < limit => s.put(a, s.slot(base + b)),
                     OP_LOADI => s.put(a, TValue::integer(i.sbx())),
@@ -3252,11 +3285,7 @@ pub(crate) mod runtime {
                             OP_EQK => x.raw_equal(
                                 *unsafe { (&*p).constants.get(b) }.ok_or_else(|| bad(s))?,
                             ),
-                            OP_EQI => match x.tt {
-                                LUA_TNUMBER => x.as_integer() == Some(b as i64 - 127),
-                                LUA_VNUMFLT => x.number() == Some((b as i64 - 127) as f64),
-                                _ => false,
-                            },
+                            OP_EQI => equal_immediate(x, b),
                             OP_LT | OP_LE if base + b < limit => {
                                 let y = s.slot(base + b);
                                 unsafe { luaV_order(l, x, y, i.op() == OP_LE) }?
