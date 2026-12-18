@@ -21,6 +21,7 @@ make official-all-private
 设置上面的 LUA_SRC 和 LUA_TESTS 后，可分别运行以下目标。
 
 - `make check-api-matrix` 检查三种接口配置及跨运行时交互。
+- `make official-cross` 对每个已审核的脚本分别比较保留和去除调试信息的字节码。两端编译结果须逐字节一致，交给对方加载并重新导出后也须保持一致。执行阶段按脚本选择一种格式，双向运行并与官方源码执行的归一化输出比较。
 - `make check-p0` 运行稳定性检查，包含长时间协程测试。
 - `make check-full-thread-storage` 单独检查双接口构建的协程分配、挂起、恢复和释放。在 Linux x86-64 上，官方 Lua 与仅启用 C API 的线程块均为 216 字节，双接口构建包含 Rust 续调状态，线程块为 240 字节。三者的初始栈均为 720 字节。自定义分配器可以观察到这个差异。
 - `make check-soak-day` 单独运行长测。请预留足够的 CPU 时间和日志空间。

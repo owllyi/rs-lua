@@ -234,3 +234,32 @@ fn strong_back_reference_lives_until_detach_or_vm_shutdown() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn error_object_keeps_userdata_alive_until_release_or_shutdown() -> Result<()> {
+    for shutdown_first in [false, true] {
+        let mut lua = Lua::new()?;
+        let drops = Rc::new(Cell::new(0));
+        let payload = lua.create_userdata(CountDrop(drops.clone()))?;
+        lua.set_global("payload", payload)?;
+        let error = lua
+            .exec("local e = payload; payload = nil; error(e, 0)")
+            .unwrap_err();
+        assert!(matches!(error.object(), Some(Value::UserData(_))));
+        lua.collect_garbage();
+        assert_eq!(drops.get(), 0);
+        if shutdown_first {
+            drop(lua);
+            assert_eq!(drops.get(), 1);
+            drop(error);
+        } else {
+            drop(error);
+            lua.collect_garbage();
+            lua.collect_garbage();
+            assert_eq!(drops.get(), 1);
+            drop(lua);
+        }
+        assert_eq!(drops.get(), 1);
+    }
+    Ok(())
+}
