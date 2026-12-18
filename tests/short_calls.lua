@@ -170,3 +170,39 @@ check_project()
 debug.sethook(function() end,"",1)
 check_project()
 debug.sethook()
+
+-- A cached accessor must observe mutations, including replacement of __index.
+local function accessors()
+  local function field(t) return t.id end
+  local function first(t) return t[1] end
+  local function get(t,k) return t[k] end
+  local function invert(x) return not x end
+  local t={id=1,2}
+  assert(field(t)==1 and first(t)==2 and get(t,1.0)==2)
+  t.id=false
+  t[1]=nil
+  assert(field(t)==false and first(t)==nil and get(t,"id")==false)
+  local mt={__index={id=4,5}}
+  setmetatable(t,mt)
+  t.id=nil
+  assert(field(t)==4 and first(t)==5)
+  mt.__index=function(_,key) return coroutine.yield(key) end
+  local co=coroutine.create(function()
+    local x=field(t)
+    local y=first(t)
+    local z=get(t,"other")
+    return x+y+z
+  end)
+  for i,key in ipairs{"id",1,"other",6} do
+    local ok,value=coroutine.resume(co,i-1)
+    assert(ok and value==key)
+  end
+  assert(invert(false) and invert(nil) and not invert(0))
+  assert(not pcall(field,nil))
+  local copy=assert(load(string.dump(field,true)))
+  assert(copy({id=42})==42)
+end
+accessors()
+debug.sethook(function() end,"cr")
+accessors()
+debug.sethook()

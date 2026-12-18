@@ -1713,6 +1713,16 @@ pub(crate) mod runtime {
         if op.op() == OP_RETURN1 {
             return (op.a() < params).then_some(op);
         }
+        // Cache the instruction, never the table or its current contents.
+        if matches!(op.op(), OP_GETFIELD | OP_GETI | OP_GETTABLE | OP_NOT) {
+            let ret = rest.first()?;
+            return (op.b() < params
+                && (op.op() != OP_GETTABLE || op.c() < params)
+                && (op.op() != OP_GETFIELD || op.c() < p.constants.len())
+                && ret.op() == OP_RETURN1
+                && ret.a() == op.a())
+            .then_some(op);
+        }
         if matches!(op.op(), OP_LOADI | OP_LOADF) {
             let ret = rest.first()?;
             return (ret.op() == OP_RETURN1 && ret.a() == op.a()).then_some(op);
@@ -3346,10 +3356,12 @@ pub(crate) mod runtime {
                         if !cfg!(feature = "plain-dispatch")
                             && !s.hooks.enabled()
                             && c == 2
-                            && let Some(op) = unsafe { (*callee).leaf() }
+                            // SAFETY: the stack roots the callee through this non-allocating lookup.
+                            && let proto = unsafe { &*callee }
+                            && let Some(op) = proto.leaf()
                             // Fixed leaves read only their formal parameters. Extra
                             // arguments are discarded when restoring the caller.
-                            && b > usize::from(unsafe { (*callee).params })
+                            && b > usize::from(proto.params)
                             && let Some(v) = (match op.op() {
                                 OP_SETUPVAL => {
                                     unsafe { LClosure::captures(next).get(op.b()) }.and_then(|up| {
@@ -3367,6 +3379,12 @@ pub(crate) mod runtime {
                                     .and_then(|v| {
                                         primitive(OP_ADD, s.slot(a + 1), v).ok().flatten()
                                     }),
+                                OP_GETFIELD | OP_GETI | OP_GETTABLE => {
+                                    let obj = s.slot(a + 1 + op.b());
+                                    table_key(s, proto, a + 1, a + b, op.op(), op.c())
+                                        .and_then(|key| luaV_fastget(obj, key))
+                                }
+                                OP_NOT => Some(TValue::boolean(!s.slot(a + 1 + op.b()).truth())),
                                 OP_RETURN1 => Some(s.slot(a + 1 + op.a())),
                                 OP_LOADI => Some(TValue::integer(op.sbx())),
                                 OP_LOADF => Some(TValue::float(op.sbx() as f64)),
