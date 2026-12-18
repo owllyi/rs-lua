@@ -1869,7 +1869,7 @@ pub(crate) mod runtime {
         let x = (base + i.b() < limit)
             .then(|| s.slot(base + i.b()))?
             .as_integer()?;
-        let y = if i.op() == OP_ADDI {
+        let y = if matches!(i.op(), OP_ADDI | OP_SHLI | OP_SHRI) {
             i.c() as i64 - 127
         } else {
             (base + i.c() < limit)
@@ -1879,6 +1879,9 @@ pub(crate) mod runtime {
         Some(TValue::integer(match i.op() {
             OP_SUB => x.wrapping_sub(y),
             OP_MUL => x.wrapping_mul(y),
+            OP_SHLI => bitwise(OP_SHL, y, x),
+            OP_SHRI => bitwise(OP_SHR, x, y),
+            OP_BAND..=OP_SHR => bitwise(i.op(), x, y),
             _ => x.wrapping_add(y),
         }))
     }
@@ -2751,7 +2754,11 @@ pub(crate) mod runtime {
                 if i.op() > OP_GETUPVAL
                     && (cfg!(feature = "plain-dispatch")
                         || s.hooks.tracing()
-                        || !matches!(i.op(), OP_ADDI | OP_ADD | OP_SUB | OP_MUL | OP_FORLOOP))
+                        || !matches!(
+                            i.op(),
+                            OP_ADDI | OP_ADD | OP_SUB | OP_MUL | OP_SHLI | OP_SHRI | OP_BAND
+                                ..=OP_SHR | OP_FORLOOP
+                        ))
                 {
                     break;
                 }
@@ -2814,7 +2821,7 @@ pub(crate) mod runtime {
                             pc -= i.bx();
                         }
                     }
-                    OP_ADDI | OP_ADD | OP_SUB | OP_MUL => {
+                    OP_ADDI | OP_ADD | OP_SUB | OP_MUL | OP_SHLI | OP_SHRI | OP_BAND..=OP_SHR => {
                         let Some(v) = integer_register(s, base, limit, i) else {
                             break;
                         };
@@ -3417,7 +3424,9 @@ pub(crate) mod runtime {
                             count_vm!(Leaf);
                             s.put(a, v);
                             s.top = a + 1;
-                            s.set_top(limit);
+                            if s.top != limit {
+                                s.set_top(limit);
+                            }
                             continue;
                         }
                         // Preserve the parent's bytecode and hook bounds.
@@ -3453,7 +3462,9 @@ pub(crate) mod runtime {
                                 if n == 1 && wanted == 1 {
                                     s.put(a, s.slot(s.top - 1));
                                     s.top = a + 1;
-                                    s.set_top(limit);
+                                    if s.top != limit {
+                                        s.set_top(limit);
+                                    }
                                 } else {
                                     copy_results(s, a, n, wanted);
                                     if wanted != LUA_MULTRET {

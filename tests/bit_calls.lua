@@ -34,3 +34,24 @@ run()
 debug.sethook(function() end,"cr")
 run()
 debug.sethook()
+
+-- Reach ordinary dispatch after a call, with and without count hooks.
+local function chain()
+  local hits=0
+  local function identity(v,unused) return v end
+  local obj=setmetatable({}, {__shr=function(_,n)
+    hits=hits+1
+    return 8 >> n
+  end})
+  for _,x in ipairs{obj,8.0,8} do
+    local v=identity(x,{})
+    local a=v>>1
+    local b=(1<<a)~(a<<2)
+    assert(a==4 and b==0)
+  end
+  assert(hits==1)
+end
+chain()
+debug.sethook(function() end,"",1)
+chain()
+debug.sethook()

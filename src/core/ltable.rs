@@ -1140,18 +1140,40 @@ impl Table {
         } else {
             (false, false)
         };
-        // Skip eight scalar slots at once, using the same collectable
+        // Skip 32 scalar slots at once, using the same collectable
         // bit as TValue::gc_object. Mixed blocks retain the weak-value rule.
         let mut start = 0;
+        const COLLECTABLE: u64 = 0x4040_4040_4040_4040;
         if self.asize() >= 8 {
-            for tags in self.array_tags().as_chunks::<8>().0 {
-                if u64::from_ne_bytes(*tags) & 0x4040_4040_4040_4040 != 0 {
-                    for (offset, &tag) in tags.iter().enumerate() {
+            let mut visit = |start: usize, word: &[u8; 8]| {
+                let mask = u64::from_ne_bytes(*word) & COLLECTABLE;
+                if mask == COLLECTABLE && !wv {
+                    for offset in 0..8 {
+                        heap.mark(self.array_get(start + offset));
+                    }
+                } else if mask != 0 {
+                    for (offset, &tag) in word.iter().enumerate() {
                         if tag & 64 != 0 && (!wv || tag & 15 == LUA_TSTRING) {
                             heap.mark(self.array_get(start + offset));
                         }
                     }
                 }
+            };
+            let (groups, tail) = self.array_tags().as_chunks::<32>();
+            for group in groups {
+                let words = group.as_chunks::<8>().0;
+                let union = words
+                    .iter()
+                    .fold(0, |bits, word| bits | u64::from_ne_bytes(*word));
+                if union & COLLECTABLE != 0 {
+                    for (i, word) in words.iter().enumerate() {
+                        visit(start + i * 8, word);
+                    }
+                }
+                start += 32;
+            }
+            for word in tail.as_chunks::<8>().0 {
+                visit(start, word);
                 start += 8;
             }
         }

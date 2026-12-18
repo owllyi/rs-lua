@@ -45,3 +45,19 @@ for _,mode in ipairs{"generational","incremental"} do
   local empty=build()
   assert(#empty==64)
 end
+
+-- A full block of collectable tags can still contain weak references.
+for _,mode in ipairs{"generational","incremental"} do
+  collectgarbage(mode)
+  local strong,weak={},setmetatable({}, {__mode="v"})
+  for i=1,65 do
+    strong[i]={i}
+    weak[i]=i%3==0 and ("s"):rep(80)..i or {i}
+  end
+  collectgarbage("collect")
+  for i=1,65 do
+    assert(strong[i][1]==i)
+    if i%3==0 then assert(weak[i]==("s"):rep(80)..i)
+    else assert(weak[i]==nil) end
+  end
+end
