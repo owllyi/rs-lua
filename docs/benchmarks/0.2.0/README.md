@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[后续短函数优化与复测 / Follow-up measurements](f4859f3/README.md)
+
 评估对象为 [e310591](https://github.com/owllyi/rs-lua/commit/e3105916c4e9e0ab78ccb80fd45c5a79afd757f8)，Cargo 版本仍为 `0.2.0-dev.1`。对照为 [v0.1.1](https://github.com/owllyi/rs-lua/tree/v0.1.1) 和官方 Lua 5.5.1。Linux x86-64，Rust 1.100.1。性能对比采用两版的 release 双接口解释器。
 
 This snapshot compares the full release builds of e310591 and v0.1.1 with stock Lua 5.5.1 on Linux x86-64. The development build remains unreleased.
