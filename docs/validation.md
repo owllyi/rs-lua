@@ -22,4 +22,5 @@ make official-all-private
 
 - `make check-api-matrix` 检查三种接口配置及跨运行时交互。
 - `make check-p0` 运行稳定性检查，包含长时间协程测试。
+- `make check-full-thread-storage` 单独检查双接口构建的协程分配、挂起、恢复和释放。在 Linux x86-64 上，官方 Lua 与仅启用 C API 的线程块均为 216 字节，双接口构建包含 Rust 续调状态，线程块为 240 字节。三者的初始栈均为 720 字节。自定义分配器可以观察到这个差异。
 - `make check-soak-day` 单独运行长测。请预留足够的 CPU 时间和日志空间。

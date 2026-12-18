@@ -34,6 +34,18 @@ class SoakTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(self.root, self.lua, 1)
 
+    def test_invalid_gc_baseline(self):
+        for value in ("inf", "0", "-1", "nan"):
+            with self.subTest(value=value):
+                self.log.write_text(self.first.replace("40 41", value + " 41") + self.last)
+                with self.assertRaisesRegex(ValueError, "invalid GC record"):
+                    verify(self.root, self.lua, 65)
+
+    def test_interrupted_after_target(self):
+        self.log.write_text(self.first + self.last.split("PASS")[0])
+        with self.assertRaisesRegex(ValueError, "final PASS"):
+            verify(self.root, self.lua, 65)
+
     def test_changed_binary(self):
         self.log.write_text(self.first + self.last)
         other = self.root / "other"

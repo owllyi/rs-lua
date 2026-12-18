@@ -23,8 +23,10 @@ def verify(folder, candidate, seconds=86400):
                 raise ValueError(f"unexpected record at line {i}")
             if row[0] in ("incremental", "generational"):
                 mode, count, base, end = row
+                baseline = float(base)
                 if ((mode == "incremental") == pending or count != "100000"
-                        or not 0 < float(end) < float(base) + 256):
+                        or not math.isfinite(baseline) or baseline <= 0
+                        or not 0 < float(end) < baseline + 256):
                     raise ValueError(f"invalid GC record at line {i}")
                 pending = not pending
                 rounds += int(not pending)

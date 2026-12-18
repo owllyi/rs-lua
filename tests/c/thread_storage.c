@@ -4,6 +4,13 @@
 #include "lauxlib.h"
 #include <stdio.h>
 
+/* The full build also stores Rust continuation state in each coroutine. */
+#ifdef RS_LUA_FULL
+enum { THREAD_BYTES = 240 };
+#else
+enum { THREAD_BYTES = 216 };
+#endif
+
 static int pause_at(lua_State *L) {
   assert(lua_gettop(L) == 1 && lua_tointeger(L, 1) == 42);
   return lua_yield(L, 1);
@@ -22,8 +29,8 @@ static void measure(int depth) {
   lua_State *co = lua_newthread(L);
   assert(co && co != L && lua_tothread(L, -1) == co);
   assert(!memcmp(lua_getextraspace(co), lua_getextraspace(L), LUA_EXTRASPACE));
-  assert(m.live == blocks+2 && m.bytes == bytes+216+720);
-  assert(m.blocks[blocks].n == 216 && m.blocks[blocks+1].n == 720);
+  assert(m.live == blocks+2 && m.bytes == bytes+THREAD_BYTES+720);
+  assert(m.blocks[blocks].n == THREAD_BYTES && m.blocks[blocks+1].n == 720);
   if (depth == 2) {
     lua_pushvalue(L, 1);
     lua_xmove(L, co, 1);

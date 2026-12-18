@@ -790,6 +790,12 @@ check-process-status: build
 check-t-stress: build
 	python3 -B tools/t_stress.py "$(LUA_SRC)" "$(LUA_TESTS)"
 
+.PHONY: check-full-thread-storage
+check-full-thread-storage: full
+	mkdir -p target/host
+	$(CC) $(HOST_FLAGS) -DRS_LUA_FULL tests/c/thread_storage.c $(RSLIB) $(LDLIBS) -o target/host/full-thread-storage
+	target/host/full-thread-storage
+
 # Compile one host at a time to keep the extra disk footprint bounded.
 .PHONY: check-p0-hosts
 check-p0-hosts: build $(HOST_MODULES)
