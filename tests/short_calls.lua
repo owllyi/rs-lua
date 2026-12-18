@@ -206,3 +206,34 @@ accessors()
 debug.sethook(function() end,"cr")
 accessors()
 debug.sethook()
+
+-- Fixed and open result lists must agree across prefix and full returns.
+local function check_returns()
+  local closed=0
+  local mt={__close=function() closed=closed+1 end}
+  local function full(a,b,c,d)
+    local guard <close> = setmetatable({},mt)
+    return d,c,b,a
+  end
+  local function quick(a,b,c,d) return d,c,b,a end
+  local function none() end
+  for _,f in ipairs{quick,full} do
+    local a,b,c,d=1,false,nil,4
+    f(a,b,c,d)
+    local one=f(a,b,c,d)
+    assert(one==4)
+    local x,y,z,w,pad=f(a,b,c,d)
+    assert(x==4 and y==nil and z==false and w==1 and pad==nil)
+    local r=table.pack(f(a,b,c,d))
+    assert(r.n==4 and r[1]==4 and r[2]==nil and r[3]==false and r[4]==1)
+    a,b,c,d=f(a,b,c,d)
+    assert(a==4 and b==nil and c==false and d==1)
+    local missing=none()
+    assert(missing==nil)
+  end
+  assert(closed==5)
+end
+check_returns()
+debug.sethook(function() end,"",1)
+check_returns()
+debug.sethook()

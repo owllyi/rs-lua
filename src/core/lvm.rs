@@ -1754,6 +1754,24 @@ pub(crate) mod runtime {
         Some(op)
     }
 
+    // Lua callers pad missing results and dead registers together. Open
+    // returns instead leave the live top for the following instruction.
+    #[inline(always)]
+    fn finish_results(s: &mut lua_State, dest: usize, n: usize, wanted: c_int, limit: usize) {
+        match wanted {
+            LUA_MULTRET => return copy_results(s, dest, n, wanted),
+            0 => s.top = dest,
+            1 if n != 0 => {
+                s.put(dest, s.slot(s.top - n));
+                s.top = dest + 1;
+            }
+            _ => copy_results(s, dest, n, wanted),
+        }
+        if s.top != limit {
+            s.set_top(limit);
+        }
+    }
+
     #[inline]
     fn prepare(s: &mut lua_State, func: usize, p: FrameLayout) -> Result<(usize, usize), c_int> {
         if p.flags & (PF_VAHID | PF_VATAB) != 0 {
@@ -2808,11 +2826,26 @@ pub(crate) mod runtime {
                 if cfg!(feature = "plain-dispatch") || s.hooks.tracing() {
                     continue 'dispatch;
                 }
-                let Some(&next) = (unsafe { (&*p).code.get(pc) }) else {
-                    return Err(bad(s));
-                };
-                pc += 1;
-                i = next;
+                // Argument moves are often consecutive. No callbacks or
+                // tracing here, but overlapping moves still run in order.
+                loop {
+                    let Some(&next) = (unsafe { (&*p).code.get(pc) }) else {
+                        return Err(bad(s));
+                    };
+                    pc += 1;
+                    if next.op() != OP_MOVE {
+                        i = next;
+                        break;
+                    }
+                    s.hooks.current.pc = pc as u32;
+                    let (dst, src) = (base + next.a(), base + next.b());
+                    if dst >= limit || src >= limit {
+                        return Err(bad(s));
+                    }
+                    s.put(dst, s.slot(src));
+                    #[cfg(feature = "vm-profile")]
+                    crate::profile::add(OP_MOVE as usize, 1);
+                }
             }
             #[cfg(feature = "vm-profile")]
             crate::profile::add(i.op() as usize, 1);
@@ -3442,18 +3475,7 @@ pub(crate) mod runtime {
                                 s.calls.pop();
                                 s.hooks.current.wanted = wanted;
                                 s.base = base;
-                                if n == 1 && wanted == 1 {
-                                    s.put(a, s.slot(s.top - 1));
-                                    s.top = a + 1;
-                                    if s.top != limit {
-                                        s.set_top(limit);
-                                    }
-                                } else {
-                                    copy_results(s, a, n, wanted);
-                                    if wanted != LUA_MULTRET {
-                                        s.set_top(limit)
-                                    }
-                                }
+                                finish_results(s, a, n, wanted, limit);
                                 continue;
                             }
                             Entry::Dispatch(pc) => {
@@ -3705,17 +3727,12 @@ pub(crate) mod runtime {
                     let parent = s.calls.pop();
                     lhooks::restore(s, parent);
                     let wanted = parent.wanted;
-                    // Restoring the frame pads missing fixed results and
-                    // unused registers in one pass after the copy.
-                    copy_results(s, func, n, wanted);
-                    func = parent.func;
                     base = parent.base;
                     limit = parent.limit as usize;
                     pc = parent.pc;
                     s.base = base;
-                    if wanted != LUA_MULTRET {
-                        s.set_top(limit)
-                    }
+                    finish_results(s, func, n, wanted, limit);
+                    func = parent.func;
                     closure = s.slot(base - 1).lua_closure().ok_or_else(|| bad(s))?;
                     p = unsafe { (*closure).prototype };
                 }
