@@ -2131,6 +2131,10 @@ pub(crate) mod runtime {
                         break;
                     };
                     pc = if again { pc + 1 - i.bx() } else { pc + 1 };
+                    // Reentering instruction zero is not a fresh frame.
+                    if !LOOP && pc == 0 {
+                        return Entry::Dispatch(pc);
+                    }
                     continue;
                 }
                 OP_SELF if b < limit && a + 1 < limit => {
@@ -2148,7 +2152,13 @@ pub(crate) mod runtime {
                     s.put(a + 1, object);
                     s.put(a, method);
                 }
-                OP_LOADNIL if a + i.b() < limit => s.clear_slots(a, a + i.b() + 1),
+                OP_LOADNIL if a + i.b() < limit => {
+                    // prepare already padded non-parameter slots on fixed entry.
+                    // Only inspect frame metadata for an actual LOADNIL.
+                    if LOOP || pc != 0 || p.flags != 0 || i.a() < usize::from(p.params) {
+                        s.clear_slots(a, a + i.b() + 1);
+                    }
+                }
                 OP_LEN if b < limit => {
                     let Some(text) = s.slot(b).string() else {
                         break;

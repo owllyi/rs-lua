@@ -295,3 +295,31 @@ do
     closed=0
   end
 end
+
+-- Entry padding is reusable only on the first visit to a fixed frame.
+do
+  local function fresh(x)
+    local a,b,c,d
+    return x,a,b,c,d
+  end
+  local function revisit(n)
+    ::again::
+    local x,y
+    assert(x==nil and y==nil)
+    x,y=n,{}
+    n=n-1
+    if n>0 then goto again end
+  end
+  local function check(f)
+    local values=table.pack(f(42,1,2,3,4))
+    assert(values.n==5 and values[1]==42)
+    for i=2,5 do assert(values[i]==nil) end
+    assert(f()==nil)
+    revisit(12)
+  end
+  check(fresh)
+  check(assert(load(string.dump(fresh,true))))
+  debug.sethook(function() end,"",1)
+  check(fresh)
+  debug.sethook()
+end

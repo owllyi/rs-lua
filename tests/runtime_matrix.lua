@@ -29,6 +29,19 @@ local run
 if name=="gc_inc" or name=="gc_gen" then
   collectgarbage(name=="gc_inc" and "incremental" or "generational")
   run = cases.gc
+elseif name:match("^entry%d+$") then
+  -- Time repeated fixed-frame entry, keeping compilation outside the timer.
+  local width=assert(tonumber(name:sub(6)))
+  assert(width>=1 and width<=128)
+  local names={}
+  for i=1,width do names[i]="a"..i end
+  local f=assert(load("return function(x) local "..table.concat(names,",")..
+    " return a1 or a"..width.." or x end"))()
+  run=function()
+    local total=0
+    for i=1,500000 do total=total+f(i,false,i) end
+    return total
+  end
 elseif name:match("^nil%d+$") then
   -- Compile outside the timer. Only the width of LOADNIL changes.
   local width=assert(tonumber(name:sub(4)))
