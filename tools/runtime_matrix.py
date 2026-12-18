@@ -8,7 +8,8 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ('p01', 'p04', 'p05', 'p06', 'p07', 'gc_inc', 'gc_gen', 'coroutine')
-EXTRA_CASES = ('list8', 'list32', 'list_mixed', 'byte_sets', 'bit_chain', 'extra_args', 'field_calls', 'accessors', 'call_results', 'branches')
+EXTRA_CASES = ('list8', 'list32', 'list_mixed', 'byte_sets', 'bit_chain', 'extra_args', 'field_calls', 'accessors', 'call_results', 'branches',
+               'stack_windows', 'nil1', 'nil8', 'nil64', 'nil128')
 
 
 def main():

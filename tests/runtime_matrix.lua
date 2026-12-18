@@ -29,6 +29,14 @@ local run
 if name=="gc_inc" or name=="gc_gen" then
   collectgarbage(name=="gc_inc" and "incremental" or "generational")
   run = cases.gc
+elseif name:match("^nil%d+$") then
+  -- Compile outside the timer. Only the width of LOADNIL changes.
+  local width=assert(tonumber(name:sub(4)))
+  assert(width>=1 and width<=128)
+  local names={}
+  for i=1,width do names[i]="a"..i end
+  run=assert(load("for i=1,1000000 do local "..table.concat(names,",")..
+    " if a1 then error('dirty slot') end end return 1000000"))
 elseif name=="coroutine" then
   run = cases.coroutine
 else

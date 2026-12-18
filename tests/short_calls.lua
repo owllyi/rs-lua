@@ -265,3 +265,33 @@ check_branches()
 debug.sethook(function() end,"",1)
 check_branches()
 debug.sethook()
+
+-- Check overlapping result moves, nil padding and close links after resume.
+do
+  local closed=0
+  local mt={__close=function() closed=closed+1 end}
+  local function relay(...)
+    local guard <close> = setmetatable({},mt)
+    return ...
+  end
+  local function worker(...)
+    local guard <close> = setmetatable({},mt)
+    local values=table.pack(coroutine.yield(relay(...)))
+    local a,b,c,d,e=relay(table.unpack(values,1,3))
+    assert(a==1 and b==nil and c==3 and d==nil and e==nil)
+    return relay(table.unpack(values,1,values.n))
+  end
+  for _,n in ipairs{3,8,33,129,513} do
+    local args={}
+    for i=1,n do if i%2==1 then args[i]=i end end
+    local co=coroutine.create(worker)
+    for pass=1,2 do
+      local result=table.pack(coroutine.resume(co,table.unpack(args,1,n)))
+      assert(result[1] and result.n==n+1)
+      for i=1,n do assert(result[i+1]==args[i]) end
+      assert(coroutine.status(co)==(pass==1 and "suspended" or "dead"))
+    end
+    assert(closed==4)
+    closed=0
+  end
+end
