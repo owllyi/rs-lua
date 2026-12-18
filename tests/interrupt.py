@@ -8,6 +8,11 @@ import sys
 for exe in sys.argv[1:]:
     for loop in ("while true do end", "while true do s=s+1 end", "for i=1,1000000000000 do s=s+i end",
                  "local t={yes=true} for i=1,1000000000000 do if t.yes then s=s+i end end",
+                 # Stay in prefix dispatch across a leaf call and MODK.
+                 "local function get(t) return t.id end local t={id=7} "
+                 "while true do s=(s+get(t))%97 end",
+                 "local function get(t) return t[1] end local t={7} "
+                 "for i=1,1000000000000 do s=(s+get(t))%97 end",
                  "local f=math.abs for i=1,1000000000000 do s=s+f(i)+1 end",
                  "local f=select for i=1,1000000000000 do f(i,i) end",
                  "local function add(x) s=s+x; return s end local a,b=0,0 "
