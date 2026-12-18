@@ -237,3 +237,64 @@ fn registration_errors_and_constructor_denial_are_atomic() -> Result<()> {
     assert_eq!(drops.get(), 3);
     Ok(())
 }
+
+#[test]
+fn suspended_guard_survives_gc_and_closes_once() -> Result<()> {
+    let mut lua = Lua::new()?;
+    let drops = Rc::new(Cell::new(0));
+    let counter = drops.clone();
+    lua.class::<Guard>("Guard")?
+        .constructor(move || Guard(counter.clone()))?
+        .field("open", |_| true)?
+        .register()?;
+    for (i, mode) in ["incremental", "generational"].into_iter().enumerate() {
+        lua.eval_with::<()>(
+            r#"
+            collectgarbage(...)
+            worker = coroutine.create(function()
+                local g <close> = Guard.new()
+                coroutine.yield(g.open)
+            end)
+            local ok, open = coroutine.resume(worker)
+            assert(ok and open)
+            collectgarbage()
+            "#,
+            mode,
+        )?;
+        assert_eq!(drops.get(), i);
+        lua.eval::<()>("assert(coroutine.close(worker)); worker = nil")?;
+        assert_eq!(drops.get(), i + 1);
+        lua.collect_garbage();
+        assert_eq!(drops.get(), i + 1);
+    }
+    drop(lua);
+    assert_eq!(drops.get(), 2);
+    Ok(())
+}
+
+#[test]
+fn callback_error_releases_mutable_borrow_across_coroutines() -> Result<()> {
+    let mut lua = Lua::new()?;
+    setup(&mut lua)?;
+    lua.eval::<()>(
+        r#"
+        local p = Player.new('test')
+        for _, mode in ipairs{'incremental', 'generational'} do
+            collectgarbage(mode)
+            local before = p.hp
+            local worker = coroutine.create(function()
+                return p:adjust(function()
+                    collectgarbage()
+                    return p:damage(1)
+                end)
+            end)
+            local ok, err = coroutine.resume(worker)
+            assert(not ok and tostring(err):match('conflicting'), tostring(err))
+            assert(p.hp == before)
+            assert(p:adjust(function(n) return n + 1 end) == before + 1)
+            assert(not coroutine.close(worker))
+            assert(p.hp == before + 1)
+        end
+        "#,
+    )
+}

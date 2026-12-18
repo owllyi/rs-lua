@@ -207,3 +207,32 @@ fn allocator_failure_is_caught_and_reusable() -> Result<()> {
     assert_eq!(f.call::<String>(&mut lua, ())?.len(), 200000);
     Ok(())
 }
+
+#[test]
+fn module_cache_and_loader_configuration_are_state_local() -> Result<()> {
+    let mut first = Lua::new()?;
+    let mut second = Lua::new()?;
+    first.eval::<()>(
+        r#"
+        package.preload.local_probe = function() return 42 end
+        assert(require('local_probe') == 42)
+        package.searchers = {}
+        package.loadlib = nil
+        "#,
+    )?;
+    second.eval_with::<()>(
+        r#"
+        assert(package.loaded.local_probe == nil and package.preload.local_probe == nil)
+        if ... then
+            assert(type(package.loadlib) == 'function' and #package.searchers == 4)
+        else
+            assert(package.loadlib == nil and #package.searchers == 2)
+        end
+        package.preload.local_probe = function() return 99 end
+        assert(require('local_probe') == 99)
+        "#,
+        cfg!(feature = "c-api"),
+    )?;
+    drop(second);
+    first.eval::<()>("assert(require('local_probe') == 42)")
+}
