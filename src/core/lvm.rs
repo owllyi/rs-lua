@@ -2927,7 +2927,15 @@ pub(crate) mod runtime {
                         {
                             return Err(memory(s));
                         }
-                        for offset in 1..=count {
+                        let written = if count < 8 || a + count >= s.top {
+                            0
+                        } else {
+                            // SAFETY: the rooted table and live stack are disjoint.
+                            // This pass cannot allocate, collect or invoke Lua.
+                            let slots = s.live_slots(a + 1, a + 1 + count);
+                            unsafe { (*t).set_scalar_prefix(vc, slots) }
+                        };
+                        for offset in written + 1..=count {
                             let value = s.slot(a + offset);
                             // SETLIST writes raw integer keys. Avoid planning a
                             // resize for existing slots, keeping both GC barriers.

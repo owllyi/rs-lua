@@ -1143,7 +1143,7 @@ impl Table {
         // Skip eight scalar slots at once, using the same collectable
         // bit as TValue::gc_object. Mixed blocks retain the weak-value rule.
         let mut start = 0;
-        if self.asize() >= 32 {
+        if self.asize() >= 8 {
             for tags in self.array_tags().as_chunks::<8>().0 {
                 if u64::from_ne_bytes(*tags) & 0x4040_4040_4040_4040 != 0 {
                     for (offset, &tag) in tags.iter().enumerate() {
@@ -1436,6 +1436,29 @@ impl Table {
         self.findint(k)
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
     }
+    // SETLIST has raw assignment semantics. A scalar prefix needs neither
+    // a remembered edge nor an incremental mark. Leave all remaining writes
+    // to the regular path if the array is too short or a GC object appears.
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
+    #[inline(never)]
+    pub(super) fn set_scalar_prefix(
+        &mut self,
+        start: usize,
+        slots: &[crate::defs::lobject::StackValue],
+    ) -> usize {
+        if slots.len() > self.asize().saturating_sub(start) {
+            return 0;
+        }
+        for (i, slot) in slots.iter().enumerate() {
+            let value = slot.get();
+            if value.gc_object().is_some() {
+                return i;
+            }
+            self.array_put(start + i, value);
+        }
+        slots.len()
+    }
+
     #[inline(always)]
     pub(crate) fn try_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> bool {
         let i = (k as usize).wrapping_sub(1);

@@ -17,3 +17,31 @@ for _,mode in ipairs{"generational","incremental"} do
     assert(t[2]==nil and t[5]==nil and t[7]==nil)
   end
 end
+
+-- Cross a constructor flush boundary with a scalar prefix, then switch to
+-- collectable values at every position in a variable-length tail.
+local build = assert(load("return function(...) return {" ..
+  ("1,"):rep(64) .. "...} end"))()
+for _,mode in ipairs{"generational","incremental"} do
+  collectgarbage(mode)
+  for first=1,18 do
+    local args={}
+    for i=1,17 do
+      if i>=first then args[i]={i}
+      elseif i%3~=0 then args[i]=i end
+    end
+    local t=build(table.unpack(args,1,17))
+    args=nil
+    collectgarbage("collect")
+    for i=1,64 do assert(t[i]==1) end
+    for i=1,17 do
+      local v=t[64+i]
+      if i>=first then assert(v[1]==i)
+      elseif i%3==0 then assert(v==nil)
+      else assert(v==i) end
+    end
+    assert(t[82]==nil)
+  end
+  local empty=build()
+  assert(#empty==64)
+end

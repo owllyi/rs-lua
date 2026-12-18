@@ -8,6 +8,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ('p01', 'p04', 'p05', 'p06', 'p07', 'gc_inc', 'gc_gen', 'coroutine')
+LIST_CASES = ('list8', 'list32', 'list_mixed')
 
 
 def main():
@@ -17,7 +18,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--candidate', type=Path, default=ROOT / 'target/release/lua')
     parser.add_argument('--rounds', type=int, default=12)
-    parser.add_argument('--cases', nargs='+', choices=CASES, default=CASES)
+    parser.add_argument('--cases', nargs='+', choices=CASES + LIST_CASES, default=CASES)
     parser.add_argument('--seed', type=int, help='shuffle the three hosts reproducibly each round')
     args = parser.parse_args()
     if args.rounds < 1:
