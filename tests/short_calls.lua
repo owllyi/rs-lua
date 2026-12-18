@@ -323,3 +323,42 @@ do
   check(fresh)
   debug.sethook()
 end
+
+-- The caller may discard, pad or forward a single result. Side effects
+-- and errors must still happen exactly once when the result is unused.
+local function result_modes()
+  local total=0
+  local function add(x) total=total+x return total end
+  local function identity(x) return x end
+  local function field(t) return t.key end
+  add(2)
+  assert(total==2)
+  local a,b,c=add(3)
+  assert(total==5 and a==5 and b==nil and c==nil)
+  local t=table.pack("prefix",add(4))
+  assert(t.n==2 and t[2]==9 and total==9)
+  local r=table.pack(identity(nil))
+  assert(r.n==1 and r[1]==nil)
+  local list={1,identity(false)}
+  assert(#list==2 and list[2]==false)
+  local hits=0
+  local obj=setmetatable({}, {__index=function()
+    hits=hits+1
+    return 42
+  end})
+  field(obj)
+  assert(hits==1)
+  assert(not pcall(function() field(false) end))
+  local function iterator(_,k) return k+1 end
+  local sum=0
+  for k,v in iterator,false,0 do
+    assert(v==nil)
+    sum=sum+k
+    if k==4 then break end
+  end
+  assert(sum==10)
+end
+result_modes()
+debug.sethook(function() end,"cr")
+result_modes()
+debug.sethook()

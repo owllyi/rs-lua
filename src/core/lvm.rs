@@ -3427,7 +3427,6 @@ pub(crate) mod runtime {
                         let callee = unsafe { (*next).prototype };
                         if !cfg!(feature = "plain-dispatch")
                             && !s.hooks.enabled()
-                            && c == 2
                             // SAFETY: the stack roots the callee through this non-allocating lookup.
                             && let proto = unsafe { &*callee }
                             && let Some(op) = proto.leaf()
@@ -3477,9 +3476,16 @@ pub(crate) mod runtime {
                             })
                         {
                             count_vm!(Leaf);
-                            s.put(a, v);
-                            s.top = a + 1;
-                            if s.top != limit {
+                            // The leaf has already executed, including any upvalue
+                            // update. Open calls expose exactly one result. Fixed
+                            // calls pad missing results with the dead registers.
+                            if wanted == 0 {
+                                s.top = a;
+                            } else {
+                                s.put(a, v);
+                                s.top = a + 1;
+                            }
+                            if wanted != LUA_MULTRET && s.top != limit {
                                 s.set_top(limit);
                             }
                             continue;
