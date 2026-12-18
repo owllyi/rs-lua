@@ -61,7 +61,9 @@ impl Allocator {
     pub(super) unsafe fn remember_write(self, owner: *mut GCObject, v: TValue) {
         if let Some(child) = v.gc_object() {
             unsafe {
-                if (*owner).age >= OLD1 && (*child).age < OLD0 {
+                // Repeated writes before the next minor collection cannot
+                // extend the two visits already scheduled for this owner.
+                if (*owner).age >= OLD1 && (*owner).age != TOUCHED1 && (*child).age < OLD0 {
                     (*owner).age = TOUCHED1;
                     self.remember(owner, 2);
                 }

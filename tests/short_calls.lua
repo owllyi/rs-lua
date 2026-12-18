@@ -103,3 +103,37 @@ do
     end
   end
 end
+
+-- Excess arguments must be evaluated, then discarded by fixed leaves.
+local function extra_args()
+  local seen,total=0,0
+  local function extra() seen=seen+1 return {},17 end
+  local function first(x) return x end
+  local function add(a,b) return a+b end
+  local function acc(x) total=total+x return total end
+  local function constant() return 7 end
+  local x=first(3,extra(),nil)
+  local y=add(2,3,extra())
+  local z=acc(4,extra(),false)
+  local k=constant(extra(),42)
+  assert(x==3 and y==5 and z==4 and total==4 and k==7 and seen==4)
+  assert(first()==nil and not pcall(add,1))
+  local obj=setmetatable({}, {__add=function() return 99 end})
+  local v=add(obj,2,nil)
+  assert(v==99)
+end
+extra_args()
+debug.sethook(function() end,"cr")
+extra_args()
+debug.sethook()
+
+-- Cache hits must preserve binary bytes, including zero.
+do
+  local bytes={}
+  for i=0,255 do bytes[i+1]=string.char(i) end
+  local text=table.concat(bytes)
+  for i=1,256 do
+    local b=string.sub(text,i,i)
+    assert(b==bytes[i])
+  end
+end

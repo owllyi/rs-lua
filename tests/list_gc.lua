@@ -61,3 +61,39 @@ for _,mode in ipairs{"generational","incremental"} do
     else assert(weak[i]==nil) end
   end
 end
+
+-- Change a scalar list into a root at every possible small-array offset.
+for _,mode in ipairs{"incremental","generational"} do
+  collectgarbage(mode)
+  for n=0,9 do
+    local t=assert(load("return {"..("1,"):rep(n).."}"))()
+    collectgarbage("collect")
+    for i=1,n do
+      t[i]={i}
+      collectgarbage("collect")
+      assert(t[i][1]==i)
+      t[i]=false
+    end
+    t.key={n}
+    setmetatable(t,{__index={fallback=n}})
+    collectgarbage("collect")
+    assert(t.key[1]==n and t.fallback==n)
+  end
+end
+
+-- Many writes to the same promoted owner, then another batch after a step.
+do
+  collectgarbage("generational")
+  local owner={}
+  collectgarbage("collect")
+  for batch=1,8 do
+    for j=1,32 do
+      local k=(batch-1)*32+j
+      owner[k]={k}
+    end
+    collectgarbage("step",0)
+    for k=1,batch*32 do assert(owner[k][1]==k) end
+  end
+  collectgarbage("collect")
+  for k=1,256 do assert(owner[k][1]==k) end
+end

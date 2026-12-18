@@ -2934,7 +2934,7 @@ pub(crate) mod runtime {
                         {
                             return Err(memory(s));
                         }
-                        let written = if count < 8 || a + count >= s.top {
+                        let written = if count < 2 || a + count >= s.top {
                             0
                         } else {
                             // SAFETY: the rooted table and live stack are disjoint.
@@ -3384,7 +3384,9 @@ pub(crate) mod runtime {
                             && !s.hooks.enabled()
                             && c == 2
                             && let Some(op) = unsafe { (*callee).leaf() }
-                            && b == usize::from(unsafe { (*callee).params }) + 1
+                            // Fixed leaves read only their formal parameters. Extra
+                            // arguments are discarded when restoring the caller.
+                            && b > usize::from(unsafe { (*callee).params })
                             && let Some(v) = (match op.op() {
                                 OP_SETUPVAL => {
                                     unsafe { LClosure::captures(next).get(op.b()) }.and_then(|up| {
