@@ -1,5 +1,11 @@
 # 更新记录 / Changelog
 
+## 0.2.0-dev.1 · 开发中 / Unreleased
+
+优化 `string.find` 对单个、非锚定字符集合的搜索。较长输入可以复用一次构建的字节查找表。涉及区域设置的字符类别仍由原匹配器处理。可通过 `tools/runtime_matrix.py` 的 `--cases byte_sets` 选项复测。
+
+For longer inputs, `string.find` can build a byte lookup table once per search for a single unanchored bracket set. Locale-dependent classes still use the general matcher. Run `tools/runtime_matrix.py` with `--cases byte_sets` to measure this path.
+
 ## 0.1.1
 
 本次补丁继续对标 Lua 5.5.1，保持现有 Rust API、C API 和字节码格式。

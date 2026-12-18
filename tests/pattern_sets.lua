@@ -34,3 +34,19 @@ for _,a in ipairs(pieces) do
   end
 end
 assert(total == 31752)
+
+-- Scan past the short-input threshold, including embedded zeros, high
+-- bytes, reversed ranges, negation and escapes that use locale classes.
+local base = total
+for _,len in ipairs{15,16,17,64} do
+  for _,body in ipairs{"abcde", "%z\1-\31\"\\\127", "\194\216\220\225\226\239",
+                       "]%zA-F", "z-a0-9", "%d%a", "a-%%", "a-z%-", "\0-\255"} do
+    for _,prefix in ipairs{"[","[^"} do
+      for byte=0,255 do
+        local text=("x"):rep(len-1)..string.char(byte)
+        check(find,string.find,text,prefix..body.."]")
+      end
+    end
+  end
+end
+assert(total-base == 4*9*2*256)

@@ -685,6 +685,35 @@ mod pattern {
         }
     }
 
+    // Decode a validated bracket atom once for a long unanchored search.
+    // Keep locale classes and unusual escape boundaries on the general path.
+    #[inline(never)]
+    fn find_set(src: &[u8], atom: &[u8]) -> Option<usize> {
+        let negated = atom[1] == b'^';
+        let mut rest = &atom[1 + usize::from(negated)..atom.len() - 1];
+        let mut members = [false; 256];
+        while let Some(&first) = rest.first() {
+            match rest {
+                [b'%', b'z', tail @ ..] => {
+                    members[0] = true;
+                    rest = tail;
+                }
+                [b'%', ..] => return src.iter().position(|&c| bracket(c, atom)),
+                [lo, b'-', hi, tail @ ..] => {
+                    if lo <= hi {
+                        members[*lo as usize..=*hi as usize].fill(true);
+                    }
+                    rest = tail;
+                }
+                _ => {
+                    members[first as usize] = true;
+                    rest = &rest[1..];
+                }
+            }
+        }
+        src.iter().position(|&c| members[c as usize] != negated)
+    }
+
     fn bracket(byte: u8, atom: &[u8]) -> bool {
         let negated = atom[1] == b'^';
         let mut rest = &atom[1 + usize::from(negated)..atom.len() - 1];
@@ -1110,6 +1139,7 @@ mod pattern {
                 [b'[', lo, b'-', hi, b']'] if !matches!(lo, b'^' | b'%') => {
                     rest.iter().position(|c| lo <= c && c <= hi)
                 }
+                [b'[', ..] if rest.len() >= 16 => find_set(rest, atom),
                 _ => rest.iter().position(|&c| single(&[c], 0, atom)),
             };
             return match hit {
