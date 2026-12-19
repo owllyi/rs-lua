@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[字符串扫描 / String scanning](5a1aec8/README.md)
+
 [双接口 PGO 与发布基线 / Full CLI and release comparison](53cb4b7/README.md)
 
 [后续短函数优化与复测 / Follow-up measurements](f4859f3/README.md)
