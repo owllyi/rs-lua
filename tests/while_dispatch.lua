@@ -102,3 +102,25 @@ end})
 assert(sum()==500 and misses==100)
 cfg.enabled=false
 assert(sum()==0 and misses==100)
+
+-- Falling back after several back edges must not replay a committed write.
+local function advance(t, n)
+  local i = 0
+  while i < n do
+    i = i + 1
+    t.count = t.count + 1
+    if i == n then return t.finish end
+  end
+end
+local function check_exit()
+  local t = setmetatable({count=0}, {__index=function(self,k)
+    assert(k == "finish" and self.count == 7)
+    return coroutine.yield(self.count)
+  end})
+  local co = coroutine.create(advance)
+  local ok, value = coroutine.resume(co, t, 7)
+  assert(ok and value == 7 and t.count == 7)
+  ok, value = coroutine.resume(co, 42)
+  assert(ok and value == 42 and t.count == 7 and coroutine.status(co) == "dead")
+end
+check_exit()
