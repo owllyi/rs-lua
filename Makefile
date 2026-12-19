@@ -538,6 +538,9 @@ check-table-writes: build
 	"$(LUA_SRC)/lua" -E tests/table_reserve.lua >target/table-reserve.c.txt
 	target/release/lua -E tests/table_reserve.lua >target/table-reserve.rs.txt
 	cmp target/table-reserve.c.txt target/table-reserve.rs.txt
+	"$(LUA_SRC)/lua" -E tests/field_copy.lua >target/field-copy.c.txt
+	target/release/lua -E tests/field_copy.lua >target/field-copy.rs.txt
+	cmp target/field-copy.c.txt target/field-copy.rs.txt
 
 .PHONY: check-byte-ranges
 check-byte-ranges: build
