@@ -98,3 +98,27 @@ do
   end
   assert(os.setlocale(original, "ctype"))
 end
+
+-- Byte slices must preserve embedded NULs and non-UTF-8 bytes. Compare
+-- fixed-result calls with ordinary hook dispatch across collections.
+do
+  local bytes = {}
+  for i = 1, 256 do bytes[i] = string.char(i - 1) end
+  local text = table.concat(bytes)
+  local function check()
+    for i = 1, #text do
+      local one, extra = text:sub(i, i)
+      assert(one == bytes[i] and extra == nil)
+      local j = i - #text - 1
+      assert(string.sub(text, j, j) == one)
+      if i % 64 == 0 then collectgarbage("collect") end
+    end
+    assert(text:sub(0, 1) == bytes[1] and text:sub(-1) == bytes[256])
+    assert(text:sub(math.mininteger, 1) == bytes[1])
+    assert(text:sub(257, 257) == "" and text:sub(1, 2) == "\0\1")
+  end
+  check()
+  debug.sethook(function() end, "c")
+  check()
+  debug.sethook()
+end
