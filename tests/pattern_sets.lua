@@ -74,3 +74,14 @@ scans()
 debug.sethook(function() end,"c")
 scans()
 debug.sethook()
+-- Captures force the recursive matcher. Compare greedy backtracking
+-- across byte boundaries, including reversed ranges and escaped classes.
+for _,atom in ipairs{"[0-9]","[a-z]","[z-a]","[\0-\255]","[%-a]","[^-z]","[]-z]"} do
+  for b=0,255 do
+    local s = string.char(b):rep(6).."!"
+    for _,q in ipairs{"+","*"} do
+      check(match,string.match,s,"^("..atom..q..")(.)!$")
+      check(match,string.match,s,"^("..atom..q..")()!$")
+    end
+  end
+end
