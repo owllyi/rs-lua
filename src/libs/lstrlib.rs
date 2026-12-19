@@ -1130,7 +1130,7 @@ mod pattern {
         };
         // Hoist simple set and range decoding out of the scan. The atom
         // boundary was already checked, so a trailing unescaped '%' is
-        // impossible. Leave escape classes and negation to the matcher.
+        // impossible. Leave escape classes and compound ranges to the matcher.
         if finding && tail.is_empty() && anchor.is_none() {
             let hit = match atom {
                 [b'[', a, b, b']'] if !matches!(a, b'^' | b'%') => {
@@ -1138,6 +1138,9 @@ mod pattern {
                 }
                 [b'[', lo, b'-', hi, b']'] if !matches!(lo, b'^' | b'%') => {
                     rest.iter().position(|c| lo <= c && c <= hi)
+                }
+                [b'[', b'^', lo, b'-', hi, b']'] if *lo != b'%' => {
+                    rest.iter().position(|c| c < lo || c > hi)
                 }
                 [b'[', ..] if rest.len() >= 16 => find_set(rest, atom),
                 _ => rest.iter().position(|&c| single(&[c], 0, atom)),
