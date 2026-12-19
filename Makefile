@@ -529,6 +529,9 @@ check-resume-arity: build
 	"$(LUA_SRC)/lua" -E tests/resume_arity.lua >target/resume-arity.c.txt
 	target/release/lua -E tests/resume_arity.lua >target/resume-arity.rs.txt
 	cmp target/resume-arity.c.txt target/resume-arity.rs.txt
+	"$(LUA_SRC)/lua" -E tests/call_switch.lua >target/call-switch.c.txt
+	target/release/lua -E tests/call_switch.lua >target/call-switch.rs.txt
+	cmp target/call-switch.c.txt target/call-switch.rs.txt
 
 .PHONY: check-table-writes
 check-table-writes: build
