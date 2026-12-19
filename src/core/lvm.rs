@@ -1805,7 +1805,12 @@ pub(crate) mod runtime {
         match op {
             OP_GETTABLE | OP_SETTABLE => (base + index < limit).then(|| s.slot(base + index)),
             OP_GETI | OP_SETI => Some(TValue::integer(index as i64)),
-            _ => p.constants.get(index).copied(),
+            // Copy only the payload and tag. A whole-record copy here can
+            // carry padding through the register/constant merge.
+            _ => p.constants.get(index).map(|k| TValue {
+                value: k.value,
+                tt: k.tt,
+            }),
         }
     }
 
