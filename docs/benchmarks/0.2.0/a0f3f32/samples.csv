@@ -1,0 +1,13 @@
+mode,category,hits,total
+ck2-lua,other,113,967
+ck2-lua,run_prefix,441,967
+ck2-lua,dispatch,287,967
+ck2-lua,cached_string,54,967
+ck2-lua,short_sub,25,967
+ck2-lua,forprep,15,967
+ck2-lua,prepare,32,967
+ckp-lua,short_sub,19,410
+ckp-lua,other,22,410
+ckp-lua,dispatch,162,410
+ckp-lua,run_prefix,198,410
+ckp-lua,forprep,9,410

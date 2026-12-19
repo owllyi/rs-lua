@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[短扫描与 JSON / Short scans and JSON](a0f3f32/README.md)
+
 [JSON 事件拆分 / JSON event stages](13bb3d9/README.md)
 
 [协程回归复测 / Coroutine follow-up](759e8d0/README.md)
