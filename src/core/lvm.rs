@@ -1772,7 +1772,7 @@ pub(crate) mod runtime {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn prepare(s: &mut lua_State, func: usize, p: FrameLayout) -> Result<(usize, usize), c_int> {
         if p.flags & (PF_VAHID | PF_VATAB) != 0 {
             return luaT_adjustvarargs(s, func, p);
