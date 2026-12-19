@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = ('p01', 'p04', 'p05', 'p06', 'p07', 'gc_inc', 'gc_gen', 'coroutine')
 EXTRA_CASES = ('list8', 'list32', 'list_mixed', 'byte_sets', 'bit_chain', 'extra_args', 'field_calls', 'accessors', 'call_results', 'branches',
                'stack_windows', 'nil1', 'nil8', 'nil64', 'nil128', 'entry1', 'entry8', 'entry64', 'entry128', 'leaf_results', 'index_calls',
-               'co_empty', 'co_wrapped', 'reserve_record', 'mixed_alloc', 'capture_range', 'gc_pairs', 'gc_mixed', 'co_transfer', 'co_batch', 'byte_slices', 'space_runs', 'range_scan')
+               'field_read', 'field_write', 'field_inline', 'co_empty', 'co_wrapped', 'reserve_record', 'mixed_alloc', 'capture_range', 'gc_pairs', 'gc_mixed', 'co_transfer', 'co_batch', 'byte_slices', 'space_runs', 'range_scan')
 
 
 def main():

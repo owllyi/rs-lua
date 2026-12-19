@@ -1,0 +1,12 @@
+-- Same projection as field_calls, with the function body in the loop.
+local rows, out, total = {}, {id=0, hidden=false, 0}, 0
+for i=1,256 do rows[i]={id=i, visible=i%3==0, i*7} end
+for i=1,500000 do
+  local row,key = rows[i%256+1],1
+  out.id = row.id
+  out[1] = row[key]
+  out.hidden = not row.visible
+  local value = out.id + out[1]
+  if not out.hidden then total=total+value end
+end
+return total
