@@ -23,3 +23,26 @@ def fixed_decode():
     payload = json.dumps(rows, separators=(",", ":"))
     body = JSON[JSON.index("local function work()"):].replace("m.encode(rows)", "payload")
     return f"local payload=[=[{payload}]=]\n" + body
+
+
+def event_stages(pipeline):
+    """Replay the same 96 events with and without per-event JSON parsing."""
+    events = [dict(id=i, key=f"account-{i % 12}", amount=i * 3, active=i % 5 != 0)
+              for i in range(1, 97)]
+    frames = [json.dumps(row, separators=(",", ":")) for row in events]
+    expected = sum(row["amount"] for row in events if row["active"])
+    prefix = "local events = {\n" + ",\n".join(f"[=[{s}]=]" for s in frames)
+    prefix += f"\n}}\nlocal expected = {expected}\n"
+    start = "local function produce()"
+    read = "local row = m.decode(wire)"
+    if pipeline.count(start) != 1 or pipeline.count(read) != 1:
+        raise ValueError("pipeline producer changed, review the event fixtures")
+    body = pipeline[pipeline.index(start):]
+    replay = "for i,wire in ipairs(events) do events[i] = m.decode(wire) end\n"
+    prepared = prefix + replay + body.replace(read, "local row = wire")
+    roundtrip = "local result = m.decode(m.encode(rows))"
+    if prepared.count(roundtrip) != 1:
+        raise ValueError("pipeline result changed, review the event fixtures")
+    return {"events": prefix + body,
+            "replay": prepared,
+            "aggregate": prepared.replace(roundtrip, "local result = rows")}

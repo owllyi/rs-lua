@@ -12,7 +12,7 @@ import tempfile
 
 from runner import restrict, setup
 
-from fixture import JSON, fixed_decode
+from fixture import JSON, fixed_decode, event_stages
 
 # Write the exact input frames only after the timer has stopped. Comparing
 # table contents alone would miss a different key order in the encoded bytes.
@@ -65,6 +65,11 @@ if sys.argv[-1]=="--pipeline":
     sys.argv.pop()
     pipeline = Path(__file__).with_name("pipeline.lua").read_text()
     jobs = {pkg+"/pipeline": (pipeline, 25) for pkg,(src,_) in jobs.items() if src==JSON}
+elif sys.argv[-1]=="--events":
+    sys.argv.pop()
+    stages = event_stages(Path(__file__).with_name("pipeline.lua").read_text())
+    jobs = {pkg+"/"+stage: (script, 25) for pkg,(src,_) in jobs.items() if src==JSON
+            for stage,script in stages.items()}
 elif sys.argv[-1]=="--fixed":
     sys.argv.pop()
     fixed = fixed_decode()
@@ -93,7 +98,7 @@ profile = len(sys.argv)==4 and sys.argv[1]=="--profile"
 if profile:
     sys.argv.pop(1)
 elif len(sys.argv) not in (4,5):
-    raise SystemExit("bench.py OFFICIAL [REFERENCE] BEFORE AFTER [--split|--fixed|--pipeline]")
+    raise SystemExit("bench.py OFFICIAL [REFERENCE] BEFORE AFTER [--split|--fixed|--pipeline|--events]")
 paths = [Path(x).resolve(strict=True) for x in sys.argv[1:]]
 patterns = {line.split()[0]:line.split()[1] for line in
             Path(__file__).with_name("cases").read_text().splitlines()}

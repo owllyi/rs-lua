@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[JSON 事件拆分 / JSON event stages](13bb3d9/README.md)
+
 [协程回归复测 / Coroutine follow-up](759e8d0/README.md)
 
 [CPU 采样与常量键 / CPU samples and constant keys](1179776/README.md)
