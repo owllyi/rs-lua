@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[全局性能复盘与架构决策 / System-wide review](6cc1bad/README.md)
+
 [快速路径与尾调用 / Prefix exits and tail calls](04ab480/README.md)
 
 [短扫描与 JSON / Short scans and JSON](a0f3f32/README.md)
