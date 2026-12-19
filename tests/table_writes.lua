@@ -79,3 +79,38 @@ do
   check()
   debug.sethook()
 end
+
+-- Resume a lookup after an ordinary call. The destination may reuse the
+-- object or key register, both of which must survive a metamethod miss.
+do
+  local function read(row, key)
+    local x = rawget(row, "object")
+    x = x.child
+    key = x[key]
+    key = key[2]
+    return key
+  end
+  local function check()
+    local calls = 0
+    local proxy = setmetatable({}, {__index=function(t,k)
+      calls = calls + 1
+      return coroutine.yield(k)
+    end})
+    local row = {object=proxy}
+    local co = coroutine.create(read)
+    local ok,v = coroutine.resume(co,row,"name")
+    assert(ok and v=="child")
+    for _,k in ipairs{"name",2} do
+      ok,v = coroutine.resume(co,proxy)
+      assert(ok and v==k)
+    end
+    ok,v = coroutine.resume(co,42)
+    assert(ok and v==42 and calls==3 and coroutine.status(co)=="dead")
+    row.object = {child={name={false,17}}}
+    assert(read(row,"name")==17)
+  end
+  check()
+  debug.sethook(function() end,"",1)
+  check()
+  debug.sethook()
+end

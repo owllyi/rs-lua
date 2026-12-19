@@ -1809,6 +1809,26 @@ pub(crate) mod runtime {
         }
     }
 
+    // A miss must leave the destination intact for __index, including
+    // reads where the destination aliases the object or key register.
+    #[inline(always)]
+    fn register_read(
+        s: &lua_State,
+        p: &RuntimeProto,
+        base: usize,
+        limit: usize,
+        i: Instruction,
+    ) -> Option<TValue> {
+        let object = s.slot(base + i.b());
+        let key = table_key(s, p, base, limit, i.op(), i.c())?;
+        if let Some(index) = key.as_integer()
+            && let Some(value) = luaV_arrayget(object, index)
+        {
+            return Some(value);
+        }
+        luaV_fastget(object, key)
+    }
+
     #[inline]
     fn table_assignment(
         s: &lua_State,
@@ -2350,30 +2370,11 @@ pub(crate) mod runtime {
                         break;
                     }
                 }
-                // Both entry and loop prefixes can load a raw table slot.
-                // A miss must leave the destination intact for __index.
-                OP_GETI if b < limit => {
-                    let object = s.slot(b);
-                    let index = i.c() as i64;
-                    let Some(value) = luaV_arrayget(object, index)
-                        .or_else(|| luaV_fastget(object, TValue::integer(index)))
-                    else {
+                OP_GETI | OP_GETFIELD | OP_GETTABLE if b < limit => {
+                    let Some(v) = register_read(s, p, base, limit, i) else {
                         break;
                     };
-                    s.put(a, value);
-                }
-                OP_GETTABLE | OP_GETFIELD if b < limit => {
-                    let Some(key) = table_key(s, p, base, limit, i.op(), i.c()) else {
-                        break;
-                    };
-                    let object = s.slot(b);
-                    if let Some(i) = key.as_integer()
-                        && let Some(value) = luaV_arrayget(object, i)
-                    {
-                        s.put(a, value);
-                    } else if luaV_fastload(s, a, object, key).is_none() {
-                        break;
-                    }
+                    s.put(a, v);
                 }
                 OP_SETI if c < limit && i.0 & (1 << 15) == 0 => {
                     if !luaV_arrayset(s, s.slot(a), i.b() as i64, s.slot(c)) {
@@ -2846,7 +2847,14 @@ pub(crate) mod runtime {
                         || !matches!(
                             i.op(),
                             OP_ADDI | OP_ADD | OP_SUB | OP_MUL | OP_SHLI | OP_SHRI | OP_BAND
-                                ..=OP_SHR | OP_FORLOOP | OP_TEST | OP_EQK | OP_EQI
+                                ..=OP_SHR
+                                    | OP_FORLOOP
+                                    | OP_TEST
+                                    | OP_EQK
+                                    | OP_EQI
+                                    | OP_GETFIELD
+                                    | OP_GETTABLE
+                                    | OP_GETI
                         ))
                 {
                     break;
@@ -2866,6 +2874,14 @@ pub(crate) mod runtime {
                             return Err(bad(s));
                         };
                         s.put(a, v);
+                    }
+                    OP_GETI | OP_GETFIELD | OP_GETTABLE if base + b < limit => {
+                        // SAFETY: the active closure roots p. This lookup cannot reenter.
+                        let Some(v) = register_read(s, unsafe { &*p }, base, limit, i) else {
+                            break;
+                        };
+                        s.put(a, v);
+                        count_vm!(GetHit);
                     }
                     OP_TEST | OP_EQK | OP_EQI => {
                         // Keep forward branches in register dispatch. Back edges
