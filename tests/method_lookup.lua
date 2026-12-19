@@ -147,3 +147,38 @@ local function switching()
   assert(not pcall(run) and effects==3)
 end
 switching()
+
+-- Numeric loops starting with a method call can enter the VM prefix.
+-- Bound every long range so a wrapped counter cannot hang this test.
+local function visit(obj, first, last, step)
+  for i = first, last, step do
+    if obj:record(i) then break end
+  end
+end
+
+local function range(first, last, step, ...)
+  local expected = {...}
+  local n = 0
+  local obj = {}
+  function obj:record(i)
+    n = n + 1
+    assert(i == expected[n] and math.type(i) == "integer")
+    return n == 4
+  end
+  visit(obj, first, last, step)
+  assert(n == #expected)
+end
+
+local lo, hi = math.mininteger, math.maxinteger
+range(hi, lo, 1)
+range(lo, hi, -1)
+range(hi, hi, 1, hi)
+range(lo, lo, -1, lo)
+range(lo, hi, 1, lo, lo+1, lo+2, lo+3)
+range(hi, lo, -1, hi, hi-1, hi-2, hi-3)
+range(hi, lo, lo, hi, -1)
+range(lo, hi, hi, lo, -1, hi-1)
+range(1, 5.5, 2, 1, 3, 5)
+range(5, 0.5, -2, 5, 3, 1)
+local ok, err = pcall(visit, {}, 1, 3, 0)
+assert(not ok and err:find("step is zero", 1, true))
