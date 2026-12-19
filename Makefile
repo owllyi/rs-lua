@@ -524,11 +524,20 @@ check-scan-compare: build
 	target/release/lua -E tests/scan_compare.lua >target/scan-compare.rs.txt
 	cmp target/scan-compare.c.txt target/scan-compare.rs.txt
 
+.PHONY: check-resume-arity
+check-resume-arity: build
+	"$(LUA_SRC)/lua" -E tests/resume_arity.lua >target/resume-arity.c.txt
+	target/release/lua -E tests/resume_arity.lua >target/resume-arity.rs.txt
+	cmp target/resume-arity.c.txt target/resume-arity.rs.txt
+
 .PHONY: check-table-writes
 check-table-writes: build
 	"$(LUA_SRC)/lua" -E tests/table_writes.lua >target/table-writes.c.txt
 	target/release/lua -E tests/table_writes.lua >target/table-writes.rs.txt
 	cmp target/table-writes.c.txt target/table-writes.rs.txt
+	"$(LUA_SRC)/lua" -E tests/table_reserve.lua >target/table-reserve.c.txt
+	target/release/lua -E tests/table_reserve.lua >target/table-reserve.rs.txt
+	cmp target/table-reserve.c.txt target/table-reserve.rs.txt
 
 .PHONY: check-byte-ranges
 check-byte-ranges: build
