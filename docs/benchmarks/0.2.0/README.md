@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[字段访问与 JSON 短键统计 / Field access and short keys](e794870/README.md)
+
 [表与协程分项测量 / Tables and coroutines](8b543cf/README.md)
 
 [协程、GC 与捕获实验 / Transfer, GC and capture trials](b0c4f97/README.md)
