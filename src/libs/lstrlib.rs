@@ -1164,8 +1164,24 @@ mod pattern {
         let mut end = start + usize::from(tail == b"+");
         match tail {
             b"*" | b"+" => {
-                while single(src, end, atom) {
-                    end += 1;
+                // A four-literal set needs no per-byte bracket decoding.
+                // Ranges, escapes and negation retain the regular matcher.
+                match atom {
+                    [b'[', a, b, c, d, b']']
+                        if *a != b'^' && !atom.contains(&b'%') && *b != b'-' && *c != b'-' =>
+                    {
+                        while let Some(ch) = src.get(end) {
+                            if ch != a && ch != b && ch != c && ch != d {
+                                break;
+                            }
+                            end += 1;
+                        }
+                    }
+                    _ => {
+                        while single(src, end, atom) {
+                            end += 1;
+                        }
+                    }
                 }
             }
             b"?" => end += usize::from(single(src, end, atom)),
