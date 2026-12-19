@@ -529,6 +529,7 @@ impl Table {
 
     #[inline(always)]
     fn findshort(&self, key: TValue) -> Option<*mut Node> {
+        count_vm!(ShortLookup);
         debug_assert_eq!(key.tt, LUA_VSHRSTR | 64);
         if self.capacity() == 0 {
             return None;
@@ -538,6 +539,7 @@ impl Table {
         let mask = self.capacity() - 1;
         let mut i = hash as usize & mask;
         loop {
+            count_vm!(ShortProbe);
             unsafe {
                 let slot = self.nodes.add(i);
                 let ty = (*slot).keytt;
@@ -547,6 +549,7 @@ impl Table {
                 if (ty == (LUA_VSHRSTR | 64) && (*slot).key.p == p)
                     || (ty == (LUA_VLNGSTR | 64) && (*slot).key().raw_equal(key))
                 {
+                    count_vm!(ShortHit);
                     return Some(slot);
                 }
             }
@@ -554,6 +557,7 @@ impl Table {
             if next == 0 {
                 return None;
             }
+            count_vm!(ShortLink);
             i = next as usize - 1;
         }
     }
@@ -603,6 +607,7 @@ impl Table {
                 link: 0,
             });
         }
+        count_vm!(ShortInsert);
         true
     }
 
@@ -620,6 +625,7 @@ impl Table {
                 (*p).keytt |= DEAD;
             }
         }
+        count_vm!(ShortUpdate);
         true
     }
 

@@ -34,7 +34,13 @@ events!(
     InternHit,
     NumericAttempt,
     NumericSelfSkip,
-    InternMiss
+    InternMiss,
+    ShortLookup,
+    ShortProbe,
+    ShortLink,
+    ShortHit,
+    ShortUpdate,
+    ShortInsert
 );
 
 const WIDTH: usize = 128;
