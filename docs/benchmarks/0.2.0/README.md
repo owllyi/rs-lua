@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[CPU 采样与常量键 / CPU samples and constant keys](1179776/README.md)
+
 [字段访问与 JSON 短键统计 / Field access and short keys](e794870/README.md)
 
 [表与协程分项测量 / Tables and coroutines](8b543cf/README.md)
