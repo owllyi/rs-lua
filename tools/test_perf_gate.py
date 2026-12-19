@@ -21,6 +21,24 @@ class PerformanceGate(unittest.TestCase):
                     self.assertEqual(main(["runtime", "pipeline"]), normal)
                     self.assertEqual(main(["runtime", "pipeline", "--require-c-target"]), strict)
 
+    def test_extra_cases_are_additive(self):
+        ok = [dict(c=100, before=100, after=100)] * 12
+        slow = [dict(c=100, before=80, after=100)] * 12
+        args = ["runtime", "pipeline", "--extra", "extra", "--extra-cases", "space_runs"]
+        for failing in range(3):
+            runs = [[("case", slow if i == failing else ok)] for i in range(3)]
+            with patch("perf_gate.read_samples", side_effect=runs) as read:
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(args), 1)
+                read.assert_called_with(Path("extra"), False, runtime_cases=["space_runs"])
+
+    def test_missing_extra_case(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "extra.csv"
+            path.write_text("case,round,host,result,cpu_ms\n")
+            with self.assertRaisesRegex(ValueError, "space_runs: incomplete run"):
+                list(read_samples(path, False, runtime_cases=["space_runs"]))
+
     def test_noise_and_regression(self):
         for count, expected in [(9, False), (10, True)]:
             rows = [dict(c=100, before=100, after=111 if i < count else 105)

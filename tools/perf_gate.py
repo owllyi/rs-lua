@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from statistics import median
 
-from runtime_matrix import CASES
+from runtime_matrix import CASES, EXTRA_CASES
 
 PACKAGES = ("dkjson", "json.lua", "lunajson", "lua-cjson")
 HOSTS = ("c", "before", "after")
@@ -14,8 +14,8 @@ TARGET = 1.10
 LIMIT = 1.05
 
 
-def read_samples(path, pipeline):
-    cases = [p + "/pipeline" for p in PACKAGES] if pipeline else CASES
+def read_samples(path, pipeline, *, runtime_cases=CASES):
+    cases = [p + "/pipeline" for p in PACKAGES] if pipeline else runtime_cases
     rounds = range(1, 13) if pipeline else range(12)
     samples = {case: {i: {} for i in rounds} for case in cases}
     checks = {}
@@ -63,7 +63,11 @@ def main(argv=None):
     parser.add_argument("pipeline", type=Path)
     parser.add_argument("--require-c-target", action="store_true",
                         help="also fail any case above 1.10 times reference CPU time")
+    parser.add_argument("--extra", type=Path, help="additional runtime matrix CSV")
+    parser.add_argument("--extra-cases", nargs="+", choices=EXTRA_CASES)
     args = parser.parse_args(argv)
+    if bool(args.extra) != bool(args.extra_cases):
+        parser.error("--extra and --extra-cases must be supplied together")
     print("### CPU time (ms), medians and paired ratios")
     print("Regression if at least 10 of 12 paired rounds exceed 1.05× before. "
           "The 1.10× C target is tracked separately.\n")
@@ -72,8 +76,11 @@ def main(argv=None):
     print("| Case | C | Before | Rust | Rust/C | ≤1.10 | Rust/before | Slow | Gate |")
     print("|---|---:|---:|---:|---:|---|---:|---:|---|")
     failed = False
-    for path, pipeline in [(args.runtime, False), (args.pipeline, True)]:
-        for case, rows in read_samples(path, pipeline):
+    runs = [read_samples(args.runtime, False), read_samples(args.pipeline, True)]
+    if args.extra:
+        runs.append(read_samples(args.extra, False, runtime_cases=args.extra_cases))
+    for run in runs:
+        for case, rows in run:
             (c, old, new), ratio, relative, slow, regression = summarize(rows)
             rejected = regression or (args.require_c_target and ratio > TARGET)
             failed |= rejected
