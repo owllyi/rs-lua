@@ -1,11 +1,26 @@
+import io
 import tempfile
+from contextlib import redirect_stdout
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
-from perf_gate import PACKAGES, read_samples, summarize
+from perf_gate import PACKAGES, main, read_samples, summarize
 
 
 class PerformanceGate(unittest.TestCase):
+    def test_strict_target(self):
+        for before, after, normal, strict in [
+            (110, 110, 0, 0),  # exactly on the C target
+            (111, 111, 0, 1),  # unchanged, still too slow
+            (90, 100, 1, 1),   # meets the C target but regresses
+        ]:
+            rows = [dict(c=100, before=before, after=after)] * 12
+            with patch("perf_gate.read_samples", return_value=[("case", rows)]):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(["runtime", "pipeline"]), normal)
+                    self.assertEqual(main(["runtime", "pipeline", "--require-c-target"]), strict)
+
     def test_noise_and_regression(self):
         for count, expected in [(9, False), (10, True)]:
             rows = [dict(c=100, before=100, after=111 if i < count else 105)

@@ -57,24 +57,29 @@ def summarize(rows):
     return times, vs_c, relative, slow, slow >= 10
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runtime", type=Path)
     parser.add_argument("pipeline", type=Path)
-    args = parser.parse_args()
+    parser.add_argument("--require-c-target", action="store_true",
+                        help="also fail any case above 1.10 times reference CPU time")
+    args = parser.parse_args(argv)
     print("### CPU time (ms), medians and paired ratios")
     print("Regression if at least 10 of 12 paired rounds exceed 1.05× before. "
           "The 1.10× C target is tracked separately.\n")
+    if args.require_c_target:
+        print("Strict mode requires both the C target and the regression check.\n")
     print("| Case | C | Before | Rust | Rust/C | ≤1.10 | Rust/before | Slow | Gate |")
     print("|---|---:|---:|---:|---:|---|---:|---:|---|")
     failed = False
     for path, pipeline in [(args.runtime, False), (args.pipeline, True)]:
         for case, rows in read_samples(path, pipeline):
             (c, old, new), ratio, relative, slow, regression = summarize(rows)
-            failed |= regression
+            rejected = regression or (args.require_c_target and ratio > TARGET)
+            failed |= rejected
             print(f"| {case} | {c:.3f} | {old:.3f} | {new:.3f} | {ratio:.4f} "
                   f"| {'yes' if ratio <= TARGET else 'no'} | {relative:.4f} "
-                  f"| {slow}/12 | {'FAIL' if regression else 'pass'} |")
+                  f"| {slow}/12 | {'FAIL' if rejected else 'pass'} |")
     return int(failed)
 
 
