@@ -2545,7 +2545,30 @@ pub(crate) mod runtime {
         }
         #[cfg(feature = "vm-profile")]
         if let Some(i) = code.get(pc) {
+            use crate::profile::Event::*;
             crate::profile::add(256 + i.op() as usize, 1);
+            let a = base + i.a();
+            let reason = match i.op() {
+                OP_CALL
+                    if a >= limit
+                        || i.b() == 0
+                        || i.c() == 0
+                        || a + i.b() > limit
+                        || a + i.c() - 1 > limit
+                        || s.top != limit =>
+                {
+                    PrefixCallGuard
+                }
+                OP_CALL if s.slot(a).lua_closure().is_some() => PrefixCallLua,
+                OP_CALL if s.slot(a).as_c_function().is_some() => PrefixCallHost,
+                OP_CALL => PrefixCallOther,
+                OP_TAILCALL if a < limit && s.slot(a).lua_closure().is_some() => PrefixTailLua,
+                OP_TAILCALL => PrefixTailOther,
+                OP_JMP if i.sj() >= 0 => PrefixJumpForward,
+                OP_JMP => PrefixJumpBack,
+                _ => return Entry::Dispatch(pc),
+            };
+            crate::profile::event(reason, 1);
         }
         Entry::Dispatch(pc)
     }

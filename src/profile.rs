@@ -40,7 +40,15 @@ events!(
     ShortLink,
     ShortHit,
     ShortUpdate,
-    ShortInsert
+    ShortInsert,
+    PrefixCallGuard,
+    PrefixCallLua,
+    PrefixCallHost,
+    PrefixCallOther,
+    PrefixTailLua,
+    PrefixTailOther,
+    PrefixJumpForward,
+    PrefixJumpBack
 );
 
 const WIDTH: usize = 128;

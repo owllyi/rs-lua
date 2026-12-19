@@ -153,6 +153,14 @@ print(os.clock()-begin,sum)
             if counters.get(("event","GeneralC"),0)!=sum(counters.get(("event",reason),0)
                     for reason in ("MultiC","HookC","CallableC","StackC","OtherC")):
                 raise RuntimeError("inconsistent C call counters")
+            for op, reasons in (
+                ("CALL", ("PrefixCallGuard", "PrefixCallLua", "PrefixCallHost", "PrefixCallOther")),
+                ("TAILCALL", ("PrefixTailLua", "PrefixTailOther")),
+                ("JMP", ("PrefixJumpForward", "PrefixJumpBack")),
+            ):
+                stops = counters.get(("prefix_stop", op), 0)
+                if stops != sum(counters.get(("event", reason), 0) for reason in reasons):
+                    raise RuntimeError(f"inconsistent {op} prefix counters for {pkg}")
             records.append(counters)
         warm,full=records
         for key in sorted(warm.keys()|full.keys()):
