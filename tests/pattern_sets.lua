@@ -50,3 +50,27 @@ for _,len in ipairs{15,16,17,64} do
   end
 end
 assert(total-base == 4*9*2*256)
+
+-- Whitespace runs, delimiter scans and position captures from arbitrary
+-- offsets. Include bytes which distinguish explicit sets from locale classes.
+local function positions(text, pattern, pos)
+  local i,j = string.find(text, pattern, pos)
+  local k,pad = string.match(text, pattern.."()", pos)
+  assert(pad == nil and k == (j and j+1))
+  emit(i); emit(j); emit(k)
+end
+local function scans()
+  for _,p in ipairs{"^[ \t\r\n]*","%s*","^%S+","[^0-9]","[^z-a]","[\0-\255]",
+                    "^[%-ab]*","^[a-bc]*","^[^abc]*","^[]xyz]*","[0-9]+","[^%d]"} do
+    for b=0,255 do
+      local text="x"..string.char(b):rep(4).." \t\r\n1234!"
+      for _,pos in ipairs{2,-#text+1,0,#text+1,#text+2} do
+        positions(text,p,pos)
+      end
+    end
+  end
+end
+scans()
+debug.sethook(function() end,"c")
+scans()
+debug.sethook()
