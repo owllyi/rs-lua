@@ -1,5 +1,7 @@
 # 0.2.0 候选版评估 / Candidate assessment
 
+[快速路径与尾调用 / Prefix exits and tail calls](04ab480/README.md)
+
 [短扫描与 JSON / Short scans and JSON](a0f3f32/README.md)
 
 [JSON 事件拆分 / JSON event stages](13bb3d9/README.md)
