@@ -332,7 +332,12 @@ fn byte_range(s: &mut lua_State, a: usize, bytes: &[u8], wanted: usize) -> bool 
 pub(crate) fn retry_call(f: lua_CFunction) -> bool {
     std::ptr::fn_addr_eq(f, Sub as lua_CFunction)
         || std::ptr::fn_addr_eq(f, Char as lua_CFunction)
-        || std::ptr::fn_addr_eq(f, Find as lua_CFunction)
+        || cache_candidate(f)
+}
+
+#[inline]
+pub(crate) fn cache_candidate(f: lua_CFunction) -> bool {
+    std::ptr::fn_addr_eq(f, Find as lua_CFunction)
         || std::ptr::fn_addr_eq(f, Match as lua_CFunction)
         || transform_kind(f).is_some()
 }

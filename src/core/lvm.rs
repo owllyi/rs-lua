@@ -1916,7 +1916,7 @@ pub(crate) mod runtime {
         }))
     }
 
-    #[inline]
+    #[inline(always)]
     fn load_call_source(
         s: &mut lua_State,
         p: &RuntimeProto,
@@ -2628,11 +2628,15 @@ pub(crate) mod runtime {
         if let Some(value) = crate::libs::lstrlib::short_call(s, a, f) {
             return Some((value, TValue::NIL));
         }
-        // Keep calls that may allocate a frame or a continuation on the normal path.
+        // Only cacheable calls need the frame checks below.
+        let require = crate::libs::loadlib::is_require(f);
+        if !require && !crate::libs::lstrlib::cache_candidate(f) {
+            return None;
+        }
         if !builtin_frame_available(s, a) {
             return None;
         }
-        if crate::libs::loadlib::is_require(f) {
+        if require {
             return crate::libs::loadlib::cached_require(s, a).map(|v| (v, TValue::NIL));
         }
         crate::libs::lstrlib::cached_result(s, a, f)
