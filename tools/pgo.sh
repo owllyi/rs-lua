@@ -5,6 +5,11 @@ cd "$(dirname "$0")/.."
 host=$(rustc -vV | sed -n 's/^host: //p')
 prof="$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-profdata"
 test -x "$prof" || { echo 'Run rustup component add llvm-tools-preview' >&2; exit 1; }
+features=${PGO_FEATURES:-c-api}
+case "$features" in
+  c-api|full) ;;
+  *) echo "Use PGO_FEATURES=c-api or full" >&2; exit 2 ;;
+esac
 weight=${PGO_BASE_WEIGHT:-1}
 if [[ $weight != 1 && ( $weight != 4 || -z ${PGO_ROCKS:-} ) ]]; then
   echo "Use PGO_BASE_WEIGHT=1 or 4 (4 requires PGO_ROCKS)" >&2
@@ -13,9 +18,9 @@ fi
 mkdir -p target
 dir=$(mktemp -d "$PWD/target/profile.XXXXXXXX")
 echo "Profile directory $dir"
-build=(cargo build --release --locked --no-default-features --features c-api --target "$host" --bin lua)
+build=(cargo build --release --locked --no-default-features --features "$features" --target "$host" --bin lua)
 RUSTFLAGS="-Cprofile-generate=$dir" "${build[@]}" --target-dir target/instrumented
-for case in library_calls method_lookup frame_batches table_writes list_gc resume_stress scan_compare; do
+for case in library_calls method_lookup frame_batches table_writes list_gc resume_stress scan_compare profile_arrays; do
   "target/instrumented/$host/release/lua" -E "tests/$case.lua" > "$dir/$case.log"
 done
 instrumented="target/instrumented/$host/release/lua"

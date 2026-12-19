@@ -180,3 +180,15 @@ serpent_order.lua 通过 __pairs 固定两种顺序，两个解释器均能复�
 ### 第 38 轮同状态加载方案
 
 在上述解包并构建目录运行 `bash "$D/coexist.sh" "$candidate"`。保留原始 LPeg 和 LPegLabel 文件，单独编译 LPegLabel 1.6.0-1 的临时副本，将注册表中的 lpeg-pattern、lpeg-maxstack 分别改名为 lpeglabel-pattern、lpeglabel-maxstack。两种加载顺序下均检查元表隔离、独立栈限制、加载前创建的模式、错误标签和完整回收。C、Rust 每端 512 轮通过。该方案需要重编译扩展，未更改 Lua 运行时，不能使两个原版二进制自动兼容。
+
+## PGO
+
+按本文开头的步骤校验并解包依赖。将解包目录的绝对路径保存为 `ROCKS`，回到仓库根目录后执行以下命令。仅使用可信的训练输入。
+
+```bash
+PGO_FEATURES=full PGO_ROCKS="$ROCKS" bash tools/pgo.sh
+```
+
+训练脚本使用 dkjson 和 lunajson 处理独立生成的记录。评估用的 pipeline.lua 不参与训练，但其中两种库与训练集重叠。各次构建共享最后的输出路径，对比时先复制已有产物。
+
+Set `ROCKS` to the absolute path of the verified unpacked packages and run the command from the repository root. Training uses separate input records with dkjson and lunajson. The measured pipeline is held out, with those two codecs in common. Save each binary before rebuilding at the same output path.

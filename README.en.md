@@ -90,6 +90,17 @@ Checks cover 156 public functions and one data symbol, C11 and C++17 hosts, bidi
 
 Load only trusted bytecode and native extensions. The default runtime is not a sandbox. See the [Windows MSVC guide](docs/msvc.md) for platform-specific checks.
 
+### Optional profile-guided CLI build
+
+On Linux, install `llvm-tools-preview` for the pinned toolchain. The script builds an instrumented interpreter, runs training workloads and rebuilds the CLI with the collected profile. It defaults to `c-api`. Use `full` for both interfaces. Normal Cargo builds are unchanged.
+
+```bash
+rustup component add llvm-tools-preview
+PGO_FEATURES=full bash tools/pgo.sh
+```
+
+The last line prints the executable path. Optional [JSON training](tests/thirdparty/README.md#pgo) requires verified third-party packages. Remeasure your own workloads because some programs can slow down.
+
 ## Reproduce checks
 
 Use a built upstream Lua 5.5.1 tree and the matching test suite.

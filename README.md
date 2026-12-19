@@ -117,6 +117,17 @@ target/embed
 
 不同负载的耗时比不能直接平均成应用整体速度。可查看[历史运行时数据](docs/benchmarks/runtime.csv)、[综合负载](docs/benchmarks/pipeline.csv)、[六个单包负载](docs/benchmarks/packages.csv)、[计时脚本](tools/runtime_matrix.py)和[第三方负载复测方法](tests/thirdparty/README.md)。第三方负载 CSV 中的 `c` 是官方版本，`before` 和 `after` 分别是本轮优化前后的构建。计时单位为秒。
 
+### 可选的 CLI 性能优化
+
+Linux 上安装固定 Rust 工具链对应的 `llvm-tools-preview` 后，可用下面的命令生成双接口 Lua 解释器。脚本先编译插桩版本，运行训练用例，再用收集到的执行频率重新编译。省略 `PGO_FEATURES` 时使用 `c-api`。这条命令只生成 CLI，普通 Cargo 构建保持原有配置。
+
+```bash
+rustup component add llvm-tools-preview
+PGO_FEATURES=full bash tools/pgo.sh
+```
+
+产物路径见脚本末行。可选的 [JSON 训练](tests/thirdparty/README.md#pgo) 需要已校验的第三方包。请用实际工作负载复测，部分程序可能变慢。
+
 ## 兼容性与验证范围
 
 | 项目 | 已验证的范围 |
