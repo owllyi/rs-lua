@@ -60,7 +60,7 @@ local function positions(text, pattern, pos)
   emit(i); emit(j); emit(k)
 end
 local function scans()
-  for _,p in ipairs{"^[ \t\r\n]*","%s*","^%S+","[^0-9]","[^z-a]","[\0-\255]",
+  for _,p in ipairs{"^[ \t\r\n]*","%s*","%s+","^%S+","^[ abt]+","[^0-9]","[^z-a]","[\0-\255]",
                     "^[%-ab]*","^[a-bc]*","^[^abc]*","^[]xyz]*","[0-9]+","[^%d]"} do
     for b=0,255 do
       local text="x"..string.char(b):rep(4).." \t\r\n1234!"

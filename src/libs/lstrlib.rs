@@ -1167,6 +1167,15 @@ mod pattern {
                 // A four-literal set needs no per-byte bracket decoding.
                 // Ranges, escapes and negation retain the regular matcher.
                 match atom {
+                    // Keep the C locale's definition of whitespace.
+                    b"%s" => {
+                        while let Some(&ch) = src.get(end) {
+                            if !class(ch, b's') {
+                                break;
+                            }
+                            end += 1;
+                        }
+                    }
                     [b'[', a, b, c, d, b']']
                         if *a != b'^' && !atom.contains(&b'%') && *b != b'-' && *c != b'-' =>
                     {
