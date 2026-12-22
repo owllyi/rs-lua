@@ -215,10 +215,9 @@ impl CallStack {
         (index < self.len()).then(|| *self.ci_at(index))
     }
     #[inline]
-    pub(super) fn previous(&mut self) -> CallInfo {
+    pub(super) fn pop_frame(&mut self) {
         assert!(self.len > 0);
         self.len -= 1;
-        self.frame()
     }
     // Match luaE_shrinkCI after an error: retain every other spare frame
     // (including the first) for future protected calls. Full collections and

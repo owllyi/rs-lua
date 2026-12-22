@@ -137,6 +137,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
         let s = unsafe { &mut *l };
         let ci = s.calls.frame();
         let (base, limit, func) = (ci.base, ci.limit as usize, ci.func);
+        s.base = base;
         let cl = s.slot(base - 1).lua_closure().ok_or_else(|| bad(s))?;
         let p = unsafe { (*cl).prototype };
         let mut pc = ci.pc;
@@ -613,7 +614,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                             s.push(TValue::NIL)
                         }
                     }
-                    s.base = s.calls.previous().base;
+                    s.calls.pop_frame();
                     continue 'frame;
                 }
                 OP_RETURN0 | OP_RETURN1 | OP_RETURN => {
@@ -667,7 +668,7 @@ unsafe fn poscall(
     }
     let ci = s.calls.frame();
     moveresults(s, ci.func, n, ci.wanted);
-    s.base = s.calls.previous().base;
+    s.calls.pop_frame();
     lhooks::returning(s);
     Ok(None)
 }
