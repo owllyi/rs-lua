@@ -370,7 +370,18 @@ impl lua_State {
         }
     }
 
+    pub(super) fn open_location(&self, level: usize) -> *mut StackValue {
+        assert!(level < self.capacity() + EXTRA_STACK);
+        // SAFETY: stack capacity includes initialized scratch slots.
+        unsafe { self.stack.add(level) }
+    }
+
     fn resize_stack(&mut self, cap: usize) -> bool {
+        // The open list is ordered by descending stack offset. Never
+        // shrink away its highest cell, even during emergency recovery.
+        if !self.openupval.is_null() && unsafe { (*self.openupval).level() } >= cap + EXTRA_STACK {
+            return false;
+        }
         // The allocator cannot re-enter this state. Commit both fields only
         // after a successful allocation and initialize all new slots.
         let old = if self.capacity() == 0 {
@@ -388,6 +399,18 @@ impl lua_State {
         self.stack = ptr;
         self.granted = self.granted.min(cap as u32);
         self.capacity = cap as u32;
+        // luaD_reallocstack/correctstack. Rebuild even on same-address
+        // realloc: pointers derived from the old allocation are invalid.
+        // Failure returned before commit and leaves every pointer valid.
+        let mut uv = self.openupval;
+        while !uv.is_null() {
+            // SAFETY: live cells are separate nonmoving allocations and
+            // their absolute indices fit the newly committed stack.
+            unsafe {
+                (*uv).location = self.open_location((*uv).level());
+                uv = (*uv).next;
+            }
+        }
         #[cfg(feature = "stack-probe")]
         {
             self.growth_base = cap;

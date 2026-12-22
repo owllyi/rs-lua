@@ -549,10 +549,13 @@ pub(crate) struct UpVal {
     pub gray: *mut GCObject,
     pub next: *mut UpVal,
     payload: Value,
+    // Open cells track the owner's current physical stack slot. Null
+    // selects the inline closed payload without a self-referential borrow.
+    pub(super) location: *mut crate::defs::lobject::StackValue,
 }
 // The low byte stores the tag of the open thread identity or closed
 // value. The high 24 bits store an absolute stack index or CLOSED.
-// No pointer into the relocatable stack is ever kept in an upvalue.
+// The index survives realloc, even if the old storage has been freed.
 const CLOSED: usize = (1 << 24) - 1;
 const _: () = assert!(super::lstate::LUAI_MAXSTACK + 1024 < CLOSED);
 impl UpVal {
@@ -586,6 +589,7 @@ impl UpVal {
     }
     pub(super) fn detach(&mut self, value: TValue) {
         self.next = std::ptr::null_mut();
+        self.location = null_mut();
         self.store(CLOSED, value);
     }
 }
@@ -679,13 +683,14 @@ impl lua_State {
                 gray: null_mut(),
                 next: null_mut(),
                 payload: value.value,
+                location: if level == CLOSED { null_mut() } else { self.open_location(level) },
             });
             (*p).store(level, value);
             Some(self.heap.link(p.cast()))
         }
     }
-    /// Open upvalues identify absolute stack slots, never pointers into the
-    /// relocatable allocation. Each slot has at most one open upvalue.
+    /// Each slot has at most one open upvalue. resize_stack refreshes
+    /// every location from the descending list before the VM can resume.
     pub fn luaF_findupval(&mut self, level: usize) -> Option<TValue> {
         if level >= self.top {
             return None;
@@ -729,36 +734,26 @@ impl lua_State {
     #[inline]
     pub fn read_upval(&self, v: TValue) -> Option<TValue> {
         let p = v.upval()?;
+        // SAFETY: the owning stack is live until atomic GC detaches
+        // this cell. No callback or allocation occurs during this read.
         unsafe {
-            Some(if (*p).level() == CLOSED {
-                (*p).stored()
-            } else {
-                // While open, the storage doubles as a reference to the
-                // stack owner. GC traces the cell and detaches it if orphaned.
-                let owner = (*p).stored().as_thread()?;
-                if std::ptr::eq(owner, self) {
-                    self.slot((*p).level())
-                } else {
-                    (*owner).slot((*p).level())
-                }
-            })
+            let slot = (*p).location;
+            Some(if slot.is_null() { (*p).stored() } else { (*slot).get() })
         }
     }
     #[inline]
     pub fn write_upval(&mut self, v: TValue, value: TValue) -> Option<()> {
         let p = v.upval()?;
+        // SAFETY: same lifetime as read_upval. Write only the value
+        // fields so the to-be-closed link in the stack slot is preserved.
         unsafe {
-            if (*p).level() == CLOSED {
+            let slot = (*p).location;
+            if slot.is_null() {
                 (*p).store(CLOSED, value);
                 self.alloc.remember_write(p.cast(), value);
                 self.heap.barrier(value)
             } else {
-                let owner = (*p).stored().as_thread()?;
-                if std::ptr::eq(owner, self) {
-                    self.put((*p).level(), value)
-                } else {
-                    (*owner).put((*p).level(), value)
-                }
+                (*slot).set(value)
             }
         }
         Some(())
