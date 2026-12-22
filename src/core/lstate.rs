@@ -45,6 +45,7 @@ pub(super) struct SharedState {
 struct MainBlock {
     control: AllocControl,
     storage: SharedState,
+    slots: StackStorage,
     extra: usize,
     thread: lua_State,
 }
@@ -60,6 +61,7 @@ pub(crate) struct ThreadBlock {
     pub gc: GCObject,
     pub gray: *mut GCObject,
     pub revisit: *mut ThreadBlock,
+    slots: StackStorage,
     extra: usize,
     pub thread: lua_State,
 }
@@ -81,14 +83,68 @@ impl TValue {
     }
 }
 
+// A sibling of the thread, in the same nonmoving allocation. An open
+// upvalue may touch one slot in a suspended thread without creating
+// another reference (especially &mut) to that thread's lua_State.
+#[derive(Default)]
+#[repr(C)]
+struct StackStorage {
+    data: *mut StackValue,
+    granted: u32,
+    capacity: u32,
+}
+
+impl StackStorage {
+    // SAFETY: owner was created by identity() and remains live until
+    // atomic GC detaches its open cells, before the stack can be freed.
+    // The pointers originate from the full MainBlock/ThreadBlock allocation.
+    unsafe fn from_owner(owner: TValue) -> Option<*mut Self> {
+        unsafe {
+            let raw = owner.value.p;
+            match owner.tt {
+                LUA_TTHREAD => {
+                    let block = raw
+                        .byte_sub(std::mem::offset_of!(MainBlock, thread))
+                        .cast::<MainBlock>();
+                    Some(addr_of_mut!((*block).slots))
+                }
+                t if t == LUA_TTHREAD | 64 => {
+                    Some(addr_of_mut!((*raw.cast::<ThreadBlock>()).slots))
+                }
+                _ => None,
+            }
+        }
+    }
+}
+
+impl TValue {
+    /// # Safety
+    /// This is the owner stored in a live open cell. No stack window may
+    /// overlap the accessed slot and no callback may run during the copy.
+    #[inline]
+    pub(super) unsafe fn capture_slot(self, index: usize, value: Option<TValue>) -> Option<TValue> {
+        unsafe {
+            let desc = StackStorage::from_owner(self)?;
+            if index >= (*desc).capacity as usize + EXTRA_STACK {
+                return None;
+            }
+            let slot = (*desc).data.add(index);
+            if let Some(v) = value {
+                (*slot).set(v);
+                Some(v)
+            } else {
+                Some((*slot).get())
+            }
+        }
+    }
+}
+
 /// Indices stay valid if lua_Alloc moves the stack. No references into it
 /// may outlive a call to the host or a stack resize.
 #[repr(C)]
 pub(crate) struct lua_State {
     pub openupval: *mut super::lfunc::UpVal,
-    stack: *mut StackValue,
-    granted: u32,
-    capacity: u32,
+    slots: *mut StackStorage,
     // T.reallocstack can ask for fewer slots than the interpreter needs
     // to restore the caller's register file. Keep that mandatory storage
     // out of the next geometric growth calculation.
@@ -102,7 +158,6 @@ pub(crate) struct lua_State {
     pub errfunc: Option<std::num::NonZeroU32>,
     pub depth: u32,
     pub status: c_int,
-    identity_ptr: *mut c_void,
     pub caller: *mut lua_State,
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub calls: super::ldo::CallStack,
@@ -143,19 +198,44 @@ impl lua_State {
 
     #[inline]
     fn capacity(&self) -> usize {
-        self.capacity as usize
+        unsafe { (*self.slots).capacity as usize }
+    }
+
+    #[inline]
+    fn stack_data(&self) -> *mut StackValue {
+        // SAFETY: empty initializes this sibling before any stack use.
+        unsafe { (*self.slots).data }
+    }
+
+    #[inline]
+    fn granted(&self) -> u32 {
+        // SAFETY: the descriptor outlives this thread.
+        unsafe { (*self.slots).granted }
     }
 
     #[inline]
     pub(crate) fn identity(&self) -> TValue {
-        let p = self.identity_ptr;
-        TValue {
-            tt: if p == self.main.cast() {
-                LUA_TTHREAD
+        let main = self.main;
+        // SAFETY: slots and thread are siblings, and slots is derived
+        // from the allocation, never from a borrow of the thread.
+        unsafe {
+            let block = main
+                .byte_sub(std::mem::offset_of!(MainBlock, thread))
+                .cast::<MainBlock>();
+            if self.slots == addr_of_mut!((*block).slots) {
+                TValue {
+                    tt: LUA_TTHREAD,
+                    value: Value { p: main.cast() },
+                }
             } else {
-                LUA_TTHREAD | 64
-            },
-            value: Value { p },
+                let p = self
+                    .slots
+                    .byte_sub(std::mem::offset_of!(ThreadBlock, slots));
+                TValue {
+                    tt: LUA_TTHREAD | 64,
+                    value: Value { p: p.cast() },
+                }
+            }
         }
     }
 
@@ -177,13 +257,13 @@ impl lua_State {
         std::num::NonZeroU32::new(u32::try_from(slot).ok()?.checked_add(1)?)
     }
 
-    fn empty(heap: *mut SharedState, identity_ptr: *mut c_void) -> Self {
+    // SAFETY: slots is the unique uninitialized sibling in this thread's block.
+    unsafe fn empty(heap: *mut SharedState, slots: *mut StackStorage) -> Self {
+        unsafe { slots.write(StackStorage::default()) };
         Self {
             openupval: null_mut(),
             heap: SharedHeap(heap),
-            granted: 0,
-            stack: null_mut(),
-            capacity: 0,
+            slots,
             #[cfg(feature = "stack-probe")]
             growth_base: 0,
             base: 1,
@@ -192,7 +272,6 @@ impl lua_State {
             tbclist: 0,
             #[cfg(any(feature = "c-api", feature = "rust-api"))]
             errfunc: None,
-            identity_ptr,
             status: 0,
             caller: null_mut(),
             depth: 0,
@@ -263,7 +342,8 @@ impl lua_State {
             }
         }
         // A host can explicitly collect before using its reserved slots.
-        self.granted = self.granted.max(top as u32);
+        // SAFETY: only the owner updates the grant; no callback occurs.
+        unsafe { (*self.slots).granted = self.granted().max(top as u32) };
     }
 
     /// VM callers need the exact error status and a rooted error object.
@@ -350,7 +430,7 @@ impl lua_State {
         if self.capacity() <= 3 * LUA_MINSTACK {
             return;
         }
-        let mut keep = (self.granted as usize).max(self.top).max(LUA_MINSTACK);
+        let mut keep = (self.granted() as usize).max(self.top).max(LUA_MINSTACK);
         for frame in (0..self.calls.len())
             .filter_map(|i| self.calls.get(i))
             .chain(std::iter::once(self.hooks.frame()))
@@ -378,16 +458,20 @@ impl lua_State {
         } else {
             self.capacity() + EXTRA_STACK
         };
-        let ptr = unsafe { self.alloc.resize(self.stack, old, cap + EXTRA_STACK) };
+        let ptr = unsafe { self.alloc.resize(self.stack_data(), old, cap + EXTRA_STACK) };
         if ptr.is_null() {
             return false;
         }
         for i in old..cap + EXTRA_STACK {
             unsafe { ptr.add(i).write(StackValue::EMPTY) }
         }
-        self.stack = ptr;
-        self.granted = self.granted.min(cap as u32);
-        self.capacity = cap as u32;
+        // SAFETY: no reentry during commit. On failure the descriptor is
+        // unchanged. All open cells resolve their offset on next access.
+        unsafe {
+            (*self.slots).data = ptr;
+            (*self.slots).granted = self.granted().min(cap as u32);
+            (*self.slots).capacity = cap as u32;
+        }
         #[cfg(feature = "stack-probe")]
         {
             self.growth_base = cap;
@@ -413,7 +497,7 @@ impl lua_State {
         // slots. resize_stack initializes every physical slot. Copy the
         // value immediately so no reference survives stack relocation.
         self.index(idx)
-            .map(|i| unsafe { (*self.stack.add(i)).get() })
+            .map(|i| unsafe { (*self.stack_data().add(i)).get() })
     }
     /// A rooted window of the stack. The borrow prevents reallocation
     /// or a collection through this state while the slice is in use.
@@ -422,21 +506,21 @@ impl lua_State {
     pub(crate) fn live_slots(&self, start: usize, end: usize) -> &[StackValue] {
         assert!(start < end && end <= self.top && end <= self.capacity() + EXTRA_STACK);
         // SAFETY: an active state has initialized all slots through top.
-        unsafe { std::slice::from_raw_parts(self.stack.add(start), end - start) }
+        unsafe { std::slice::from_raw_parts(self.stack_data().add(start), end - start) }
     }
 
     #[inline]
     pub fn slot(&self, i: usize) -> TValue {
         assert!(i < self.capacity() + EXTRA_STACK);
         // SAFETY: the release assertion covers the initialized scratch area.
-        unsafe { (*self.stack.add(i)).get() }
+        unsafe { (*self.stack_data().add(i)).get() }
     }
     #[inline]
     fn slot_mut(&mut self, i: usize) -> &mut StackValue {
         assert!(i < self.capacity() + EXTRA_STACK);
         // SAFETY: the index is checked above. set preserves the close-list
         // delta. The borrow prevents stack changes until the write ends.
-        unsafe { &mut *self.stack.add(i) }
+        unsafe { &mut *self.stack_data().add(i) }
     }
     #[inline]
     pub fn put(&mut self, i: usize, v: TValue) {
@@ -510,7 +594,7 @@ pub(crate) unsafe fn new_state(
             },
         });
     }
-    let mut thread = lua_State::empty(heap, l.cast());
+    let mut thread = unsafe { lua_State::empty(heap, addr_of_mut!((*main).slots)) };
     if !thread.reserve(BASIC_STACK_SIZE) {
         unsafe { alloc.resize(main, 1, 0) };
         return null_mut();
@@ -519,7 +603,7 @@ pub(crate) unsafe fn new_state(
     let Some(msg) = thread.luaS_newlstr(b"not enough memory") else {
         thread.heap.close(alloc);
         unsafe {
-            alloc.resize(thread.stack, thread.capacity() + EXTRA_STACK, 0);
+            alloc.resize(thread.stack_data(), thread.capacity() + EXTRA_STACK, 0);
             alloc.resize(main, 1, 0);
         }
         return null_mut();
@@ -562,7 +646,7 @@ pub(crate) unsafe fn close_state(l: *mut lua_State) {
             (*l).co.release();
         }
         (*l).heap.close(alloc);
-        alloc.resize((*l).stack, (*l).capacity() + EXTRA_STACK, 0);
+        alloc.resize((*l).stack_data(), (*l).capacity() + EXTRA_STACK, 0);
         alloc.resize(main, 1, 0);
     }
 }
@@ -580,19 +664,19 @@ impl lua_State {
         unsafe {
             while level - self.tbclist() > MAX {
                 self.tbclist += MAX as u32;
-                (*self.stack.add(self.tbclist())).delta = 0;
+                (*self.stack_data().add(self.tbclist())).delta = 0;
             }
-            (*self.stack.add(level)).delta = (level - self.tbclist()) as u16;
+            (*self.stack_data().add(level)).delta = (level - self.tbclist()) as u16;
         }
         self.tbclist = level as u32;
     }
     pub fn pop_close(&mut self) -> usize {
         let at = self.tbclist();
         unsafe {
-            let delta = (*self.stack.add(at)).delta as usize;
+            let delta = (*self.stack_data().add(at)).delta as usize;
             assert!(delta > 0 && delta <= at);
             let mut next = at - delta;
-            while next > 0 && (*self.stack.add(next)).delta == 0 {
+            while next > 0 && (*self.stack_data().add(next)).delta == 0 {
                 next -= u16::MAX as usize;
             }
             self.tbclist = next as u32;
@@ -609,7 +693,7 @@ impl ThreadBlock {
                 state.calls.release(alloc);
                 state.co.release();
             }
-            alloc.resize(state.stack, state.capacity() + EXTRA_STACK, 0);
+            alloc.resize(state.stack_data(), state.capacity() + EXTRA_STACK, 0);
             alloc.resize(block, 1, 0);
         }
     }
@@ -633,7 +717,7 @@ pub(crate) unsafe fn new_thread(l: *mut lua_State) -> *mut lua_State {
             s.push(s.heap.memerrmsg);
             return null_mut();
         };
-        let mut child = lua_State::empty(s.heap.0, p.cast());
+        let mut child = lua_State::empty(s.heap.0, addr_of_mut!((*p).slots));
         // The initial stack belongs to a detached child. In contrast,
         // existing stack relocation must not run emergency GC.
         if s.try_alloc(|_| child.reserve(BASIC_STACK_SIZE).then_some(()))
@@ -703,20 +787,20 @@ unsafe extern "C" fn rs_test_reallocstack(l: *mut lua_State, n: usize) -> bool {
 #[cfg(feature = "stack-probe")]
 impl lua_State {
     pub(super) fn valid_stack_layout(&self) -> bool {
-        if self.stack.is_null()
+        if self.stack_data().is_null()
             || self.base == 0
             || self.base > self.top
             || self.top > self.capacity() + EXTRA_STACK
             || self.tbclist() >= self.top
             || self.capacity() > ERROR_STACK_SIZE
-            || self.granted as usize > self.capacity()
+            || self.granted() as usize > self.capacity()
         {
             return false;
         }
         let mut cursor = self.tbclist();
         while cursor != 0 {
             // SAFETY: strictly decreasing indices, initially below top.
-            let delta = unsafe { (*self.stack.add(cursor)).delta } as usize;
+            let delta = unsafe { (*self.stack_data().add(cursor)).delta } as usize;
             if delta == 0 && cursor == self.tbclist() {
                 return false;
             }

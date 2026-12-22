@@ -744,12 +744,9 @@ impl lua_State {
             } else {
                 // While open, the storage doubles as a reference to the
                 // stack owner. GC traces the cell and detaches it if orphaned.
-                let owner = (*p).stored().as_thread()?;
-                if std::ptr::eq(owner, self) {
-                    self.slot((*p).level())
-                } else {
-                    (*owner).slot((*p).level())
-                }
+                // SAFETY: this cell is live and still open. No stack
+                // borrow survives a reentrant call or this value copy.
+                (*p).stored().capture_slot((*p).level(), None)?
             })
         }
     }
@@ -762,12 +759,9 @@ impl lua_State {
                 self.alloc.remember_write(p.cast(), value);
                 self.heap.barrier(value)
             } else {
-                let owner = (*p).stored().as_thread()?;
-                if std::ptr::eq(owner, self) {
-                    self.put((*p).level(), value)
-                } else {
-                    (*owner).put((*p).level(), value)
-                }
+                // SAFETY: the VM serializes writes to the open slot.
+                // Do not reborrow the whole suspended parent state.
+                (*p).stored().capture_slot((*p).level(), Some(value))?;
             }
         }
         Some(())
