@@ -554,7 +554,7 @@ const CLOSED: usize = (1 << 24) - 1;
 const _: () = assert!(super::lstate::LUAI_MAXSTACK + 1024 < CLOSED);
 impl UpVal {
     #[inline]
-    fn level(&self) -> usize {
+    pub(super) fn level(&self) -> usize {
         (self.gc.upvalue_aux().get() >> 8) as usize
     }
     #[inline]
@@ -571,6 +571,11 @@ impl UpVal {
         self.gc
             .upvalue_aux()
             .set(((level as u32) << 8) | u32::from(value.tt));
+    }
+
+    #[cfg(feature = "stack-probe")]
+    pub(super) fn local_slot(&self, s: &lua_State) -> Option<usize> {
+        std::ptr::eq(self.owner()?.as_thread()?, s).then_some(self.level())
     }
 
     pub(super) fn owner(&self) -> Option<TValue> {

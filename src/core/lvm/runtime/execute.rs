@@ -19,7 +19,7 @@ unsafe fn start(
     let layout = FrameLayout::from(unsafe { &*proto });
     let s = unsafe { &mut *l };
     luaD_precall_lua(s, at, layout, wanted, tail, extra)?;
-    if s.hooks.enabled() {
+    if layout.flags & (PF_VAHID | PF_VATAB) == 0 && s.hooks.enabled() {
         unsafe { lhooks::tracecall(l, proto)? }
         // tracecall publishes a source location for the hook. Start at
         // code[0] when it returns, including the VARARGPREP marker.
@@ -82,7 +82,11 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
         next = at;
     } else {
         match w.op() {
-            OP_RETURN | OP_RETURN0 | OP_RETURN1 | OP_CLOSE => next = at,
+            OP_RETURN => {
+                s.top = a + ci.nres as usize;
+                next = at;
+            }
+            OP_RETURN0 | OP_RETURN1 | OP_CLOSE => next = at,
             OP_CALL | OP_TAILCALL | OP_TFORCALL | OP_SETTABLE | OP_SETTABUP | OP_SETFIELD
             | OP_SETI => {}
             OP_CONCAT => {
@@ -464,7 +468,17 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     s.put(a, v);
                     s.luaC_checkGC()
                 }
-                OP_VARARGPREP if pc == 1 && unsafe { (*p).flags } & (PF_VATAB | PF_VAHID) != 0 => {}
+                OP_VARARGPREP if pc == 1 && unsafe { (*p).flags } & (PF_VATAB | PF_VAHID) != 0 => {
+                    let (at, end) = luaT_adjustvarargs(s, func, FrameLayout::from(unsafe { &*p }))?;
+                    let active = s.calls.ci();
+                    active.base = at;
+                    active.limit = end as u32;
+                    if s.hooks.enabled() {
+                        unsafe { lhooks::tracecall(l, p)? }
+                    }
+                    unsafe { (*l).calls.ci().pc = pc };
+                    continue 'frame;
+                }
                 OP_VARARG | OP_GETVARG => {
                     let flags = unsafe { (*p).flags };
                     let first = func + 1 + unsafe { (*p).params as usize };
@@ -504,25 +518,23 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                         ));
                     }
                 }
-                OP_CALL | OP_TFORCALL | OP_TAILCALL => {
-                    let (target, span, results) = if op == OP_TFORCALL {
-                        if a + 5 >= limit || c == 0 {
-                            return Err(bad(s));
-                        }
-                        s.put(a + 5, s.slot(a + 3));
-                        s.put(a + 4, s.slot(a + 1));
-                        s.put(a + 3, s.slot(a));
-                        (a + 3, 3, c as c_int)
+                OP_TFORCALL if a + 5 < limit && c != 0 && a + 3 + c <= limit => {
+                    s.put(a + 5, s.slot(a + 3));
+                    s.put(a + 4, s.slot(a + 1));
+                    s.put(a + 3, s.slot(a));
+                    s.top = a + 6;
+                    let code = unsafe { crate::core::ldo::luaD_call(l, 2, c as c_int) };
+                    if code != LUA_OK {
+                        return Err(code);
+                    }
+                }
+                OP_CALL | OP_TAILCALL => {
+                    let target = a;
+                    let span = b;
+                    let results = if op == OP_TAILCALL {
+                        LUA_MULTRET
                     } else {
-                        (
-                            a,
-                            b,
-                            if op == OP_TAILCALL {
-                                LUA_MULTRET
-                            } else {
-                                c as c_int - 1
-                            },
-                        )
+                        c as c_int - 1
                     };
                     if target + span > limit || (results > 0 && target + results as usize > limit) {
                         return Err(bad(s));
@@ -577,6 +589,33 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                     continue 'frame;
                 }
+                // lvm.c RETURN0/RETURN1. A binary chunk can violate the
+                // compiler's close invariant, so retain the general path then.
+                OP_RETURN0 | OP_RETURN1
+                    if !s.hooks.enabled()
+                        && s.tbclist() < base
+                        && (s.openupval.is_null() || unsafe { (*s.openupval).level() } < base) =>
+                {
+                    let one = op == OP_RETURN1;
+                    if s.calls.len() == stop {
+                        s.top = a + usize::from(one);
+                        return Ok(usize::from(one));
+                    }
+                    let wanted = ci.wanted;
+                    s.top = func;
+                    if one && wanted != 0 {
+                        s.put(func, s.slot(a));
+                        s.top += 1;
+                    }
+                    if wanted > 0 {
+                        let end = func + wanted as usize;
+                        while s.top < end {
+                            s.push(TValue::NIL)
+                        }
+                    }
+                    s.base = s.calls.previous().base;
+                    continue 'frame;
+                }
                 OP_RETURN0 | OP_RETURN1 | OP_RETURN => {
                     let n = match op {
                         OP_RETURN1 => 1,
@@ -609,6 +648,7 @@ unsafe fn poscall(
     if s.tbclist() >= base {
         let ci = s.calls.ci();
         ci.pc = pc;
+        ci.nres = n as u32;
         s.top = s.top.max(ci.limit as usize);
         unsafe { crate::core::lfunc::luaF_close(l, base, LUA_OK)? }
     } else if !s.openupval.is_null() {

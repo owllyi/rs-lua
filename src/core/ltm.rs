@@ -56,57 +56,34 @@ pub(super) fn luaT_adjustvarargs(
     let fixed = p.params as usize;
     let slots = p.slots as usize;
     let first = func + 1 + fixed;
-    let n = s.top.saturating_sub(first);
-    let named = p.flags & PF_VATAB != 0;
-    if named && (fixed >= slots || p.flags & PF_VAHID != 0) {
+    let n = s.top.checked_sub(first).ok_or_else(|| bad(s))?;
+    if fixed >= slots {
         return Err(bad(s));
     }
-    // The suspended caller can inspect the original function and cleared
-    // fixed arguments as temporaries, even when the hidden list is empty.
-    // A root call with no extras also needs this slot: omitting it changes
-    // the observable number of recursive calls before a Lua stack overflow.
-    let base = if named { func + 1 } else { first + n + 1 };
-    let limit = base + slots;
-    let expose = named && s.hooks.calls();
-    let top = if expose {
-        limit.max(first + n + 1)
-    } else {
-        limit
-    };
-    s.check_stack(top.saturating_sub(s.top).max(slots))?;
-    s.base = func + 1;
-    if named {
-        if s.top < first {
-            s.set_top(first)
+    let base = if p.flags & PF_VATAB != 0 {
+        if p.flags & PF_VAHID != 0 {
+            return Err(bad(s));
         }
         let table = createvarargtab(s, first, n).ok_or_else(|| memory(s))?;
-        if expose {
-            // A call hook sees the materialized table atop the original
-            // arguments, in addition to its copy in the named slot.
-            s.push(table);
-        } else {
-            s.top = first + 1;
-        }
+        s.push(table);
         s.put(first, table);
         s.luaC_checkGC();
+        func + 1
     } else {
-        // The destination follows all original arguments. Move only
-        // supplied fixed parameters and let the frame fill pad the rest.
-        let supplied = fixed.min(s.top - (func + 1));
-        s.put(base - 1, s.slot(func));
-        for i in 0..supplied {
-            s.put(base + i, s.slot(func + 1 + i));
+        // buildhiddenargs in ltm.c. The real function slot is kept in
+        // ci.func so a tail call can always move back to that slot.
+        s.check_stack(slots + 1)?;
+        s.push(s.slot(func));
+        let base = s.top;
+        for j in 0..fixed {
+            s.push(s.slot(func + 1 + j));
+            s.put(func + 1 + j, TValue::NIL);
         }
-        // Clear the caller-visible fixed slots, including missing ones.
-        // The hidden extras and the stack top remain untouched.
-        s.clear_slots(func + 1, first);
-        s.base = base;
-        s.top = base + supplied;
-    }
-    if s.top < limit {
-        s.set_top(limit);
-    }
-    Ok((base, limit))
+        s.put(s.top, TValue::NIL);
+        base
+    };
+    s.base = base;
+    Ok((base, base + slots))
 }
 
 pub fn luaT_getvararg(s: &lua_State, first: usize, n: usize, key: TValue) -> TValue {

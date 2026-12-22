@@ -16,6 +16,8 @@ pub(crate) struct CallInfo {
     pub grant_top: u32,
     pub pc: usize,
     pub wanted: c_int,
+    // Lua CallInfo.u2.nres, live while __close can yield.
+    pub nres: u32,
     pub tail: bool,
     pub extraargs: u8,
 }
@@ -762,47 +764,29 @@ pub(super) fn luaD_precall_lua(
     tail: bool,
     extraargs: u8,
 ) -> Result<(), c_int> {
-    use super::ltm::*;
     use super::lvm::runtime::{bad, memory};
-    let old = s.base;
-    if results.is_some() && s.reserve_call().is_none() {
-        return Err(memory(s));
+    let base = func + 1;
+    let limit = base + layout.slots as usize;
+    if layout.params > layout.slots || s.top < base {
+        return Err(bad(s));
     }
-    let (base, limit) = if layout.flags & (PF_VAHID | PF_VATAB) != 0 {
-        match luaT_adjustvarargs(s, func, layout) {
-            Ok(bounds) => bounds,
-            Err(code) => {
-                s.base = old;
-                return Err(code);
-            }
-        }
-    } else {
-        let first = func + 1;
-        let slots = layout.slots as usize;
-        let fixed = layout.params as usize;
-        if fixed > slots || s.top < first {
-            return Err(bad(s));
-        }
-        s.check_stack(slots)?;
-        while s.top < first + fixed {
-            s.push(TValue::NIL)
-        }
-        (first, first + slots)
-    };
+    s.check_stack(layout.slots as usize)?;
+    while s.top < base + layout.params as usize {
+        s.push(TValue::NIL)
+    }
     let ci = CallInfo {
         func,
         base,
         limit: limit as u32,
         grant_top: 0,
+        nres: 0,
         pc: 0,
         wanted: results.unwrap_or_else(|| s.calls.frame().wanted),
         tail,
         extraargs,
     };
     if results.is_some() {
-        // Vararg adjustment may have collected and shrunk spare frames.
         if s.next_ci(ci).is_none() {
-            s.base = old;
             return Err(memory(s));
         }
     } else {
