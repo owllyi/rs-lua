@@ -1773,14 +1773,37 @@ pub(crate) mod runtime {
     }
 
     #[inline(always)]
-    fn prepare(s: &mut lua_State, func: usize, p: FrameLayout) -> Result<(usize, usize), c_int> {
-        if p.flags & (PF_VAHID | PF_VATAB) != 0 {
-            return luaT_adjustvarargs(s, func, p);
+    fn reserve_frame(s: &mut lua_State, p: FrameLayout, delta: usize) -> Result<(), c_int> {
+        if p.params > p.slots {
+            return Err(bad(s));
         }
+        // luaD_pretailcall reserves before overwriting the real function.
+        // Hidden varargs make the old visible base higher than that slot.
+        let extra = usize::from(p.slots).saturating_sub(delta);
+        if extra > 0 {
+            s.check_stack(extra)?;
+        }
+        Ok(())
+    }
+
+    // The caller has reserved the fixed frame. Only VARARGPREP may now
+    // fail, and its errors must already identify the new Lua function.
+    #[inline(always)]
+    fn prepare(
+        s: &mut lua_State,
+        func: usize,
+        p: FrameLayout,
+        tail: bool,
+        extraargs: u8,
+    ) -> Result<(usize, usize), c_int> {
         let base = func + 1;
         let limit = base + usize::from(p.slots);
-        s.check_stack(usize::from(p.slots))?;
         s.base = base;
+        if p.flags & (PF_VAHID | PF_VATAB) != 0 {
+            lhooks::publish_lua(s, func, base, limit, tail, extraargs);
+            s.hooks.current.pc = 1;
+            return luaT_adjustvarargs(s, func, p);
+        }
         // Call hooks can inspect excess arguments, even in fixed frames.
         if !s.hooks.calls() {
             s.top = s.top.min(base + usize::from(p.params));
@@ -2676,8 +2699,10 @@ pub(crate) mod runtime {
         let stop = s.calls.len();
         let func = s.base - 1;
         debug_assert_eq!(s.top, func + 1 + nargs);
-        let (base, limit) = prepare(s, func, unsafe { FrameLayout::from(&*p) })?;
+        let layout = unsafe { FrameLayout::from(&*p) };
+        reserve_frame(s, layout, 0)?;
         let extraargs = s.hooks.frame().extraargs;
+        let (base, limit) = prepare(s, func, layout, false, extraargs)?;
         let pc = match unsafe { run_prefix::<false>(s, func, base, limit, closure, p, 0) } {
             Entry::Returned(n) => return Ok(n),
             Entry::Dispatch(pc) => pc,
@@ -3581,24 +3606,19 @@ pub(crate) mod runtime {
                         if s.save_caller(parent.save()).is_none() {
                             return Err(memory(s));
                         }
-                        let (next_base, next_limit) =
-                            match prepare(s, a, unsafe { FrameLayout::from(&*callee) }) {
-                                Ok(bounds) => bounds,
-                                Err(status) => {
-                                    // The callee never became the active frame.
-                                    s.base = s.calls.pop().base;
-                                    return Err(status);
-                                }
-                            };
+                        let layout = unsafe { FrameLayout::from(&*callee) };
+                        if let Err(status) = reserve_frame(s, layout, 0) {
+                            s.base = s.calls.pop().base;
+                            return Err(status);
+                        }
+                        let (next_base, next_limit) = prepare(s, a, layout, false, extraargs)?;
                         let start = match unsafe {
                             run_prefix::<false>(s, a, next_base, next_limit, next, callee, 0)
                         } {
                             Entry::Returned(n) => {
                                 count_vm!(PrefixReturn);
-                                // No hook or callback entered the child. The only
-                                // changed field in the saved caller is 'wanted'.
-                                s.calls.pop();
-                                s.hooks.current.wanted = wanted;
+                                // VARARGPREP may have published a temporary frame.
+                                s.hooks.current = s.calls.pop().save();
                                 s.base = base;
                                 finish_results(s, a, n, wanted, limit);
                                 continue;
@@ -3770,28 +3790,34 @@ pub(crate) mod runtime {
                             if s.top <= a {
                                 return Err(bad(s));
                             }
+                            // Close before resolving __call, as in OP_TAILCALL.
+                            if s.tbclist() >= base {
+                                return Err(bad(s));
+                            }
+                            if !s.openupval.is_null() {
+                                s.luaF_closeupval(base)
+                            }
                             let top = s.top;
                             if s.slot(a).tt & 15 != LUA_TFUNCTION {
                                 crate::core::ldo::tryfuncTM(s, a)?;
                             }
                             let extraargs = (s.top - top) as u8;
                             let width = s.top - a;
-                            if !s.openupval.is_null() {
-                                s.luaF_closeupval(base)
-                            }
                             if let Some(next) = s.slot(a).lua_closure() {
                                 let same = next == closure;
-                                // Reuse the original function slot even when hidden
-                                // varargs moved the active base. Move left in order.
+                                let callee = unsafe { (*next).prototype };
+                                let layout = unsafe { FrameLayout::from(&*callee) };
+                                let inherited = s.hooks.frame().extraargs;
+                                reserve_frame(s, layout, base - (func + 1))?;
+                                // No allocator or callback between the first write
+                                // and fixed frame setup. Move left, preserving delta.
                                 for r in 0..width {
                                     s.put(func + r, s.slot(a + r))
                                 }
                                 s.top = func + width;
                                 closure = next;
-                                p = unsafe { (*next).prototype };
-                                (base, limit) =
-                                    prepare(s, func, unsafe { FrameLayout::from(&*p) })?;
-                                let inherited = s.hooks.frame().extraargs;
+                                p = callee;
+                                (base, limit) = prepare(s, func, layout, true, inherited)?;
                                 if same && !cfg!(feature = "plain-dispatch") && !s.hooks.enabled() {
                                     // SAFETY: the newly prepared frame keeps the closure and
                                     // prototype live. The integer trace cannot collect or call.

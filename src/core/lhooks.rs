@@ -384,6 +384,30 @@ pub(super) unsafe fn call_c(
     }
 }
 
+// Frame state is made visible before VARARGPREP can allocate or raise.
+// Deliver the call hook only after the final argument layout is ready.
+#[inline]
+pub(super) fn publish_lua(
+    s: &mut lua_State,
+    func: usize,
+    base: usize,
+    limit: usize,
+    tail: bool,
+    extraargs: u8,
+) {
+    s.hooks.current = CallInfo {
+        func,
+        base,
+        limit: u32::try_from(limit).expect("stack indices fit u32"),
+        pc: 0,
+        wanted: 0,
+        grant_top: 0,
+        tail,
+        extraargs,
+    }
+    .save();
+}
+
 #[inline(always)]
 pub(super) unsafe fn enter_lua(
     l: *mut lua_State,
@@ -397,17 +421,7 @@ pub(super) unsafe fn enter_lua(
     let s = unsafe { &mut *l };
     // VARARGPREP has already been performed by prepare(). Its first
     // observable PC is the instruction *following* the adjustment.
-    s.hooks.current = CallInfo {
-        func,
-        base,
-        limit: u32::try_from(limit).expect("stack indices fit u32"),
-        pc: 0,
-        wanted: 0,
-        grant_top: 0,
-        tail,
-        extraargs,
-    }
-    .save();
+    publish_lua(s, func, base, limit, tail, extraargs);
     if s.hooks.enabled() {
         let start = usize::from(is_vararg(unsafe { &*p }));
         s.hooks.current.pc = (start + 1) as u32;
