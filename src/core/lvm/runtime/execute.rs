@@ -21,6 +21,9 @@ unsafe fn start(
     luaD_precall_lua(s, at, layout, wanted, tail, extra)?;
     if s.hooks.enabled() {
         unsafe { lhooks::tracecall(l, proto)? }
+        // tracecall publishes a source location for the hook. Start at
+        // code[0] when it returns, including the VARARGPREP marker.
+        unsafe { (*l).calls.ci().pc = 0 };
     }
     Ok(())
 }
