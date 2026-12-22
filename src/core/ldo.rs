@@ -36,69 +36,19 @@ impl CallInfo {
     }
 }
 
-/// Only the current frame and suspended callers use this representation.
-/// VM locals keep usize indices. All live function slots fit in 21 bits,
-/// including the emergency stack and the slots reserved for error handling.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct SavedCall {
-    func_flags: u32,
-    pub base: u32,
-    pub limit: u32,
-    pub grant_top: u32,
-    pub pc: u32,
-    pub wanted: c_int,
-}
-const FUNC_BITS: u32 = 21;
-const TAIL: u32 = 1 << (FUNC_BITS + 8);
-
-impl CallInfo {
-    #[inline]
-    pub(super) fn save(self) -> SavedCall {
-        debug_assert!(self.func < 1 << FUNC_BITS);
-        debug_assert!(u32::try_from(self.base).is_ok());
-        // Bytecode lengths are bounded by a C int in both readers.
-        debug_assert!(u32::try_from(self.pc).is_ok());
-        SavedCall {
-            func_flags: self.func as u32
-                | (u32::from(self.extraargs) << FUNC_BITS)
-                | if self.tail { TAIL } else { 0 },
-            base: self.base as u32,
-            limit: self.limit,
-            grant_top: self.grant_top,
-            pc: self.pc as u32,
-            wanted: self.wanted,
-        }
-    }
-}
-
-impl SavedCall {
-    #[inline]
-    pub(super) fn load(self) -> CallInfo {
-        CallInfo {
-            func: (self.func_flags & ((1 << FUNC_BITS) - 1)) as usize,
-            base: self.base as usize,
-            limit: self.limit,
-            grant_top: self.grant_top,
-            pc: self.pc as usize,
-            wanted: self.wanted,
-            tail: self.func_flags & TAIL != 0,
-            extraargs: (self.func_flags >> FUNC_BITS) as u8,
-        }
-    }
-}
-
 /// The two columns have independent depths. Lua-to-Lua calls save only a
 /// caller. A yieldable host boundary can suspend even without a parent.
 /// Neither column holds references into the movable value stack.
 struct FrameSlot {
-    caller: MaybeUninit<SavedCall>,
+    ci: MaybeUninit<CallInfo>,
     activation: MaybeUninit<Activation>,
 }
-#[cfg(target_pointer_width = "64")]
-const _: () = assert!(size_of::<FrameSlot>() == 64);
+
 
 #[derive(Default)]
 pub(crate) struct CallStack {
+    // Equivalent to Lua's base_ci. Index zero is never heap-allocated.
+    base_ci: CallInfo,
     data: *mut FrameSlot,
     capacity: u32,
     // Only this module can increase either length. Each such write
@@ -124,13 +74,13 @@ impl lua_State {
     }
 
     #[inline]
-    pub(super) fn save_caller(&mut self, frame: SavedCall) -> Option<()> {
+    pub(super) fn next_ci(&mut self, ci: CallInfo) -> Option<()> {
         self.reserve_call()?;
-        let calls = &mut self.calls;
-        // SAFETY: reserve_call ensured a spare slot, and no allocation or
-        // callback occurs between that check and the write.
-        unsafe { (*calls.data.add(calls.len())).caller.write(frame) };
-        calls.len += 1;
+        let call = &mut self.calls;
+        // SAFETY: reserve_call left one free slot. Commit depth after
+        // initialization, independently of the continuation column.
+        unsafe { (*call.data.add(call.len())).ci.write(ci) };
+        call.len += 1;
         Some(())
     }
 
@@ -244,19 +194,29 @@ impl CallStack {
         true
     }
     #[inline]
-    pub fn pop(&mut self) -> CallInfo {
-        assert!(self.len > 0);
-        self.len -= 1;
-        // SAFETY: the former last caller is initialized until overwritten.
-        unsafe { (*self.data.add(self.len())).caller.assume_init().load() }
-    }
-    pub fn get(&self, index: usize) -> Option<CallInfo> {
-        self.saved(index).map(SavedCall::load)
+    fn ci_at(&self, depth: usize) -> &CallInfo {
+        assert!(depth <= self.len());
+        if depth == 0 { return &self.base_ci; }
+        // SAFETY: depth d occupies initialized slot d-1. Exclusive
+        // resizing retains this prefix and cannot overlap this borrow.
+        unsafe { (*self.data.add(depth-1)).ci.assume_init_ref() }
     }
     #[inline]
-    pub(super) fn saved(&self, index: usize) -> Option<SavedCall> {
-        // SAFETY: only the committed caller prefix may be read.
-        (index < self.len()).then(|| unsafe { (*self.data.add(index)).caller.assume_init() })
+    pub(crate) fn frame(&self) -> CallInfo { *self.ci_at(self.len()) }
+    #[inline]
+    pub(super) fn ci(&mut self) -> &mut CallInfo {
+        if self.len == 0 { return &mut self.base_ci; }
+        // SAFETY: same invariant as ci_at with an exclusive borrow.
+        unsafe { (*self.data.add(self.len()-1)).ci.assume_init_mut() }
+    }
+    pub fn get(&self, index: usize) -> Option<CallInfo> {
+        (index < self.len()).then(|| *self.ci_at(index))
+    }
+    #[inline]
+    pub(super) fn previous(&mut self) -> CallInfo {
+        assert!(self.len > 0);
+        self.len -= 1;
+        self.frame()
     }
     // Match luaE_shrinkCI after an error: retain every other spare frame
     // (including the first) for future protected calls. Full collections and
@@ -331,7 +291,7 @@ pub(crate) fn copy_results(s: &mut lua_State, func: usize, actual: usize, wanted
 }
 
 #[inline(always)]
-fn moveresults(s: &mut lua_State, func: usize, actual: usize, wanted: c_int) {
+pub(super) fn moveresults(s: &mut lua_State, func: usize, actual: usize, wanted: c_int) {
     // Fixed zero/one-result calls never need a copy loop or a padding
     // pass. Read the live stack only after hooks and closes have finished.
     if wanted == 0 {
@@ -491,7 +451,7 @@ pub(crate) unsafe fn luaD_callnoyield(l: *mut lua_State, nargs: c_int, wanted: c
 pub(crate) unsafe fn luaD_call(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
     // The VM and the return-time close path can both be resumed.
     let s = unsafe { &mut *l };
-    if s.co.active() && s.hooks.current.limit == 0 && !s.closing() {
+    if s.co.active() && s.calls.frame().limit == 0 && !s.closing() {
         return unsafe { luaD_callnoyield(l, nargs, wanted) };
     }
     unsafe { luaD_ccall(l, nargs, wanted) }
@@ -674,7 +634,7 @@ pub(super) unsafe fn finish_call(
     } = activation;
     let (base, func) = (base as usize, func as usize);
     if let Ok(count) = result
-        && unsafe { (*l).hooks.current.limit == 0 }
+        && unsafe { (*l).calls.frame().limit == 0 }
     {
         result = unsafe { finish_c(l, func, count) };
     }
@@ -788,4 +748,38 @@ pub(crate) unsafe fn native_protected<T>(
         s.restore_stack_limit();
     }
     result.map_err(public_status)
+}
+
+// Lua 5.5.1 ldo.c: prepare the real arguments before committing a CI.
+// Frames use stack offsets because both allocations can move independently.
+#[cfg(any(feature="c-api",feature="rust-api"))]
+#[inline]
+pub(super) fn luaD_precall_lua(s:&mut lua_State, func:usize, layout:super::ltm::FrameLayout,
+    results:Option<c_int>, tail:bool, extraargs:u8) -> Result<(),c_int> {
+    use super::ltm::*;
+    use super::lvm::runtime::{bad,memory};
+    let old=s.base;
+    if results.is_some() && s.reserve_call().is_none(){return Err(memory(s))}
+    let (base,limit)=if layout.flags & (PF_VAHID|PF_VATAB)!=0 {
+        match luaT_adjustvarargs(s,func,layout) {
+            Ok(bounds)=>bounds,
+            Err(code)=>{s.base=old;return Err(code)}
+        }
+    } else {
+        let first=func+1;
+        let slots=layout.slots as usize;
+        let fixed=layout.params as usize;
+        if fixed>slots || s.top<first {return Err(bad(s))}
+        s.check_stack(slots)?;
+        while s.top<first+fixed {s.push(TValue::NIL)}
+        (first, first+slots)
+    };
+    let ci=CallInfo{func,base,limit:limit as u32,grant_top:0,pc:0,
+        wanted:results.unwrap_or_else(||s.calls.frame().wanted),tail,extraargs};
+    if results.is_some(){
+        // Vararg adjustment may have collected and shrunk spare frames.
+        if s.next_ci(ci).is_none(){s.base=old;return Err(memory(s))}
+    }else{*s.calls.ci()=ci}
+    s.base=base;
+    Ok(())
 }

@@ -1318,7 +1318,7 @@ mod closing {
                 // A zero frame limit denotes a C frame, including the host.
                 let fallback: &[u8] = if level < self.base || level >= self.top {
                     b"?"
-                } else if self.hooks.current.limit == 0 {
+                } else if self.calls.frame().limit == 0 {
                     b"(C temporary)"
                 } else {
                     b"(temporary)"

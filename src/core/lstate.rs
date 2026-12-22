@@ -251,9 +251,9 @@ impl lua_State {
             if self.co.hook_yield {
                 // A host inspecting a suspended hook extends this Lua
                 // activation's visible register range until it returns.
-                self.hooks.extend_top(top);
+                self.hooks.extend_top(top,self.calls.ci());
             }
-            let frame = &mut self.hooks.current;
+            let frame = self.calls.ci();
             if frame.base != 0 && frame.limit == 0 {
                 // An active C caller owns this grant, including reservations
                 // in the emergency stack. Save it with the caller across
@@ -353,7 +353,7 @@ impl lua_State {
         let mut keep = (self.granted as usize).max(self.top).max(LUA_MINSTACK);
         for frame in (0..self.calls.len())
             .filter_map(|i| self.calls.get(i))
-            .chain(std::iter::once(self.hooks.frame()))
+            .chain(std::iter::once(self.calls.frame()))
         {
             keep = keep
                 .max(frame.reserved_top())
@@ -423,6 +423,23 @@ impl lua_State {
         assert!(start < end && end <= self.top && end <= self.capacity() + EXTRA_STACK);
         // SAFETY: an active state has initialized all slots through top.
         unsafe { std::slice::from_raw_parts(self.stack.add(start), end - start) }
+    }
+
+    /// Called exclusively by atomic GC after all live roots were traced.
+    /// The stack allocation is separate from the thread header and no
+    /// borrowed slots can survive a collection. Preserve close links.
+    pub(super) unsafe fn clear_dead_stack(&self) {
+        if !self.stack.is_null() {
+            for n in self.top..self.capacity()+EXTRA_STACK {
+                unsafe { (*self.stack.add(n)).set_nil() }
+            }
+        }
+    }
+
+    #[inline]
+    pub(super) fn registers(&mut self, limit: usize) -> *mut StackValue {
+        assert!(limit <= self.capacity());
+        self.stack
     }
 
     #[inline]
@@ -691,7 +708,7 @@ unsafe extern "C" fn rs_test_reallocstack(l: *mut lua_State, n: usize) -> bool {
     // Preserve that floor while physically removing all spare stack slots.
     let required = (0..s.calls.len())
         .filter_map(|i| s.calls.get(i))
-        .chain(std::iter::once(s.hooks.frame()))
+        .chain(std::iter::once(s.calls.frame()))
         .fold(cap, |size, f| size.max(f.reserved_top()));
     if !s.resize_stack(required) {
         return false;
@@ -728,7 +745,7 @@ impl lua_State {
         }
         (0..self.calls.len())
             .filter_map(|i| self.calls.get(i))
-            .chain(std::iter::once(self.hooks.frame()))
+            .chain(std::iter::once(self.calls.frame()))
             .all(|frame| {
                 frame.base <= self.capacity() + EXTRA_STACK
                     && frame.reserved_top() <= self.capacity() + EXTRA_STACK

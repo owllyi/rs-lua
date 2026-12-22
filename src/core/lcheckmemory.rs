@@ -165,7 +165,7 @@ fn check(s: &lua_State) -> bool {
         }
         for frame in (0..t.calls.len())
             .filter_map(|i| t.calls.get(i))
-            .chain(std::iter::once(t.hooks.frame()))
+            .chain(std::iter::once(t.calls.frame()))
         {
             if frame.limit != 0 {
                 if frame.base == 0 || frame.base > t.top {

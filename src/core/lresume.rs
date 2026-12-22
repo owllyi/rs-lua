@@ -122,7 +122,7 @@ pub(crate) unsafe extern "C" fn rs_yieldk(
         return error(s, b"invalid result count");
     }
     s.calls.transfer = n;
-    if s.hooks.in_lua_hook(s.calls.len()) {
+    if s.hooks.in_lua_hook(s.calls.len(), s.calls.frame()) {
         if n != 0 || k.is_some() {
             return error(s, b"invalid hook yield");
         }

@@ -2,7 +2,7 @@
 //! are stack *indices*. Neither stack retains its address across a C callback.
 use super::{
     ldebug::luaG_getfuncline,
-    ldo::{CallInfo, SavedCall},
+    ldo::CallInfo,
     lfunc::{CClosure, RuntimeProto},
     lstate::lua_State,
     ltm::{PF_VAHID, PF_VATAB},
@@ -122,7 +122,7 @@ impl Transfer {
 #[derive(Default)]
 #[repr(C)]
 pub(crate) struct Hooks {
-    pub current: SavedCall,
+
     mask: u8,
     // Untrusted hints occupy the padding before oldline. A truncated or
     // stale index simply misses the live-key check on the next lookup.
@@ -143,17 +143,13 @@ pub(crate) struct Hooks {
 }
 
 impl Hooks {
-    #[inline]
-    pub(crate) fn frame(&self) -> CallInfo {
-        self.current.load()
-    }
     fn reset_line(&mut self, pc: usize) {
         self.oldpc = pc as u32;
         self.oldline = -1;
     }
 
-    pub(super) fn in_lua_hook(&self, level: usize) -> bool {
-        self.current.limit != 0 && self.active.is_some_and(|a| a.frame() == level)
+    pub(super) fn in_lua_hook(&self, level: usize, ci: CallInfo) -> bool {
+        ci.limit != 0 && self.active.is_some_and(|a| a.frame() == level)
     }
     /// An unprotected hook failure disables dispatch even after a thread
     /// reset. The abandoned frame must not match a new frame at this depth.
@@ -163,11 +159,11 @@ impl Hooks {
         }
     }
 
-    pub(super) fn extend_top(&mut self, top: usize) {
-        if self.active.is_none() && self.current.limit != 0 {
+    pub(super) fn extend_top(&mut self, top: usize, ci: &mut CallInfo) {
+        if self.active.is_none() && ci.limit != 0 {
             // The allocator enforces LUAI_MAXSTACK plus emergency space.
             let top = u32::try_from(top).expect("stack indices fit u32");
-            self.current.grant_top = self.current.grant_top.max(top);
+            ci.grant_top = ci.grant_top.max(top);
         }
     }
 
@@ -247,45 +243,26 @@ impl Checkpoint {
 }
 #[inline]
 pub(super) fn enter(s: &mut lua_State, func: usize, extraargs: u8) -> Option<Checkpoint> {
-    let nested = s.hooks.current.base != 0;
-    let saved = Checkpoint(s.calls.len() as u32 | if nested { Checkpoint::NESTED } else { 0 });
-    // A failed push has not installed the new frame. The current
-    // function and all arguments are still on the traced value stack.
-    if saved.nested() {
-        s.save_caller(s.hooks.current)?;
-    }
-    s.hooks.current = CallInfo {
-        func,
-        base: func + 1,
-        extraargs,
-        ..CallInfo::default()
-    }
-    .save();
+    let nested=s.calls.frame().base!=0;
+    let saved=Checkpoint(s.calls.len() as u32 | if nested { Checkpoint::NESTED } else { 0 });
+    let ci=CallInfo {func,base:func+1,extraargs,..Default::default()};
+    if nested { s.next_ci(ci)?; } else { *s.calls.ci()=ci; }
     Some(saved)
 }
 
-#[inline]
-pub(super) fn leave(s: &mut lua_State, saved: Checkpoint) {
-    // A failure can leave arbitrarily many pending Lua callers above us.
-    let parent = if saved.nested() {
-        s.calls.saved(saved.depth() as usize).unwrap()
-    } else {
-        SavedCall::default()
-    };
+pub(super) fn leave(s:&mut lua_State, saved:Checkpoint) {
     s.calls.truncate(saved.depth());
-    restore_saved(s, parent);
+    if !saved.nested(){ *s.calls.ci()=CallInfo::default(); }
+    returning(s);
 }
-
-#[inline]
-pub(super) fn restore(s: &mut lua_State, parent: CallInfo) {
-    restore_saved(s, parent.save());
+pub(super) fn restore(s:&mut lua_State, frame:CallInfo) {
+    *s.calls.ci()=frame;
+    returning(s);
 }
-
 #[inline]
-fn restore_saved(s: &mut lua_State, parent: SavedCall) {
-    s.hooks.current = parent;
-    if s.hooks.enabled() && parent.limit != 0 {
-        s.hooks.reset_line(parent.pc.saturating_sub(1) as usize);
+pub(super) fn returning(s:&mut lua_State) {
+    if s.hooks.enabled() && s.calls.frame().limit!=0 {
+        s.hooks.reset_line(s.calls.frame().pc.saturating_sub(1));
     }
 }
 
@@ -307,8 +284,8 @@ unsafe fn dispatch(
     let top = s.top;
     // Protect the entire Lua register file, including at an open result
     // boundary. Newly exposed, dead slots must not become stale GC roots.
-    if top < s.hooks.frame().visible_top() {
-        s.set_top(s.hooks.frame().visible_top());
+    if top < s.calls.frame().visible_top() {
+        s.top = s.calls.frame().visible_top();
     }
     s.check_stack(LUA_MINSTACK)?;
     let frame = s.calls.len();
@@ -384,33 +361,14 @@ pub(super) unsafe fn call_c(
     }
 }
 
-#[inline(always)]
-pub(super) unsafe fn enter_lua(
-    l: *mut lua_State,
-    func: usize,
-    base: usize,
-    limit: usize,
-    p: *const RuntimeProto,
-    tail: bool,
-    extraargs: u8,
-) -> Result<(), c_int> {
-    let s = unsafe { &mut *l };
-    // VARARGPREP has already been performed by prepare(). Its first
-    // observable PC is the instruction *following* the adjustment.
-    s.hooks.current = CallInfo {
-        func,
-        base,
-        limit: u32::try_from(limit).expect("stack indices fit u32"),
-        pc: 0,
-        wanted: 0,
-        grant_top: 0,
-        tail,
-        extraargs,
-    }
-    .save();
+#[cold]
+pub(super) unsafe fn tracecall(l:*mut lua_State, p:*const RuntimeProto) -> Result<(),c_int> {
+    let s=unsafe {&mut *l};
+    let CallInfo {limit,tail,..}=s.calls.frame();
+    let limit=limit as usize;
     if s.hooks.enabled() {
         let start = usize::from(is_vararg(unsafe { &*p }));
-        s.hooks.current.pc = (start + 1) as u32;
+        s.calls.ci().pc = start + 1;
         s.hooks.reset_line(start);
         if s.hooks.calls() {
             let event = if tail { TAILCALL } else { CALL };
@@ -424,7 +382,7 @@ pub(super) unsafe fn enter_lua(
 
 #[cold]
 pub(super) unsafe fn on_return(l: *mut lua_State, first: usize, count: usize) -> Result<(), c_int> {
-    let base = unsafe { (*l).hooks.current.base as usize };
+    let base = unsafe { (*l).calls.frame().base as usize };
     unsafe { dispatch(l, RET, -1, first + 1 - base, count) }
 }
 
@@ -509,7 +467,7 @@ pub(super) unsafe fn trace(
     if matches!(instruction.op(), OP_VARARGPREP | OP_TFORLOOP)
         || (instruction.op() == OP_TFORCALL
             && p.code
-                .get(h.current.pc.saturating_sub(1) as usize)
+                .get(unsafe { (*l).calls.frame().pc }.saturating_sub(1))
                 .is_some_and(|i| i.op() == OP_TFORPREP))
     {
         return Ok(());
@@ -534,7 +492,7 @@ pub(super) unsafe fn trace(
         }
         return Ok(());
     }
-    h.current.pc = (pc + 1) as u32;
+    unsafe { (*l).calls.ci().pc = pc + 1 };
     if counted {
         unsafe { dispatch(l, COUNT, -1, 0, 0)? };
     }
@@ -552,8 +510,8 @@ pub(super) unsafe fn trace(
     }
     let s = unsafe { &mut *l };
     if s.co.hook_yield {
-        if !uses_top(instruction) && s.top < s.hooks.frame().visible_top() {
-            s.set_top(s.hooks.frame().visible_top());
+        if !uses_top(instruction) && s.top < s.calls.frame().visible_top() {
+            s.top = s.calls.frame().visible_top();
         }
         if counted {
             s.hooks.remaining = 1;
@@ -565,7 +523,7 @@ pub(super) unsafe fn trace(
 
 fn frame_at(s: &lua_State, index: usize) -> Option<CallInfo> {
     if index == s.calls.len() {
-        (s.hooks.current.base != 0).then_some(s.hooks.frame())
+        (s.calls.frame().base != 0).then_some(s.calls.frame())
     } else {
         s.calls.get(index)
     }
@@ -809,7 +767,7 @@ pub(super) enum Operand {
 impl lua_State {
     fn operand_name(&self, which: Operand) -> Option<Name> {
         use Operand::*;
-        let ci = self.hooks.frame();
+        let ci = self.calls.frame();
         if ci.limit == 0 {
             return None;
         }
@@ -1049,7 +1007,7 @@ impl lua_State {
     }
 
     pub(crate) fn active_name(&self) -> Option<(&'static CStr, &CStr)> {
-        let (kind, name) = call_name(self, self.calls.len(), self.hooks.frame())?;
+        let (kind, name) = call_name(self, self.calls.len(), self.calls.frame())?;
         Some((kind, unsafe { CStr::from_ptr(name) }))
     }
 }

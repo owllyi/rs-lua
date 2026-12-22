@@ -480,7 +480,7 @@ fn argument_with_reason(
     let mut location = Text::new(s);
     location.location(s, 1);
     let mut text = Text::new(s);
-    let frame = s.hooks.frame();
+    let frame = s.calls.frame();
     if frame.base == 0 {
         text.add(b"bad argument #");
         text.integer(arg);

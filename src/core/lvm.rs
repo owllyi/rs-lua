@@ -159,7 +159,7 @@ pub(crate) mod runtime {
         // functions (including error and the auxiliary library) decide on
         // their own locations and can also raise non-string objects.
         let mut located = Vec::new();
-        let msg = if s.hooks.current.limit != 0 {
+        let msg = if s.calls.frame().limit != 0 {
             if let Some((source, line)) = s.caller_location(0) {
                 use std::io::Write;
                 let end = source.iter().position(|&c| c == 0).unwrap_or(source.len());
@@ -176,7 +176,7 @@ pub(crate) mod runtime {
         // Located messages now own the bytes, and the VM stack still
         // holds the failing function and its registers. Arbitrary C-side
         // callers may supply views that do not survive a collection.
-        let string = if s.hooks.current.limit != 0 {
+        let string = if s.calls.frame().limit != 0 {
             s.api_string(msg)
         } else {
             s.luaS_newlstr(msg)
