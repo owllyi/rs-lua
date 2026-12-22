@@ -132,6 +132,29 @@ fn invalid(s: &mut lua_State, pc: usize) -> c_int {
     bad(s)
 }
 
+#[inline(always)]
+fn call_target(s: &mut lua_State, at: usize, span: usize) -> Result<(TValue, u8), c_int> {
+    if span != 0 {
+        s.top = at + span;
+    } else if s.top <= at {
+        return Err(bad(s));
+    }
+    let callee = s.slot(at);
+    if callee.tt & 15 == LUA_TFUNCTION {
+        return Ok((callee, 0));
+    }
+    let before = s.top;
+    tryfuncTM(s, at)?;
+    Ok((s.slot(at), (s.top - before) as u8))
+}
+
+#[inline(always)]
+fn plain_return(s: &lua_State, base: usize) -> bool {
+    !s.hooks.enabled()
+        && s.tbclist() < base
+        && (s.openupval.is_null() || unsafe { (*s.openupval).level() } < base)
+}
+
 unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usize, c_int> {
     // The callee remains rooted at its function slot. Never carry a
     // stack address across a hook or a call that might grow the stack.
@@ -573,95 +596,85 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                         return Err(code);
                     }
                 }
-                OP_CALL | OP_TAILCALL => {
+                OP_CALL => {
                     savepc!();
-                    let target = a;
-                    let span = b;
-                    let results = if op == OP_TAILCALL {
-                        LUA_MULTRET
-                    } else {
-                        c as c_int - 1
-                    };
-                    if target + span > limit || (results > 0 && target + results as usize > limit) {
+                    let results = c as c_int - 1;
+                    if a + b > limit || (results > 0 && a + results as usize > limit) {
                         return Err(bad(s));
                     }
-                    if span != 0 {
-                        s.top = target + span
-                    }
-                    if s.top <= target {
-                        return Err(bad(s));
-                    }
-                    let before = s.top;
-                    if s.slot(target).tt & 15 != LUA_TFUNCTION {
-                        tryfuncTM(s, target)?
-                    }
-                    let extra = (s.top - before) as u8;
-                    let callee = s.slot(target);
-                    let tail = op == OP_TAILCALL;
-                    if tail {
-                        if s.tbclist() >= base {
-                            return Err(bad(s));
-                        }
-                        if !s.openupval.is_null() {
-                            s.luaF_closeupval(base)
-                        }
-                    }
+                    let (callee, extra) = call_target(s, a, b)?;
                     if let Some(next) = callee.lua_closure() {
-                        if tail {
-                            let ci = s.calls.frame();
-                            let func = ci.func;
-                            // Move left, preserving the real function position
-                            // even when VARARGPREP moved the visible base.
-                            let width = s.top - target;
-                            for j in 0..width {
-                                s.put(func + j, s.slot(target + j))
-                            }
-                            s.top = func + width;
-                            unsafe { start(l, next, func, None, true, ci.extraargs)? }
-                        } else {
-                            unsafe { start(l, next, target, Some(results), false, extra)? }
-                        }
+                        unsafe { start(l, next, a, Some(results), false, extra)? }
                         let state = unsafe { &*l };
                         entering = Some((next, state.base, state.calls.frame().limit as usize));
                         continue 'frame;
                     }
                     let callback = callee.as_c_function().ok_or_else(|| bad(s))?;
-                    let status = unsafe { luaD_call_c(l, target, results, extra, callback) };
+                    let status = unsafe { luaD_call_c(l, a, results, extra, callback) };
                     if status != LUA_OK {
                         return Err(status);
                     }
-                    if !tail {
-                        continue;
+                }
+                OP_TAILCALL => {
+                    savepc!();
+                    if a + b > limit {
+                        return Err(bad(s));
                     }
-                    let n = unsafe { (*l).top } - target;
-                    if let Some(done) = unsafe { poscall(l, stop, target, n, pc)? } {
+                    let (callee, extra) = call_target(s, a, b)?;
+                    if s.tbclist() >= base {
+                        return Err(bad(s));
+                    }
+                    if !s.openupval.is_null() {
+                        s.luaF_closeupval(base)
+                    }
+                    if let Some(next) = callee.lua_closure() {
+                        let ci = s.calls.frame();
+                        // Move left to the real slot even after VARARGPREP.
+                        let width = s.top - a;
+                        for j in 0..width {
+                            s.put(ci.func + j, s.slot(a + j))
+                        }
+                        s.top = ci.func + width;
+                        unsafe { start(l, next, ci.func, None, true, ci.extraargs)? }
+                        continue 'frame;
+                    }
+                    let callback = callee.as_c_function().ok_or_else(|| bad(s))?;
+                    let status = unsafe { luaD_call_c(l, a, LUA_MULTRET, extra, callback) };
+                    if status != LUA_OK {
+                        return Err(status);
+                    }
+                    let n = unsafe { (*l).top } - a;
+                    if let Some(done) = unsafe { poscall(l, stop, a, n, pc)? } {
                         return Ok(done);
                     }
                     continue 'frame;
                 }
                 // lvm.c RETURN0/RETURN1. A binary chunk can violate the
                 // compiler's close invariant, so retain the general path then.
-                OP_RETURN0 | OP_RETURN1
-                    if !s.hooks.enabled()
-                        && s.tbclist() < base
-                        && (s.openupval.is_null() || unsafe { (*s.openupval).level() } < base) =>
-                {
-                    let one = op == OP_RETURN1;
+                OP_RETURN0 if plain_return(s, base) => {
                     if s.calls.len() == stop {
-                        s.top = a + usize::from(one);
-                        return Ok(usize::from(one));
+                        s.top = a;
+                        return Ok(0);
                     }
                     let ci = s.calls.frame();
-                    let func = ci.func;
-                    let wanted = ci.wanted;
-                    s.top = func;
-                    if one && wanted != 0 {
-                        s.put(func, s.slot(a));
-                        s.top += 1;
+                    s.top = ci.func;
+                    for _ in 0..ci.wanted {
+                        s.push(TValue::NIL)
                     }
-                    if wanted > 0 {
-                        let end = func + wanted as usize;
-                        while s.top < end {
+                    s.calls.pop_frame();
+                    continue 'frame;
+                }
+                OP_RETURN1 if plain_return(s, base) => {
+                    if s.calls.len() == stop {
+                        s.top = a + 1;
+                        return Ok(1);
+                    }
+                    let ci = s.calls.frame();
+                    s.top = ci.func;
+                    if ci.wanted != 0 {
+                        s.put(ci.func, s.slot(a));
+                        s.top += 1;
+                        for _ in 1..ci.wanted {
                             s.push(TValue::NIL)
                         }
                     }
