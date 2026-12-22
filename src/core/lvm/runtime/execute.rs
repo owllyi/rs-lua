@@ -155,6 +155,22 @@ fn plain_return(s: &lua_State, base: usize) -> bool {
         && (s.openupval.is_null() || unsafe { (*s.openupval).level() } < base)
 }
 
+// Keep the one-shot resume marker out of the normal fetch path.
+#[cold]
+#[inline(never)]
+unsafe fn trace_instruction(
+    l: *mut lua_State,
+    p: *const RuntimeProto,
+    pc: usize,
+    i: Instruction,
+    skip: &mut bool,
+) -> Result<(), c_int> {
+    if std::mem::take(skip) {
+        return Ok(());
+    }
+    unsafe { lhooks::trace(l, p, pc, i) }
+}
+
 unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usize, c_int> {
     // The callee remains rooted at its function slot. Never carry a
     // stack address across a hook or a call that might grow the stack.
@@ -170,9 +186,6 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             (cl, ci.base, ci.limit as usize, ci.pc)
         };
         let p = unsafe { (*cl).prototype };
-        // Immutable owned code only. Confirm the active frame still has
-        // the certified width after entry, resume or VARARGPREP.
-        let checked = unsafe { (*p).registers_checked && limit == base + (*p).slots as usize };
         loop {
             let s = unsafe { &mut *l };
             if crate::CLI_INTERRUPT.load(Relaxed) && crate::CLI_INTERRUPT.swap(false, Relaxed) {
@@ -183,12 +196,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                 return Err(invalid(s, pc));
             };
             if s.hooks.tracing() {
-                // The resumed instruction has already delivered its hook.
-                if skip_hook {
-                    skip_hook = false;
-                } else {
-                    unsafe { lhooks::trace(l, p, pc, i)? }
-                }
+                unsafe { trace_instruction(l, p, pc, i, &mut skip_hook)? }
             }
             let s = unsafe { &mut *l };
             pc += 1;
@@ -197,8 +205,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             crate::profile::add(op as usize, 1);
             let (a, b, c, k) = (base + i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
             let badpc = |s: &mut lua_State| invalid(s, pc);
-            if !checked
-                && a >= limit
+            if a >= limit
                 && !matches!(op, OP_SETTABUP | OP_JMP | OP_RETURN0)
                 && !(op == OP_RETURN && b == 1)
             {
@@ -247,7 +254,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             }
             match op {
                 OP_MOVE => {
-                    if !checked && base + b >= limit {
+                    if base + b >= limit {
                         return Err(badpc(s));
                     }
                     let slots = s.registers(limit);
@@ -603,6 +610,10 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                 OP_CALL => {
                     savepc!();
                     let results = c as c_int - 1;
+                    // Only consult the certificate on CALL. The active width
+                    // must agree even for resumed and adjusted vararg frames.
+                    let checked =
+                        unsafe { (*p).registers_checked && limit == base + (*p).slots as usize };
                     if !checked && (a + b > limit || (results > 0 && a + results as usize > limit))
                     {
                         return Err(bad(s));
