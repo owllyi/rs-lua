@@ -3,7 +3,7 @@ HOST_FLAGS = -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include
 LDLIBS = -Wl,--export-dynamic -ldl -lm -lpthread
 RSLIB = target/release/librs_lua.a
 HOSTS = shutdown_order vararg_retry h01 integer_boundary value_boundary upvalue_bridge string_boundary e01 m01 m02 t01 m03 meta tm_index tm_ops tm_call y02 y03 errhandler mathlib utf8lib next threads loadfile tablelib baselib stringlib y01 y_unwind resume_oom host_loop io_pressure dump_reentry register y_methods warning check userdata constdiag package package_dl corolib oslib buffer allocswitch rundiag iolib stacklimit parsediag gcweak buffer_gc gcparams gc_checkpoints generational gcopen fixed stringstorage emergency emergency_load compiler_retry emergency_pending emergency_table emergency_key emergency_intern reader_retry fieldframes api_edges hook_lookup register_retry buffer_retry parserdepth aux_retry aux_format_retry hook_returns panic error_slots hook_error debug_options concat_buffer concat_retry debug_frames checkstack_api sourceid hook_many hook_reserve hook_grants
-HOSTS += tail_preflight upvalue_relocation
+HOSTS += tail_preflight upvalue_relocation ancestor_access
 HOST_MODULES = target/host/callback.so target/host/pkgprobe.so target/host/pkgconsumer.so
 .PHONY: build rust full test check reference
 build:
