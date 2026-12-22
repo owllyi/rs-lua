@@ -159,12 +159,6 @@ impl GCObject {
         self.flags.set((self.flags.get() & !Self::REGISTERED) | bit);
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline]
-    pub fn proto_leaf(&self) -> &Cell<u32> {
-        debug_assert_eq!(self.tt, LUA_TPROTO);
-        &self.aux
-    }
 
     pub fn new_closure(tt: u8, n: u8) -> Self {
         debug_assert!(matches!(tt, LUA_VLCL | LUA_VCCL));

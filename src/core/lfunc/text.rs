@@ -244,8 +244,6 @@ impl Scanner {
         s.try_alloc(|s| draft.data().children.trim(s.alloc, p.children.len()))?;
         s.try_alloc(|s| draft.data().locals.trim(s.alloc, p.debug.locals.len()))?;
         s.try_alloc(|s| draft.data().up.trim(s.alloc, p.up.len()))?;
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        draft.data().cache_leaf();
         // Like close_func, stop retaining this cache when the last field
         // has been transferred. No later function consults its indices.
         // No scanner callback can observe this private table. Release the

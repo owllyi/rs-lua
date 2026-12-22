@@ -449,18 +449,6 @@ impl lua_State {
 }
 
 impl RuntimeProto {
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(super) fn cache_leaf(&mut self) {
-        // Zero encodes MOVE. No cached leaf uses MOVE.
-        let leaf = super::lvm::runtime::simple_leaf(self).map_or(0, |op| op.0);
-        self.gc.proto_leaf().set(leaf);
-    }
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline]
-    pub(super) fn leaf(&self) -> Option<Instruction> {
-        std::num::NonZeroU32::new(self.gc.proto_leaf().get()).map(|word| Instruction(word.get()))
-    }
-
     pub fn traverse(&self, h: &mut Heap) {
         h.mark(self.source.value());
         for &v in self.constants.iter() {

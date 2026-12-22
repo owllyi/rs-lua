@@ -511,10 +511,6 @@ impl LoadState<'_, RuntimeStrings> {
             }
             code.into()
         };
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        {
-            p.data().cache_leaf();
-        }
         p.data().constants = l
             .proto_vector(self.count(1)?, TValue::NIL)
             .ok_or(OutOfMemory)?;
