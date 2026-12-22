@@ -566,7 +566,7 @@ const CLOSED: usize = (1 << 24) - 1;
 const _: () = assert!(super::lstate::LUAI_MAXSTACK + 1024 < CLOSED);
 impl UpVal {
     #[inline]
-    fn level(&self) -> usize {
+    pub(super) fn level(&self) -> usize {
         (self.gc.upvalue_aux().get() >> 8) as usize
     }
     #[inline]

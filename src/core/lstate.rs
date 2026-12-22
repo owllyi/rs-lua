@@ -431,6 +431,11 @@ impl lua_State {
             return;
         }
         let mut keep = (self.granted() as usize).max(self.top).max(LUA_MINSTACK);
+        // luaF_findupval maintains descending stack levels. The head
+        // remains linked until closure, even when top is transiently low.
+        if let Some(head) = unsafe { self.openupval.as_ref() } {
+            keep = keep.max(head.level() + 1);
+        }
         for frame in (0..self.calls.len())
             .filter_map(|i| self.calls.get(i))
             .chain(std::iter::once(self.hooks.frame()))

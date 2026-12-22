@@ -1800,6 +1800,12 @@ pub(crate) mod runtime {
         let limit = base + usize::from(p.slots);
         s.base = base;
         if p.flags & (PF_VAHID | PF_VATAB) != 0 {
+            // luaD_pretailcall completes fixed parameters before VARARGPREP.
+            // A failed second growth must place its error after those nils.
+            let fixed_top = base + usize::from(p.params);
+            if s.top < fixed_top {
+                s.set_top(fixed_top);
+            }
             lhooks::publish_lua(s, func, base, limit, tail, extraargs);
             s.hooks.current.pc = 1;
             return luaT_adjustvarargs(s, func, p);
@@ -3595,6 +3601,13 @@ pub(crate) mod runtime {
                             }
                             continue;
                         }
+                        // Reserve both stores before publishing another frame.
+                        // Stack overflow can run a finalizer that inspects this caller.
+                        let layout = unsafe { FrameLayout::from(&*callee) };
+                        reserve_frame(s, layout, 0)?;
+                        if s.reserve_call().is_none() {
+                            return Err(memory(s));
+                        }
                         // Preserve the parent's bytecode and hook bounds.
                         let parent = CallInfo {
                             func,
@@ -3605,11 +3618,6 @@ pub(crate) mod runtime {
                         };
                         if s.save_caller(parent.save()).is_none() {
                             return Err(memory(s));
-                        }
-                        let layout = unsafe { FrameLayout::from(&*callee) };
-                        if let Err(status) = reserve_frame(s, layout, 0) {
-                            s.base = s.calls.pop().base;
-                            return Err(status);
                         }
                         let (next_base, next_limit) = prepare(s, a, layout, false, extraargs)?;
                         let start = match unsafe {
