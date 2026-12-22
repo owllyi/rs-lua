@@ -1,0 +1,22 @@
+full passed
+rust-api passed
+c-api passed
+    Checking rs-lua v0.2.0-dev.1 (/tmp/rs171/src-I193)
+    Finished `dev` profile [unoptimized] target(s) in 4.39s
+   Compiling rs-lua v0.2.0-dev.1 (/tmp/rs171/src-I193)
+    Finished `dev` profile [unoptimized] target(s) in 1.67s
+    Finished `dev` profile [unoptimized] target(s) in 0.01s
+I193 frame_prefix MATCH
+I193 leaf MATCH
+I193 call_switch MATCH
+I193 architecture_edges MATCH
+I193 dispatch_edges MATCH
+I193 edge MATCH
+I193 recover MATCH
+I193 switch MATCH
+I193 sanity MATCH
+I193 single MATCH
+I193 arithmetic MATCH
+I193 window MATCH
+I193 frame_batches MATCH
+I193 effect MATCH

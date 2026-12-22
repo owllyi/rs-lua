@@ -1,0 +1,26 @@
+lauxlib      function  47/47
+lapi         data       1/1
+lapi         function  83/83
+ldebug       function   8/8
+ldo          function   3/3
+lstate       function   4/4
+lbaselib     function   1/1
+lcorolib     function   1/1
+ldblib       function   1/1
+linit        function   1/1
+liolib       function   1/1
+lmathlib     function   1/1
+loadlib      function   1/1
+loslib       function   1/1
+lstrlib      function   1/1
+ltablib      function   1/1
+lutf8lib     function   1/1
+function: 156/156 present
+data: 1/1 present
+62 active function-like macros including luaconf.h helpers, excluded from exports.
+156 C11/C++17 prototypes, 66 Rust extern C definitions, 90 C shim definitions, 7 callback typedefs.
+372 internal shim call shapes, 235 Rust type probes, 136 extern lint checks, 29 CLI imports, 0 errors.
+c11: linked 157 shared names against each archive. Smoke probe passed, 49 direct API imports.
+cpp17: linked 157 shared names against each archive. Smoke probe passed, 49 direct API imports.
+128 header measurements, 121 Rust source probes, 5 runtime probes, 2 C shim only, 0 errors.
+CSV files in /tmp/rs171/src-I193/target/abi. Type and IR checks describe the current sources. Archive links and smoke calls do not establish complete behavioral parity.

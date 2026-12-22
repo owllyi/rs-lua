@@ -1,0 +1,246 @@
+   Compiling rs-lua v0.2.0-dev.1 (/tmp/rs171/src-I193)
+    Finished `test` profile [unoptimized] target(s) in 11.61s
+     Running unittests src/lib.rs (target/debug/build/rs-lua/5738cdc1f14ff233/out/rs_lua-5738cdc1f14ff233)
+
+running 44 tests
+test core::ldump::tests::all_varint_widths ... ok
+test core::lcode::tests::corrected_lines_keep_absolute_markers ... ok
+test core::lcode::tests::field_and_literal_keep_one_constant_slot_across_index_growth ... ok
+test core::lfunc::captures::fixed_proto_borrows_all_three_tables ... ok
+test core::lfunc::captures::nested_text_sources_follow_the_compilers_shared_name ... ok
+test core::lfunc::captures::long_identifiers_share_text_literals_but_not_the_source_name ... ok
+test core::lfunc::captures::forwarded_metatable_outlives_replacement_and_mode_switches ... ok
+test core::lfunc::captures::number_conversion_stores_a_young_string_in_an_old_c_closure ... ok
+test core::lfunc::captures::long_literal_identity_is_local_to_one_text_load ... ok
+test core::lfunc::captures::p0_finalizer_ownership_phases ... ok
+test core::lfunc::captures::p0_incremental_edges ... ok
+test core::lfunc::captures::p0_sweep_weak_values ... ok
+test core::lfunc::captures::shared_open_slot_moves_and_then_closes ... ok
+test core::lfunc::captures::p0_userdata_phases ... ok
+test core::lgcparams::tests::default_ratios_keep_fractional_bits ... ok
+test core::lgcparams::tests::encoding_boundaries ... ok
+test core::lgcparams::tests::overflow_and_shift_order ... ok
+test core::llex::tests::escape_forms ... ok
+test core::llex::tests::name_continuations_cover_the_ascii_identifier_set ... ok
+test core::llex::tests::plain_quoted_bytes_stop_only_at_the_active_delimiter ... ok
+test core::lobject::tests::exact_integers_preserve_range_and_reject_fractional_floats ... ok
+test core::lobject::tests::decimal_boundaries_and_invalid_bytes ... ok
+test core::lfunc::captures::p0_metatable_promotion ... ok
+test core::lobject::tests::integer_power_of_two_divisors_round_down ... ok
+test core::lobject::tests::numeric_tokens_across_scratch_boundary ... ok
+test core::lparser::tests::declaration_targets_keep_their_registers_across_initializers ... ok
+test core::lparser::tests::goto_final_label_exits_the_parameter_scope ... ok
+test core::lparser::tests::comparisons_keep_the_float_flag_after_a_failed_immediate_probe ... ok
+test core::lparser::tests::parentheses_read_the_upvalue_before_evaluating_the_key ... ok
+test core::lparser::tests::readonly_assignment_names_the_first_target_before_the_rhs ... ok
+test core::lparser::tests::sibling_functions_keep_their_own_locals_and_capture_names ... ok
+test core::lparser::tests::single_varargs_relocate_but_open_returns_reserve_a_slot ... ok
+test core::ltable::tests::delete_reinsert_then_delete_while_iterating ... ok
+test core::lparser::tests::nested_function_and_table_arguments_share_one_limit ... ok
+test core::luserdata::tests::p0_userdata_allocation_formats_are_disjoint ... ok
+test core::lzio::tests::count_matches_varint_at_every_reader_boundary ... ok
+test defs::lobject::tests::numeric_accessors_require_exact_tags_and_preserve_bits ... ok
+test defs::lobject::tests::remembered_set_and_finalization_are_independent ... ok
+test defs::lobject::tests::short_lengths_use_only_the_non_graph_bits ... ok
+test defs::lobject::tests::stack_layout_and_close_link ... ok
+test defs::lobject::tests::string_ownership_and_hash_survive_gc_reset ... ok
+test core::lfunc::captures::userdata_barrier_ages ... ok
+test core::ltable::tests::promote_permuted_positive_keys ... ok
+test core::lobject::tests::float_remainders_match_fmod_at_significand_boundaries ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/cli/lua.rs (target/debug/build/rs-lua/6290b3027478d0b3/out/lua-6290b3027478d0b3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/cli/luac.rs (target/debug/build/rs-lua/f357549d6e3fd452/out/luac-f357549d6e3fd452)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/b01.rs (target/debug/build/rs-lua/a14ce89747969ba6/out/b01-a14ce89747969ba6)
+
+running 3 tests
+test offline_decoder_requires_exact_input ... ok
+test independent_diagnostics ... ok
+test complete_and_truncated ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native.rs (target/debug/build/rs-lua/2d55b4b216bc62da/out/native-2d55b4b216bc62da)
+
+running 8 tests
+test collections_are_dense_and_acyclic ... ok
+test allocator_failure_is_caught_and_reusable ... ok
+test embed_and_reuse ... ok
+test conversions_are_checked ... ok
+test raw_len_shares_the_lua_border_hint_and_ignores_len_metamethods ... ok
+test tables_protect_metamethods_and_retain_nonstring_errors ... ok
+test module_cache_and_loader_configuration_are_state_local ... ok
+test handles_are_scoped_to_their_owner ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/native_bytecode.rs (target/debug/build/rs-lua/4868981d907f8b92/out/native_bytecode-4868981d907f8b92)
+
+running 4 tests
+test official_binary_exchange ... ignored, requires a separately built upstream Lua 5.5.1; run make check-native
+test dump_rejects_native_closures_and_binary_load_recovers_after_oom ... ok
+test binary_and_text_modes_are_separate_and_dumps_are_owned ... ok
+test dictionary_oom_keeps_the_source_and_output_independent ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/native_callbacks.rs (target/debug/build/rs-lua/4dcaf80b9a5f7319/out/native_callbacks-4dcaf80b9a5f7319)
+
+running 9 tests
+test denied_registration_and_result_are_recoverable ... ok
+test callbacks_preserve_frames_and_reentry ... ok
+test counted_loop_reloads_native_closure_and_honors_late_yield ... ok
+test closure_capture_survives_gc_and_drops_once ... ok
+test panic_does_not_escape_callback_or_lease ... ok
+test foreign_error_object_is_not_reported_as_allocator_failure ... ok
+test module_registration_and_require_cache ... ok
+test raw_views_survive_reallocation_and_discard_partial_output ... ok
+test failed_publication_never_leaves_a_partial_module ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/native_depth.rs (target/debug/build/rs-lua/5c77763c83ca6f13/out/native_depth-5c77763c83ca6f13)
+
+running 2 tests
+test map_depth_is_symmetric ... ok
+test array_depth_is_symmetric ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_ffi.rs (target/debug/build/rs-lua/aaa59b37ce37a93c/out/native_ffi-aaa59b37ce37a93c)
+
+running 1 test
+test native_ffi ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/native_keys.rs (target/debug/build/rs-lua/a5a6955b9b0d1daa/out/native_keys-a5a6955b9b0d1daa)
+
+running 1 test
+test normalized_header_collisions_do_not_call_the_target ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_lifetime.rs (target/debug/build/rs-lua/4b8a58553c77057b/out/native_lifetime-4b8a58553c77057b)
+
+running 5 tests
+test strong_back_reference_lives_until_detach_or_vm_shutdown ... ok
+test error_object_keeps_userdata_alive_until_release_or_shutdown ... ok
+test finalizer_reenters_rust_and_releases_weak_cycle ... ok
+test weak_tokens_track_clones_not_lua_identity ... ok
+test nested_resume_separates_child_error_and_close_error ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/native_macros.rs (target/debug/build/rs-lua/2688114fc3485064/out/native_macros-2688114fc3485064)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_members.rs (target/debug/build/rs-lua/b51c2d8c853b2cf1/out/native_members-b51c2d8c853b2cf1)
+
+running 8 tests
+test malformed_single_value_writer_cannot_shift_operands ... ok
+test calls_validate_receivers_keys_and_arguments ... ok
+test lookup_and_argument_denials_restore_the_call_frame ... ok
+test panicking_argument_does_not_leave_receiver_or_callee ... ok
+test require_preserves_first_load_cache_and_replacement ... ok
+test userdata_methods_use_the_live_receiver ... ok
+test nested_errors_preserve_objects_and_outer_handler ... ok
+test ephemeral_callee_survives_argument_conversion_and_gc ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/native_resumable.rs (target/debug/build/rs-lua/82ad7005197e9322/out/native_resumable-82ad7005197e9322)
+
+running 9 tests
+test bad_resume_input_and_oom_do_not_retain_state ... ok
+test foreign_values_cannot_leak_across_resume ... ok
+test interleave_rust_lua_and_two_instances ... ok
+test only_the_owning_activation_may_suspend ... ok
+test cancel_gc_and_vm_drop_each_release_once ... ok
+test module_can_yield_no_values_and_propagate_original_error ... ok
+test panic_in_resume_or_cancel_does_not_escape ... ok
+test repeating_steps_keep_independent_state_until_return_cancel_or_error ... ok
+test long_chain_has_bounded_stack_and_balanced_hooks ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/native_runtime_contracts.rs (target/debug/build/rs-lua/48fbd82056bc6ef1/out/native_runtime_contracts-48fbd82056bc6ef1)
+
+running 2 tests
+resume arity OK
+test resume_arity ... ok
+table reservation OK
+test table_reservation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/native_scoped.rs (target/debug/build/rs-lua/fff4f2625829bf4d/out/native_scoped-fff4f2625829bf4d)
+
+running 4 tests
+test checked_primitives_match_owned_conversions_and_keep_stack_balanced ... ok
+test stack_transfer_is_scoped_to_one_thread ... ok
+test scoped_string_pin_survives_reentry_and_debug_slot_change ... ok
+test long_string_push_steps_gc_and_restores_failed_calls ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/native_standalone.rs (target/debug/build/rs-lua/ab734d13c8e076fe/out/native_standalone-ab734d13c8e076fe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_step_names.rs (target/debug/build/rs-lua/11567d06a9fc1a5d/out/native_step_names-11567d06a9fc1a5d)
+
+running 2 tests
+test export_context_survives_repeated_steps_without_replacing_lua_errors ... ok
+test typed_module_errors_name_the_export_before_and_after_yield ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_threads.rs (target/debug/build/rs-lua/34fc64e452f98475/out/native_threads-34fc64e452f98475)
+
+running 5 tests
+test reentry_rejects_active_threads_and_restores_native_frames ... ok
+test cancel_runs_closers_and_preserves_failed_objects ... ok
+test argument_reentry_oom_and_result_conversion_are_recoverable ... ok
+test suspend_interleave_gc_and_return ... ok
+test lua_and_rust_can_take_turns_resuming_one_thread ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_userdata.rs (target/debug/build/rs-lua/e63b7c1ba030e225/out/native_userdata-e63b7c1ba030e225)
+
+running 6 tests
+test explicit_close_gc_and_vm_shutdown_drop_exactly_once ... ok
+test callback_error_releases_mutable_borrow_across_coroutines ... ok
+test registration_errors_and_constructor_denial_are_atomic ... ok
+test class_identity_survives_metatable_transplants ... ok
+test suspended_guard_survives_gc_and_closes_once ... ok
+test typed_class_and_exclusive_borrows ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/vm_frames.rs (target/debug/build/rs-lua/23f6db41670061dd/out/vm_frames-23f6db41670061dd)
+
+running 4 tests
+test finalizer_can_resume_child_that_updates_parent_captures ... ok
+test resume_close_preserves_open_results_and_hook_pc ... ok
+test nested_resume_can_edit_the_finalizing_ancestor ... ok
+test open_upvalues_survive_stack_moves_close_and_orphan_collection ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s

@@ -1,0 +1,27 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+locals.lua [suite] PASS. Same stdout (164 bytes), returned 5 and a function, tracegc C 2 dots, Rust 2 dots
+calls.lua [suite] PASS. Same stdout (107 bytes), returned deep
+closure.lua [suite] PASS. Same stdout (22 bytes), zero results
+vararg.lua [suite] PASS. Same stdout (24 bytes), zero results
+coroutine.lua [suite] PASS. Same stdout (303 bytes), zero results
+db.lua [suite] PASS. Same stdout (178 bytes), zero results
+cstack.lua [suite] PASS. Same stdout (516 bytes), zero results, tracegc C 1 dots, Rust 1 dots
+events.lua [suite] PASS. Same stdout (83 bytes), returned 12
+gc.lua [suite] (without private testC checks) PASS. Same stdout (248 bytes), zero results
+gengc.lua [suite] (without private testC checks) PASS. Same stdout (107 bytes), zero results
+literals.lua [suite] PASS. Same stdout (29 bytes), zero results
+strings.lua [suite] PASS. Same stdout (260 bytes), zero results
+math.lua [suite] PASS. Matched after validating variable fields (seed, float range, integer range), zero results
+tpack.lua [suite] PASS. Same stdout (265 bytes), zero results
+pm.lua [suite] PASS. Same stdout (48 bytes), zero results
+utf8.lua [suite] PASS. Same stdout (25 bytes), zero results
+bitwise.lua [suite] PASS. Same stdout (60 bytes), zero results
+sort.lua [suite] PASS. Matched after validating variable fields (random sort time, re-sort time, reverse sort time and comparison count, equal sort time), zero results
+big.lua [suite] PASS. Same stdout (24 bytes), yielded b and returned a
+goto.lua [suite] PASS. Same stdout (122 bytes), zero results
+nextvar.lua [suite] PASS. Matched after validating variable fields (table length seeds), zero results
+constructs.lua [suite] PASS. Matched after validating variable fields (random branch), zero results
+attrib.lua [suite] PASS. Same stdout (160 bytes), returned 27
+verybig.lua [suite] PASS. Same stdout (46 bytes), generated and ran a large program, returned 10
+code.lua [suite] PASS. Same stdout (77 bytes), zero results, inspected stripped dumps without debug lines
+errors.lua [suite] PASS. Same stdout (279 bytes), zero results

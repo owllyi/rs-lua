@@ -1,0 +1,13 @@
+   Compiling rs-lua v0.2.0-dev.1 (/tmp/rs171/src-I193)
+    Finished `release` profile [optimized] target(s) in 31.26s
+mode 0: 8 sites
+mode 1: 8 sites
+ancestor ok
+ 5 7 not enough memory
+... 5 7 not enough memory
+ 1 1 not enough memory
+... 1 1 not enough memory
+H01 state, allocator, integers, failure cleanup OK
+yielding close, result preservation, protected unwind and cancellation OK
+unreachable coroutine buffer: released before close=1 total releases=1 live=0 bytes=0
+emergency: 104 trials, 0 differences, bootstrap, API recovery and allocator balance checked

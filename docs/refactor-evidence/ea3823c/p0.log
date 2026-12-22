@@ -1,0 +1,880 @@
+rustc --version | grep '^rustc 1\.100\.1 '
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo build --release --locked --no-default-features --features c-api
+   Compiling rs-lua v0.2.0-dev.1 (/tmp/rs171/audit196/p0)
+    Finished `release` profile [optimized] target(s) in 37.59s
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include -shared -fPIC tests/c/callback.c -o target/host/callback.so
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include -shared -fPIC tests/c/pkgprobe.c -o target/host/pkgprobe.so
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include -shared -fPIC -DPKG_CONSUMER tests/c/pkgprobe.c -o target/host/pkgconsumer.so
+c shutdown_order
+256 states: close, reverse finalization, warning and zero allocator balance OK
+c finalizer_ownership
+finalizers: 32 registration and resurrection scenarios, 768 ordered calls OK
+c closure_storage
+captures 0 32 1
+captures 1 80 2
+captures 2 128 3
+captures 3 176 4
+captures 8 416 9
+captures 16 800 17
+captures 31 1520 32
+captures 64 3104 65
+captures 127 6128 128
+captures 180 8672 181
+C and Lua closures, closed-cell sharing and moving allocation OK
+c thread_storage
+frames=1 bytes=64
+frames=2 bytes=128
+LP64 coroutine storage and suspension OK
+c stacklimit
+stack: runtime overflow, emergency space, handler failure, OOM and recovery OK
+c buffer_retry
+buffer promotion, live argument, retry and single transfer OK
+c gc_credit
+kind=0 paused=0 marked=1063 step=1015
+kind=0 paused=1 marked=1063 step=20000
+kind=1 paused=0 marked=1414 step=1366
+kind=1 paused=1 marked=1414 step=20000
+kind=2 paused=0 marked=1396 step=1348
+kind=2 paused=1 marked=1396 step=20000
+kind=3 paused=0 marked=1476 step=1428
+kind=3 paused=1 marked=1476 step=20000
+kind=4 paused=0 marked=1999 step=1951
+kind=4 paused=1 marked=1999 step=20000
+kind=5 paused=0 marked=1207 step=1159
+kind=5 paused=1 marked=1207 step=20000
+kind=6 paused=0 marked=1163 step=1115
+kind=6 paused=1 marked=1163 step=20000
+kind=7 paused=0 marked=1095 step=1047
+kind=7 paused=1 marked=1095 step=20000
+kind=8 paused=0 marked=1104 step=1056
+kind=8 paused=1 marked=1104 step=20000
+marked sizes and paused GC checks OK
+c library_steps
+base registration and error construction OK
+c y01
+Y01 threads, yield/resume, callk/pcallk, open upvalues, reset and close OK
+c y_unwind
+yielding close, result preservation, protected unwind and cancellation OK
+c resume_oom
+first activation failures OK
+callback allocation failures and error slots OK
+child allocation failure and parent rethrow levels OK
+pressure=0 inc 38 failures in 38 prefixes OK
+pressure=0 gen 38 failures in 38 prefixes OK
+pressure=1 inc 38 failures in 38 prefixes OK
+pressure=1 gen 38 failures in 38 prefixes OK
+pressure=2 inc 38 failures in 38 prefixes OK
+pressure=2 gen 38 failures in 38 prefixes OK
+c warning
+warning defaults=6 pieces=8 shared=ok callback-error=ok
+c emergency_pending
+inc full: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen full: 3 emergency collections, 1 finalizer, 1 retained owner released
+inc close: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen close: 3 emergency collections, 1 finalizer, 1 retained owner released
+c emergency_load
+inc buffer t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+inc buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+inc buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+inc reader b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+gen buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+gen reader b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+emergency load: 2132 trials, 0 differences
+c compiler_retry
+compiler diagnostics, dump, strip and reload: 364 retry trials OK
+c emergency_table
+table writes: 148 trials passed
+c emergency_key
+external table keys: 126 trials passed
+c emergency_intern
+interning: 120 trials, 0 differences
+c intern_resize
+fixed strings, two moving grows, shrinking and rollback OK
+c package_dl
+package.loadlib, native searchers, symbol scope and delayed unload OK
+rs shutdown_order
+256 states: close, reverse finalization, warning and zero allocator balance OK
+rs finalizer_ownership
+finalizers: 32 registration and resurrection scenarios, 768 ordered calls OK
+rs closure_storage
+captures 0 32 1
+captures 1 80 2
+captures 2 128 3
+captures 3 176 4
+captures 8 416 9
+captures 16 800 17
+captures 31 1520 32
+captures 64 3104 65
+captures 127 6128 128
+captures 180 8672 181
+C and Lua closures, closed-cell sharing and moving allocation OK
+rs thread_storage
+frames=1 bytes=64
+frames=2 bytes=128
+LP64 coroutine storage and suspension OK
+rs stacklimit
+stack: runtime overflow, emergency space, handler failure, OOM and recovery OK
+rs buffer_retry
+buffer promotion, live argument, retry and single transfer OK
+rs gc_credit
+kind=0 paused=0 marked=1063 step=1015
+kind=0 paused=1 marked=1063 step=20000
+kind=1 paused=0 marked=1414 step=1366
+kind=1 paused=1 marked=1414 step=20000
+kind=2 paused=0 marked=1396 step=1348
+kind=2 paused=1 marked=1396 step=20000
+kind=3 paused=0 marked=1476 step=1428
+kind=3 paused=1 marked=1476 step=20000
+kind=4 paused=0 marked=1999 step=1951
+kind=4 paused=1 marked=1999 step=20000
+kind=5 paused=0 marked=1207 step=1159
+kind=5 paused=1 marked=1207 step=20000
+kind=6 paused=0 marked=1163 step=1115
+kind=6 paused=1 marked=1163 step=20000
+kind=7 paused=0 marked=1095 step=1047
+kind=7 paused=1 marked=1095 step=20000
+kind=8 paused=0 marked=1104 step=1056
+kind=8 paused=1 marked=1104 step=20000
+marked sizes and paused GC checks OK
+rs library_steps
+base registration and error construction OK
+rs y01
+Y01 threads, yield/resume, callk/pcallk, open upvalues, reset and close OK
+rs y_unwind
+yielding close, result preservation, protected unwind and cancellation OK
+rs resume_oom
+first activation failures OK
+callback allocation failures and error slots OK
+child allocation failure and parent rethrow levels OK
+pressure=0 inc 38 failures in 38 prefixes OK
+pressure=0 gen 38 failures in 38 prefixes OK
+pressure=1 inc 38 failures in 38 prefixes OK
+pressure=1 gen 38 failures in 38 prefixes OK
+pressure=2 inc 38 failures in 38 prefixes OK
+pressure=2 gen 38 failures in 38 prefixes OK
+rs warning
+warning defaults=6 pieces=8 shared=ok callback-error=ok
+rs emergency_pending
+inc full: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen full: 3 emergency collections, 1 finalizer, 1 retained owner released
+inc close: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen close: 3 emergency collections, 1 finalizer, 1 retained owner released
+rs emergency_load
+inc buffer t: 110 requests (27 reallocations, 27 shrinks), 0 differences
+inc buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+inc buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader t: 111 requests (27 reallocations, 27 shrinks), 0 differences
+inc reader b: 71 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer t: 110 requests (27 reallocations, 27 shrinks), 0 differences
+gen buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader t: 111 requests (27 reallocations, 27 shrinks), 0 differences
+gen reader b: 71 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+emergency load: 1916 trials, 0 differences
+rs compiler_retry
+compiler diagnostics, dump, strip and reload: 344 retry trials OK
+rs emergency_table
+table writes: 148 trials passed
+rs emergency_key
+external table keys: 126 trials passed
+rs emergency_intern
+interning: 120 trials, 0 differences
+rs intern_resize
+fixed strings, two moving grows, shrinking and rollback OK
+rs package_dl
+package.loadlib, native searchers, symbol scope and delayed unload OK
+retired library references and native loader OOM OK
+"/workspace/release-check/target/lab77/c84/lua" -E tests/finalizer_edges.lua
+incremental	128 finalization cycles passed
+generational	128 finalization cycles passed
+incremental	128 queue mutation cycles passed
+generational	128 queue mutation cycles passed
+target/release/lua -E tests/finalizer_edges.lua
+incremental	128 finalization cycles passed
+generational	128 finalization cycles passed
+incremental	128 queue mutation cycles passed
+generational	128 queue mutation cycles passed
+"/workspace/release-check/target/lab77/c84/lua" -E tests/weak_generations.lua
+ephemeron cycles	128
+target/release/lua -E tests/weak_generations.lua
+ephemeron cycles	128
+"/workspace/release-check/target/lab77/c84/lua" -E tests/resurrection.lua
+resurrection OK	256
+target/release/lua -E tests/resurrection.lua
+resurrection OK	256
+timeout 60 "/workspace/release-check/target/lab77/c84/lua" -E tests/resume_stress.lua
+incremental	500	4730	25.384765625	25.384765625	25.384765625
+incremental	500	resume chains OK
+generational	500	4730	25.384765625	25.384765625	25.384765625
+generational	500	resume chains OK
+timeout 60 target/release/lua -E tests/resume_stress.lua
+incremental	500	4730	25.8623046875	25.8623046875	25.8623046875
+incremental	500	resume chains OK
+generational	500	4730	25.8623046875	25.8623046875	25.8623046875
+generational	500	resume chains OK
+timeout 100 "/workspace/release-check/target/lab77/c84/lua" -E tests/stability.lua
+incremental	100000	58.31640625	58.31640625
+generational	100000	34.80078125	34.80078125
+timeout 100 target/release/lua -E tests/stability.lua
+incremental	100000	39.8876953125	39.8876953125
+generational	100000	39.8876953125	39.8876953125
+"/workspace/release-check/target/lab77/c84/lua" -E tests/weak_cycle.lua
+incremental	128 weak-key cycles passed
+generational	128 weak-key cycles passed
+target/release/lua -E tests/weak_cycle.lua
+incremental	128 weak-key cycles passed
+generational	128 weak-key cycles passed
+cc -std=c11 -Wall -Wextra -Werror -O2 -I"/workspace/release-check/target/lab77/c84" tests/c/gc_phase.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/gc-phase
+target/gc-phase
+C: 128 sweep allocation and weak-value cycles passed
+C: 128 userdata barrier, survival and release cycles passed
+"/workspace/release-check/target/lab77/c84/lua" -E tests/list_gc.lua
+target/release/lua -E tests/list_gc.lua
+cc -std=c11 -Wall -Wextra -Werror -O2 -DREFERENCE_AGES -I"/workspace/release-check/target/lab77/c84" tests/c/age_barrier.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/age-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/age_barrier.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/age-rs
+target/age-c
+128 userdata and 128 metatable barrier cycles OK
+target/age-rs
+128 userdata and 128 metatable barrier cycles OK
+cargo test --locked --no-default-features --features c-api --lib userdata_barrier_ages
+   Compiling rs-lua v0.2.0-dev.1 (/tmp/rs171/audit196/p0)
+    Finished `test` profile [unoptimized] target(s) in 5.79s
+     Running unittests src/lib.rs (target/debug/build/rs-lua/76cc3cc9d3855b5b/out/rs_lua-76cc3cc9d3855b5b)
+
+running 1 test
+test core::lfunc::captures::userdata_barrier_ages ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 43 filtered out; finished in 0.01s
+
+cargo test --locked --no-default-features --features c-api --lib p0_
+    Finished `test` profile [unoptimized] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/build/rs-lua/76cc3cc9d3855b5b/out/rs_lua-76cc3cc9d3855b5b)
+
+running 6 tests
+test core::lfunc::captures::p0_incremental_edges ... ok
+test core::lfunc::captures::p0_finalizer_ownership_phases ... ok
+test core::luserdata::tests::p0_userdata_allocation_formats_are_disjoint ... ok
+test core::lfunc::captures::p0_metatable_promotion ... ok
+test core::lfunc::captures::p0_userdata_phases ... ok
+test core::lfunc::captures::p0_sweep_weak_values ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 0.00s
+
+python3 -B tools/t_stress.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests"
+T stress: 4098 matching events in incremental and generational GC
+coroutine.lua: OK
+events.lua: OK
+gc.lua: OK
+cc -std=c11 -Wall -Wextra -Werror -shared -fPIC -I"/workspace/release-check/target/lab77/c84" tests/c/t_userdata.c -o target/testud/testud.so
+sed -n '332,353p' "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests/events.lua" >target/testud/events.lua
+sed -n '714,723p' "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests/coroutine.lua" >target/testud/coroutine.lua
+sed -n '404,436p' "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests/gc.lua" >target/testud/gc.lua
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/cross_thread_error.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/error-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/cross_thread_error.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/error-rs
+direct load OK
+resume depth 0 handler 0 entry callback null 0 OK
+resume depth 0 handler 0 entry reader null 0 OK
+resume depth 0 handler 0 entry writer null 0 OK
+resume depth 1 handler 0 entry callback null 0 OK
+resume depth 1 handler 0 entry callback null 1 OK
+resume depth 1 handler 0 entry hook null 0 OK
+resume depth 1 handler 0 entry hook null 1 OK
+resume depth 1 handler 0 entry reader null 0 OK
+resume depth 1 handler 0 entry reader null 1 OK
+resume depth 1 handler 0 entry writer null 0 OK
+resume depth 1 handler 0 entry writer null 1 OK
+resume depth 1 handler 0 entry mixed null 0 OK
+resume depth 1 handler 0 entry mixed null 1 OK
+resume depth 2 handler 0 entry callback null 0 OK
+resume depth 2 handler 0 entry callback null 1 OK
+resume depth 2 handler 0 entry hook null 0 OK
+resume depth 2 handler 0 entry hook null 1 OK
+resume depth 2 handler 0 entry reader null 0 OK
+resume depth 2 handler 0 entry reader null 1 OK
+resume depth 2 handler 0 entry writer null 0 OK
+resume depth 2 handler 0 entry writer null 1 OK
+resume depth 2 handler 0 entry mixed null 0 OK
+resume depth 2 handler 0 entry mixed null 1 OK
+resume depth 4 handler 0 entry callback null 0 OK
+resume depth 4 handler 0 entry callback null 1 OK
+resume depth 4 handler 0 entry hook null 0 OK
+resume depth 4 handler 0 entry hook null 1 OK
+resume depth 4 handler 0 entry reader null 0 OK
+resume depth 4 handler 0 entry reader null 1 OK
+resume depth 4 handler 0 entry writer null 0 OK
+resume depth 4 handler 0 entry writer null 1 OK
+resume depth 4 handler 0 entry mixed null 0 OK
+resume depth 4 handler 0 entry mixed null 1 OK
+resume depth 16 handler 0 entry callback null 0 OK
+resume depth 16 handler 0 entry callback null 1 OK
+resume depth 16 handler 0 entry hook null 0 OK
+resume depth 16 handler 0 entry hook null 1 OK
+resume depth 16 handler 0 entry reader null 0 OK
+resume depth 16 handler 0 entry reader null 1 OK
+resume depth 16 handler 0 entry writer null 0 OK
+resume depth 16 handler 0 entry writer null 1 OK
+resume depth 16 handler 0 entry mixed null 0 OK
+resume depth 16 handler 0 entry mixed null 1 OK
+resume depth 64 handler 0 entry callback null 0 OK
+resume depth 64 handler 0 entry callback null 1 OK
+resume depth 64 handler 0 entry hook null 0 OK
+resume depth 64 handler 0 entry hook null 1 OK
+resume depth 64 handler 0 entry reader null 0 OK
+resume depth 64 handler 0 entry reader null 1 OK
+resume depth 64 handler 0 entry writer null 0 OK
+resume depth 64 handler 0 entry writer null 1 OK
+resume depth 64 handler 0 entry mixed null 0 OK
+resume depth 64 handler 0 entry mixed null 1 OK
+resume depth 128 handler 0 entry callback null 0 OK
+resume depth 128 handler 0 entry callback null 1 OK
+resume depth 128 handler 0 entry hook null 0 OK
+resume depth 128 handler 0 entry hook null 1 OK
+resume depth 128 handler 0 entry reader null 0 OK
+resume depth 128 handler 0 entry reader null 1 OK
+resume depth 128 handler 0 entry writer null 0 OK
+resume depth 128 handler 0 entry writer null 1 OK
+resume depth 128 handler 0 entry mixed null 0 OK
+resume depth 128 handler 0 entry mixed null 1 OK
+resume depth 160 handler 0 entry callback null 0 OK
+resume depth 160 handler 0 entry callback null 1 OK
+resume depth 160 handler 0 entry hook null 0 OK
+resume depth 160 handler 0 entry hook null 1 OK
+resume depth 160 handler 0 entry reader null 0 OK
+resume depth 160 handler 0 entry reader null 1 OK
+resume depth 160 handler 0 entry writer null 0 OK
+resume depth 160 handler 0 entry writer null 1 OK
+resume depth 160 handler 0 entry mixed null 0 OK
+resume depth 160 handler 0 entry mixed null 1 OK
+resume depth 0 handler 1 entry callback null 0 OK
+resume depth 0 handler 1 entry reader null 0 OK
+resume depth 0 handler 1 entry writer null 0 OK
+resume depth 1 handler 1 entry callback null 0 OK
+resume depth 1 handler 1 entry callback null 1 OK
+resume depth 1 handler 1 entry hook null 0 OK
+resume depth 1 handler 1 entry hook null 1 OK
+resume depth 1 handler 1 entry reader null 0 OK
+resume depth 1 handler 1 entry reader null 1 OK
+resume depth 1 handler 1 entry writer null 0 OK
+resume depth 1 handler 1 entry writer null 1 OK
+resume depth 1 handler 1 entry mixed null 0 OK
+resume depth 1 handler 1 entry mixed null 1 OK
+resume depth 2 handler 1 entry callback null 0 OK
+resume depth 2 handler 1 entry callback null 1 OK
+resume depth 2 handler 1 entry hook null 0 OK
+resume depth 2 handler 1 entry hook null 1 OK
+resume depth 2 handler 1 entry reader null 0 OK
+resume depth 2 handler 1 entry reader null 1 OK
+resume depth 2 handler 1 entry writer null 0 OK
+resume depth 2 handler 1 entry writer null 1 OK
+resume depth 2 handler 1 entry mixed null 0 OK
+resume depth 2 handler 1 entry mixed null 1 OK
+resume depth 4 handler 1 entry callback null 0 OK
+resume depth 4 handler 1 entry callback null 1 OK
+resume depth 4 handler 1 entry hook null 0 OK
+resume depth 4 handler 1 entry hook null 1 OK
+resume depth 4 handler 1 entry reader null 0 OK
+resume depth 4 handler 1 entry reader null 1 OK
+resume depth 4 handler 1 entry writer null 0 OK
+resume depth 4 handler 1 entry writer null 1 OK
+resume depth 4 handler 1 entry mixed null 0 OK
+resume depth 4 handler 1 entry mixed null 1 OK
+resume depth 16 handler 1 entry callback null 0 OK
+resume depth 16 handler 1 entry callback null 1 OK
+resume depth 16 handler 1 entry hook null 0 OK
+resume depth 16 handler 1 entry hook null 1 OK
+resume depth 16 handler 1 entry reader null 0 OK
+resume depth 16 handler 1 entry reader null 1 OK
+resume depth 16 handler 1 entry writer null 0 OK
+resume depth 16 handler 1 entry writer null 1 OK
+resume depth 16 handler 1 entry mixed null 0 OK
+resume depth 16 handler 1 entry mixed null 1 OK
+resume depth 64 handler 1 entry callback null 0 OK
+resume depth 64 handler 1 entry callback null 1 OK
+resume depth 64 handler 1 entry hook null 0 OK
+resume depth 64 handler 1 entry hook null 1 OK
+resume depth 64 handler 1 entry reader null 0 OK
+resume depth 64 handler 1 entry reader null 1 OK
+resume depth 64 handler 1 entry writer null 0 OK
+resume depth 64 handler 1 entry writer null 1 OK
+resume depth 64 handler 1 entry mixed null 0 OK
+resume depth 64 handler 1 entry mixed null 1 OK
+resume depth 128 handler 1 entry callback null 0 OK
+resume depth 128 handler 1 entry callback null 1 OK
+resume depth 128 handler 1 entry hook null 0 OK
+resume depth 128 handler 1 entry hook null 1 OK
+resume depth 128 handler 1 entry reader null 0 OK
+resume depth 128 handler 1 entry reader null 1 OK
+resume depth 128 handler 1 entry writer null 0 OK
+resume depth 128 handler 1 entry writer null 1 OK
+resume depth 128 handler 1 entry mixed null 0 OK
+resume depth 128 handler 1 entry mixed null 1 OK
+resume depth 160 handler 1 entry callback null 0 OK
+resume depth 160 handler 1 entry callback null 1 OK
+resume depth 160 handler 1 entry hook null 0 OK
+resume depth 160 handler 1 entry hook null 1 OK
+resume depth 160 handler 1 entry reader null 0 OK
+resume depth 160 handler 1 entry reader null 1 OK
+resume depth 160 handler 1 entry writer null 0 OK
+resume depth 160 handler 1 entry writer null 1 OK
+resume depth 160 handler 1 entry mixed null 0 OK
+resume depth 160 handler 1 entry mixed null 1 OK
+direct load OK
+resume depth 0 handler 0 entry callback null 0 OK
+resume depth 0 handler 0 entry reader null 0 OK
+resume depth 0 handler 0 entry writer null 0 OK
+resume depth 1 handler 0 entry callback null 0 OK
+resume depth 1 handler 0 entry callback null 1 OK
+resume depth 1 handler 0 entry hook null 0 OK
+resume depth 1 handler 0 entry hook null 1 OK
+resume depth 1 handler 0 entry reader null 0 OK
+resume depth 1 handler 0 entry reader null 1 OK
+resume depth 1 handler 0 entry writer null 0 OK
+resume depth 1 handler 0 entry writer null 1 OK
+resume depth 1 handler 0 entry mixed null 0 OK
+resume depth 1 handler 0 entry mixed null 1 OK
+resume depth 2 handler 0 entry callback null 0 OK
+resume depth 2 handler 0 entry callback null 1 OK
+resume depth 2 handler 0 entry hook null 0 OK
+resume depth 2 handler 0 entry hook null 1 OK
+resume depth 2 handler 0 entry reader null 0 OK
+resume depth 2 handler 0 entry reader null 1 OK
+resume depth 2 handler 0 entry writer null 0 OK
+resume depth 2 handler 0 entry writer null 1 OK
+resume depth 2 handler 0 entry mixed null 0 OK
+resume depth 2 handler 0 entry mixed null 1 OK
+resume depth 4 handler 0 entry callback null 0 OK
+resume depth 4 handler 0 entry callback null 1 OK
+resume depth 4 handler 0 entry hook null 0 OK
+resume depth 4 handler 0 entry hook null 1 OK
+resume depth 4 handler 0 entry reader null 0 OK
+resume depth 4 handler 0 entry reader null 1 OK
+resume depth 4 handler 0 entry writer null 0 OK
+resume depth 4 handler 0 entry writer null 1 OK
+resume depth 4 handler 0 entry mixed null 0 OK
+resume depth 4 handler 0 entry mixed null 1 OK
+resume depth 16 handler 0 entry callback null 0 OK
+resume depth 16 handler 0 entry callback null 1 OK
+resume depth 16 handler 0 entry hook null 0 OK
+resume depth 16 handler 0 entry hook null 1 OK
+resume depth 16 handler 0 entry reader null 0 OK
+resume depth 16 handler 0 entry reader null 1 OK
+resume depth 16 handler 0 entry writer null 0 OK
+resume depth 16 handler 0 entry writer null 1 OK
+resume depth 16 handler 0 entry mixed null 0 OK
+resume depth 16 handler 0 entry mixed null 1 OK
+resume depth 64 handler 0 entry callback null 0 OK
+resume depth 64 handler 0 entry callback null 1 OK
+resume depth 64 handler 0 entry hook null 0 OK
+resume depth 64 handler 0 entry hook null 1 OK
+resume depth 64 handler 0 entry reader null 0 OK
+resume depth 64 handler 0 entry reader null 1 OK
+resume depth 64 handler 0 entry writer null 0 OK
+resume depth 64 handler 0 entry writer null 1 OK
+resume depth 64 handler 0 entry mixed null 0 OK
+resume depth 64 handler 0 entry mixed null 1 OK
+resume depth 128 handler 0 entry callback null 0 OK
+resume depth 128 handler 0 entry callback null 1 OK
+resume depth 128 handler 0 entry hook null 0 OK
+resume depth 128 handler 0 entry hook null 1 OK
+resume depth 128 handler 0 entry reader null 0 OK
+resume depth 128 handler 0 entry reader null 1 OK
+resume depth 128 handler 0 entry writer null 0 OK
+resume depth 128 handler 0 entry writer null 1 OK
+resume depth 128 handler 0 entry mixed null 0 OK
+resume depth 128 handler 0 entry mixed null 1 OK
+resume depth 160 handler 0 entry callback null 0 OK
+resume depth 160 handler 0 entry callback null 1 OK
+resume depth 160 handler 0 entry hook null 0 OK
+resume depth 160 handler 0 entry hook null 1 OK
+resume depth 160 handler 0 entry reader null 0 OK
+resume depth 160 handler 0 entry reader null 1 OK
+resume depth 160 handler 0 entry writer null 0 OK
+resume depth 160 handler 0 entry writer null 1 OK
+resume depth 160 handler 0 entry mixed null 0 OK
+resume depth 160 handler 0 entry mixed null 1 OK
+resume depth 0 handler 1 entry callback null 0 OK
+resume depth 0 handler 1 entry reader null 0 OK
+resume depth 0 handler 1 entry writer null 0 OK
+resume depth 1 handler 1 entry callback null 0 OK
+resume depth 1 handler 1 entry callback null 1 OK
+resume depth 1 handler 1 entry hook null 0 OK
+resume depth 1 handler 1 entry hook null 1 OK
+resume depth 1 handler 1 entry reader null 0 OK
+resume depth 1 handler 1 entry reader null 1 OK
+resume depth 1 handler 1 entry writer null 0 OK
+resume depth 1 handler 1 entry writer null 1 OK
+resume depth 1 handler 1 entry mixed null 0 OK
+resume depth 1 handler 1 entry mixed null 1 OK
+resume depth 2 handler 1 entry callback null 0 OK
+resume depth 2 handler 1 entry callback null 1 OK
+resume depth 2 handler 1 entry hook null 0 OK
+resume depth 2 handler 1 entry hook null 1 OK
+resume depth 2 handler 1 entry reader null 0 OK
+resume depth 2 handler 1 entry reader null 1 OK
+resume depth 2 handler 1 entry writer null 0 OK
+resume depth 2 handler 1 entry writer null 1 OK
+resume depth 2 handler 1 entry mixed null 0 OK
+resume depth 2 handler 1 entry mixed null 1 OK
+resume depth 4 handler 1 entry callback null 0 OK
+resume depth 4 handler 1 entry callback null 1 OK
+resume depth 4 handler 1 entry hook null 0 OK
+resume depth 4 handler 1 entry hook null 1 OK
+resume depth 4 handler 1 entry reader null 0 OK
+resume depth 4 handler 1 entry reader null 1 OK
+resume depth 4 handler 1 entry writer null 0 OK
+resume depth 4 handler 1 entry writer null 1 OK
+resume depth 4 handler 1 entry mixed null 0 OK
+resume depth 4 handler 1 entry mixed null 1 OK
+resume depth 16 handler 1 entry callback null 0 OK
+resume depth 16 handler 1 entry callback null 1 OK
+resume depth 16 handler 1 entry hook null 0 OK
+resume depth 16 handler 1 entry hook null 1 OK
+resume depth 16 handler 1 entry reader null 0 OK
+resume depth 16 handler 1 entry reader null 1 OK
+resume depth 16 handler 1 entry writer null 0 OK
+resume depth 16 handler 1 entry writer null 1 OK
+resume depth 16 handler 1 entry mixed null 0 OK
+resume depth 16 handler 1 entry mixed null 1 OK
+resume depth 64 handler 1 entry callback null 0 OK
+resume depth 64 handler 1 entry callback null 1 OK
+resume depth 64 handler 1 entry hook null 0 OK
+resume depth 64 handler 1 entry hook null 1 OK
+resume depth 64 handler 1 entry reader null 0 OK
+resume depth 64 handler 1 entry reader null 1 OK
+resume depth 64 handler 1 entry writer null 0 OK
+resume depth 64 handler 1 entry writer null 1 OK
+resume depth 64 handler 1 entry mixed null 0 OK
+resume depth 64 handler 1 entry mixed null 1 OK
+resume depth 128 handler 1 entry callback null 0 OK
+resume depth 128 handler 1 entry callback null 1 OK
+resume depth 128 handler 1 entry hook null 0 OK
+resume depth 128 handler 1 entry hook null 1 OK
+resume depth 128 handler 1 entry reader null 0 OK
+resume depth 128 handler 1 entry reader null 1 OK
+resume depth 128 handler 1 entry writer null 0 OK
+resume depth 128 handler 1 entry writer null 1 OK
+resume depth 128 handler 1 entry mixed null 0 OK
+resume depth 128 handler 1 entry mixed null 1 OK
+resume depth 160 handler 1 entry callback null 0 OK
+resume depth 160 handler 1 entry callback null 1 OK
+resume depth 160 handler 1 entry hook null 0 OK
+resume depth 160 handler 1 entry hook null 1 OK
+resume depth 160 handler 1 entry reader null 0 OK
+resume depth 160 handler 1 entry reader null 1 OK
+resume depth 160 handler 1 entry writer null 0 OK
+resume depth 160 handler 1 entry writer null 1 OK
+resume depth 160 handler 1 entry mixed null 0 OK
+resume depth 160 handler 1 entry mixed null 1 OK
+LUA_SRC="/workspace/release-check/target/lab77/c84" sh tests/continuation_chain.sh "target/release/librs_lua.a"
+35/35 continuation chains passed
+864 retained thread cases matched
+python3 -B tools/memerr.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests" --csv target/memerr.csv
+Single denials recovered / injected, C then Rust. Each process has its own allocation profile.
+memerr.lua:107 callback [call] none  none  OK
+memerr.lua:116-118 callback [empty] 1/1  1/1  OK
+memerr.lua:120-122 callback [concat] 1/1  1/1  OK
+memerr.lua:124-126 callback [thread] 2/2  2/2  OK
+memerr.lua:130-132 callback [vararg] 3/3  3/3  OK
+memerr.lua:136-137 callback [opt] none  none  OK
+memerr.lua:142-151 callback [tbc] 6/6  6/6  OK
+memerr.lua:189-191 callback [load] 21/21  17/17  OK
+memerr.lua:218-221 callback [gsub] 2/2  2/2  OK
+memerr.lua:223-228 callback [dump] 85/85  72/72  OK
+memerr.lua:241-245 callback [mixed] 46/46  46/46  OK
+memerr.lua:247-250 callback [ctor] 3/3  3/3  OK
+memerr.lua:254-259 callback [closure] 3/3  3/3  OK
+memerr.lua:261-268 callback [wrap] 8/8  8/8  OK
+memerr.lua:273-275 callback [buffer] 6/9  6/9  OK
+memerr.lua:278-283 callback [stack] 97/100  6/9  OK
+memerr.lua:110-114 equivalent [state] 0/56  0/56  OK
+memerr.lua:174-176 equivalent [worker] 23/23  20/20  OK
+additional probe [baseopen] 32/32  32/32  OK
+additional probe [pkgopen] 33/33  31/31  OK
+additional probe [pkgexpand] 34/34  34/34  OK
+additional probe [dbchild] none  none  OK
+additional probe [namedbad] 4/4  4/4  OK
+additional probe [coopen] 10/10  10/10  OK
+additional probe [stropen] 22/22  22/22  OK
+additional probe [tabopen] 10/10  10/10  OK
+additional probe [utfopen] 9/9  9/9  OK
+additional probe [dbopen] 16/16  16/16  OK
+additional probe [mathopen] 33/33  33/33  OK
+additional probe [osdate] 1/1  1/1  OK
+additional probe [oslong] 1/1  1/1  OK
+additional probe [osinline] 1/1  1/1  OK
+additional probe [osbox] 6/8  6/8  OK
+additional probe [osgrow] 2/7  2/7  OK
+additional probe [osbadfmt] 9/10  8/9  OK
+additional probe [ostable] 7/7  7/7  OK
+additional probe [ostime] 9/9  9/9  OK
+additional probe [osnum] 1/1  1/1  OK
+additional probe [osbad] 6/6  6/6  OK
+additional probe [auxbad] 5/5  5/5  OK
+additional probe [ioopen] 33/33  33/33  OK
+additional probe [dblocal] none  none  OK
+additional probe [dbtemp] 1/1  1/1  OK
+additional probe [dbup] none  none  OK
+additional probe [pkgnum] 3/3  3/3  OK
+additional probe [iodefault] none  none  OK
+additional probe [osopen] 12/12  12/12  OK
+additional probe [pathlong] 2/2  2/2  OK
+additional probe [iolong] 5/10  5/5  OK
+additional probe [pathmiss] 3/3  3/3  OK
+additional probe [pathhit] none  none  OK
+additional probe [reqinline] none  none  OK
+additional probe [reqprefix] 4/5  4/5  OK
+additional probe [reqbox] 4/5  4/5  OK
+additional probe [reqgrow] 4/7  4/7  OK
+additional probe [reqmiss] 6/8  6/8  OK
+additional probe [premiss] 1/1  1/1  OK
+additional probe [prehit] 1/1  1/1  OK
+additional probe [iobytes] 1/1  1/1  OK
+additional probe [ioline] 1/1  1/1  OK
+additional probe [ioall] 1/1  1/1  OK
+additional probe [hookset] 6/6  5/5  OK
+additional probe [hookcall] 9/9  8/8  OK
+additional probe [dbinfo] 6/6  6/6  OK
+additional probe [dblines] 5/5  5/5  OK
+additional probe [dbfull] 17/17  17/17  OK
+additional probe [dbmask] 1/1  1/1  OK
+additional probe [dbtext] 4/4  2/2  OK
+additional probe [iotext] 1/1  1/1  OK
+additional probe [mathint] 1/1  1/1  OK
+additional probe [mathfloat] 1/1  1/1  OK
+additional probe [fileerr] 2/2  1/1  OK
+additional probe [costate] 4/4  4/4  OK
+additional probe [fmtmt] 5/5  5/5  OK
+additional probe [pairsmt] 3/3  3/3  OK
+additional probe [pairscustom] 4/4  4/4  OK
+additional probe [strmt] 5/5  5/5  OK
+additional probe [strplain] 2/2  2/2  OK
+additional probe [protected] 3/3  3/3  OK
+additional probe [strnil] none  none  OK
+additional probe [strfalse] none  none  OK
+additional probe [strbool] none  none  OK
+additional probe [typebool] 1/1  1/1  OK
+additional probe [typetab] 1/1  1/1  OK
+additional probe [strnum] 1/1  1/1  OK
+additional probe [strfloat] 1/1  1/1  OK
+additional probe [rehash] 8/8  8/8  OK
+additional probe [capture] 54/54  54/54  OK
+additional probe [weakkey] 8/8  8/8  OK
+additional probe [suspended] 7/7  7/7  OK
+additional probe [unpacked] 5/7  5/7  OK
+additional probe [pack] 3/3  3/3  OK
+additional probe [repedge] 1/1  1/1  OK
+additional probe [repbox] 6/8  6/8  OK
+additional probe [repsep] 6/8  6/8  OK
+additional probe [reverse] 6/8  6/8  OK
+additional probe [lower] 6/8  6/8  OK
+additional probe [upper] 1/1  1/1  OK
+additional probe [rep] 1/1  1/1  OK
+additional probe [runtime] 3/3  1/1  OK
+additional probe [close] 1/1  1/1  OK
+additional probe [replace] 1/1  1/1  OK
+additional probe [parse] 17/17  15/15  OK
+additional probe [reader] 12/12  13/13  OK
+104 cases, 5670 trials, 0 recovery check failures
+"/workspace/release-check/target/lab77/c84/lua" -E tests/reader_handler.lua
+reader handlers OK
+target/release/lua -E tests/reader_handler.lua
+reader handlers OK
+"/workspace/release-check/target/lab77/c84/lua" -E tests/binary_reader.lua
+binary reader OK
+target/release/lua -E tests/binary_reader.lua
+binary reader OK
+mkdir -p target/host
+"/workspace/release-check/target/lab77/c84/lua" -E tests/runtime_edges.lua >target/host/runtime-edges-c.out
+target/release/lua -E tests/runtime_edges.lua >target/host/runtime-edges-rs.out
+cmp target/host/runtime-edges-c.out target/host/runtime-edges-rs.out
+"/workspace/release-check/target/lab77/c84/lua" -E tests/sum_copies.lua >target/host/sum-copies-c.out
+target/release/lua -E tests/sum_copies.lua >target/host/sum-copies-rs.out
+cmp target/host/sum-copies-c.out target/host/sum-copies-rs.out
+"/workspace/release-check/target/lab77/c84/lua" -E tests/numeric_paths.lua >target/host/numeric-paths-c.out
+target/release/lua -E tests/numeric_paths.lua >target/host/numeric-paths-rs.out
+cmp target/host/numeric-paths-c.out target/host/numeric-paths-rs.out
+LC_ALL=C "/workspace/release-check/target/lab77/c84/lua" -E tests/string_buffers.lua >target/host/string-buffers-c.out
+LC_ALL=C target/release/lua -E tests/string_buffers.lua >target/host/string-buffers-rs.out
+cmp target/host/string-buffers-c.out target/host/string-buffers-rs.out
+"/workspace/release-check/target/lab77/c84/lua" -E tests/register_edges.lua >target/host/register-edges-c.out
+target/release/lua -E tests/register_edges.lua >target/host/register-edges-rs.out
+cmp target/host/register-edges-c.out target/host/register-edges-rs.out
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_storage.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-storage-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_storage.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-storage-rs
+target/host/table-storage-c >target/host/table-storage-c.out
+target/host/table-storage-rs >target/host/table-storage-rs.out
+cmp target/host/table-storage-c.out target/host/table-storage-rs.out
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_borders.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-borders-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_borders.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-borders-rs
+target/host/table-borders-c >target/host/table-borders-c.out
+target/host/table-borders-rs >target/host/table-borders-rs.out
+cmp target/host/table-borders-c.out target/host/table-borders-rs.out
+"/workspace/release-check/target/lab77/c84/lua" -E tests/table_borders.lua >target/host/table-borders-lua-c.out
+target/release/lua -E tests/table_borders.lua >target/host/table-borders-lua-rs.out
+cmp target/host/table-borders-lua-c.out target/host/table-borders-lua-rs.out
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_order.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-order-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_order.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-order-rs
+target/host/table-order-c >target/host/table-order-c.out
+target/host/table-order-rs >target/host/table-order-rs.out
+cmp target/host/table-order-c.out target/host/table-order-rs.out
+TZ=UTC LC_ALL=C "/workspace/release-check/target/lab77/c84/lua" -E tests/os_diagnostics.lua >target/host/os-diag-c.out
+TZ=UTC LC_ALL=C target/release/lua -E tests/os_diagnostics.lua >target/host/os-diag-rs.out
+cmp target/host/os-diag-c.out target/host/os-diag-rs.out
+TZ=UTC LC_ALL=C "/workspace/release-check/target/lab77/c84/lua" -E tests/os_format.lua >target/host/os-format-c.out
+TZ=UTC LC_ALL=C target/release/lua -E tests/os_format.lua >target/host/os-format-rs.out
+cmp target/host/os-format-c.out target/host/os-format-rs.out
+LUA_SRC="/workspace/release-check/target/lab77/c84" sh tests/staged.sh
+c11 staged host passed
+c++17 staged host passed
+/workspace/release-check/target/lab77/c84/liblua.a no-growth GC passed
+target/release/librs_lua.a no-growth GC passed
+test -f "/workspace/release-check/target/lab77/c84/liblua.a"
+test -f "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests/api.lua"
+python3 tools/official_api.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests"
+api.lua:484-485 [million-stack] PASS. Identical output and 1999960 alternating instructions
+api.lua:28-112 [stack] (layout checks at 38-41 native double alignment) PASS. Identical output and 132 driver events
+api.lua:125-179 [calls] PASS. Identical output and 46 driver events
+api.lua:182-232 [arithmetic] PASS. Identical output and 90 driver events
+api.lua:235-279 [compare] PASS. Identical output and 60 driver events
+api.lua:281-326 [length] PASS. Identical output and 27 driver events
+api.lua:330-409 [types] PASS. Identical output and 194 driver events
+api.lua:492-522 [bulk] PASS. Identical output and 36006 driver events
+api.lua:525-542 [load] PASS. Identical output and 11 driver events
+api.lua:554-597 [fixed] (layout checks at 568 dump size, 580 retained allocation strictly below 400 bytes) PASS. Identical output and 6 driver events
+api.lua:612-723 [tables] PASS. Identical output and 78 driver events
+api.lua:745-769 [upvalues] PASS. Identical output and 1049 driver events
+api.lua:773-808 [uservalues] PASS. Identical output and 2 driver events
+api.lua:836-1039 [finalizers] (layout checks at 913-943 allocation thresholds, 997-1005 reference free list) PASS. Identical output and 2605 driver events
+api.lua:1041-1065 [equal] PASS. Identical output and 34 driver events
+api.lua:1071-1092 [hooks] PASS. Identical output and 17 driver events
+api.lua:1095-1117 [gc-errors] PASS. Identical output and 20 driver events
+api.lua:1119-1128 [lightuserdata] PASS. Identical output and 124 driver events
+api.lua:1185-1299 [close] PASS. Identical output and 60 driver events
+api.lua:1352-1413 [auxlib] PASS. Identical output and 58 driver events
+20/20 excerpts matched. Matched traces cover 65 instruction names, 2037353 dispatches, 12 helper names
+python3 tools/official_api.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests" --supplement
+files.lua:745-745 [short-write] PASS. Identical output and 1 driver events
+api.lua:600-608 [unprotected-overflow] PASS. Identical output and 6 driver events
+api.lua:115-122 [warnings] PASS. Identical output and 6 driver events
+coroutine.lua:595-627 [co-count] PASS. Identical output and 153 driver events
+coroutine.lua:629-649 [co-results] PASS. Identical output and 1404 driver events
+coroutine.lua:651-712 [co-lines] PASS. Identical output and 27 driver events
+coroutine.lua:714-723 [co-debug] PASS. Identical output and 2 driver events
+coroutine.lua:726-776 [co-reuse] PASS. Identical output and 32 driver events
+coroutine.lua:1053-1261 [co-continue] PASS. Identical output and 90 driver events
+errors.lua:108-144 [argerror] PASS. Identical output and 27 driver events
+errors.lua:283-297 [tolstring] PASS. Identical output and 11 driver events
+locals.lua:668-687 [close-move] PASS. Identical output and 4 driver events
+locals.lua:793-825 [close-return] PASS. Identical output and 6 driver events
+locals.lua:1108-1179 [close-yield] PASS. Identical output and 12 driver events
+strings.lua:469-528 [pushfstring] PASS. Identical output and 27420 driver events
+strings.lua:530-560 [external] PASS. Identical output and 8 driver events
+events.lua:328-354 [equality] PASS. Identical output and 3 driver events
+nextvar.lua:664-698 [table-userdata] PASS. Identical output and 2 driver events
+gc.lua:400-437 [gc-userdata] PASS. Identical output and 11 driver events
+19/19 excerpts matched. Matched traces cover 33 instruction names, 19944 dispatches, 8 helper names
+python3 tools/official_api.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests" --states
+api.lua:481-483 [stack-errors] PASS. Identical output and 4 driver events
+api.lua:543-544 [load-errors] PASS. Identical output and 6 driver events
+api.lua:730-740 [cells] PASS. Identical output and 30 driver events
+api.lua:822-833 [chain] PASS. Identical output and 1001 driver events
+api.lua:1132-1169 [preload] PASS. Identical output and 12 driver events
+api.lua:1172-1181 [state-write] PASS. Identical output and 10 driver events
+api.lua:1302-1311 [stack-denied] PASS. Identical output and 10 driver events
+api.lua:1313-1318 [close-limit] PASS. Identical output and 4 driver events
+coroutine.lua:779-818 [co-main] PASS. Identical output and 34 driver events
+9/9 excerpts matched. Matched traces cover 23 instruction names, 60 dispatches, 7 helper names
+python3 tools/official_api.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests" --panic
+api.lua:448-456 [panic-recursion] PASS. Identical output and 6 driver events
+api.lua:414-415 [panic-error] PASS. Identical output and 3 driver events
+api.lua:417-419 [panic-status] PASS. Identical output and 5 driver events
+api.lua:421-426 [panic-stack] PASS. Identical output and 7 driver events
+api.lua:428-430 [panic-arg] PASS. Identical output and 2 driver events
+api.lua:433-446 [panic-memory] PASS. Identical output and 9 driver events
+api.lua:458-472 [panic-close] PASS. Identical output and 11 driver events
+7/7 excerpts matched. Matched traces cover 13 instruction names, 35 dispatches, 2 helper names
+python3 tools/official_api.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests" --allocator
+locals.lua:129-146 [insert-retry] PASS. C 3 attempts (6 events). Rust 3 attempts (6 events)
+events.lua:382-391 [weak-newindex] PASS. Identical output and 1 driver events
+locals.lua:690-743 [close-oom] PASS. Identical output and 6 driver events
+locals.lua:745-754 [upper-buffer] PASS. Identical output and 2 driver events
+locals.lua:756-790 [concat-buffer] PASS. Identical output and 7 driver events
+errors.lua:96-106 [memory-message] PASS. Identical output and 3 driver events
+gc.lua:633-650 [object-counts] PASS. Identical output and 9 driver events
+memerr.lua:37-42 [block-size] PASS. Identical output and 3 driver events
+memerr.lua:157-172 [nested-stacks] PASS. Identical output and 23 driver events
+memerr.lua:26-29 [userdata-panic] PASS. Identical output and 5 driver events
+10/10 excerpts passed on both runtimes. Reference traces cover 3 instruction names, 3 dispatches, 7 helper names
+python3 tools/official_api.py "/workspace/release-check/target/lab77/c84" "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests" --memerr
+memerr.lua:107-108 [function-call] PASS. C 0 allocations / 0 bytes (16 events). Rust 0 allocations / 0 bytes (16 events)
+memerr.lua:110-114 [state-creation] PASS. C 56 allocations / 5131 bytes (5543 events). Rust 56 allocations / 5306 bytes (5718 events)
+memerr.lua:116-118 [empty-table-creation] PASS. C 1 allocations / 182 bytes (178 events). Rust 1 allocations / 49 bytes (64 events)
+memerr.lua:120-122 [string-creation] PASS. C 1 allocations / 161 bytes (160 events). Rust 1 allocations / 35 bytes (52 events)
+memerr.lua:124-126 [coroutine-creation] PASS. C 2 allocations / 1064 bytes (940 events). Rust 2 allocations / 938 bytes (832 events)
+memerr.lua:128-139 [vararg-table] PASS. C 3 allocations / 252 bytes, 0 allocations / 0 bytes (263 events). Rust 3 allocations / 126 bytes, 0 allocations / 0 bytes (155 events)
+memerr.lua:141-151 [to-be-closed-variables] PASS. C 6 allocations / 378 bytes (376 events). Rust 6 allocations / 252 bytes (268 events)
+memerr.lua:174-176 [running-code-on-new-thread] PASS. C 22 allocations / 1729 bytes (1901 events). Rust 19 allocations / 1603 bytes (1754 events)
+memerr.lua:179-184 [creating-external-strings] PASS. C 2 allocations / 280 bytes (312 events). Rust 2 allocations / 154 bytes (186 events)
+memerr.lua:189-191 [loadstring] PASS. C 21 allocations / 756 bytes (790 events). Rust 17 allocations / 616 bytes (646 events)
+memerr.lua:202-213 [dofile] PASS. C 48 allocations / 1813 bytes (1858 events). Rust 35 allocations / 1743 bytes (1720 events)
+memerr.lua:232-239 [file-creation] PASS. C 5 allocations / 259 bytes (268 events). Rust 4 allocations / 91 bytes (118 events)
+memerr.lua:218-221 [gsub] PASS. C 2 allocations / 189 bytes (190 events). Rust 2 allocations / 63 bytes (82 events)
+memerr.lua:223-230 [dump-undump] PASS. C 82 allocations / 2366 bytes (2536 events). Rust 69 allocations / 2240 bytes (2350 events)
+memerr.lua:241-245 [table-creation] PASS. C 45 allocations / 1596 bytes (1654 events). Rust 45 allocations / 1463 bytes (1540 events)
+memerr.lua:247-250 [constructors] PASS. C 3 allocations / 427 bytes (400 events). Rust 3 allocations / 301 bytes (292 events)
+memerr.lua:252-259 [closure-creation] PASS. C 3 allocations / 210 bytes (214 events). Rust 3 allocations / 84 bytes (106 events)
+memerr.lua:261-268 [using-coroutines] PASS. C 8 allocations / 1330 bytes (1204 events). Rust 8 allocations / 1204 bytes (1096 events)
+memerr.lua:270-276 [auxiliary-buffer] PASS. C 5 allocations / 2436 bytes (2134 events). Rust 5 allocations / 2310 bytes (2026 events)
+memerr.lua:278-283 [growing-stack] PASS. C 93 allocations / 7028 bytes (6598 events). Rust 6 allocations / 9464 bytes (8164 events)
+20/20 excerpts passed on both runtimes. Reference traces cover 3 instruction names, 13173 dispatches, 8 helper names
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -I"/workspace/release-check/target/lab77/c84" tests/c/official.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/cross-text-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -DOFFICIAL_CROSS -I"/workspace/release-check/target/lab77/c84" tests/c/official.c "/workspace/release-check/target/lab77/c84/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/cross-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include -DOFFICIAL_CROSS tests/c/official.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/cross-rs
+python3 -B tools/official_cross.py "/tmp/lua551design-G8iI0szf/lua-5.5.1-tests" "/workspace/release-check/target/lab77/c84" target/release target/host target/official-cross.csv
+verybig.lua stripped 3475 bytes: both directions matched source
+code.lua stripped 10822 bytes: both directions matched source
+gc.lua full 18079 bytes: both directions matched source
+gengc.lua full 4396 bytes: both directions matched source
+literals.lua full 12142 bytes: both directions matched source
+strings.lua full 23726 bytes: both directions matched source
+math.lua full 34044 bytes: both directions matched source
+tpack.lua full 12176 bytes: both directions matched source
+pm.lua full 18293 bytes: both directions matched source
+vararg.lua full 8088 bytes: both directions matched source
+utf8.lua full 8007 bytes: both directions matched source
+bitwise.lua full 12032 bytes: both directions matched source
+sort.lua stripped 9082 bytes: both directions matched source
+big.lua full 2338 bytes: both directions matched source
+events.lua full 18535 bytes: both directions matched source
+goto.lua stripped 6927 bytes: both directions matched source
+nextvar.lua full 25135 bytes: both directions matched source
+calls.lua full 16578 bytes: both directions matched source
+constructs.lua full 11231 bytes: both directions matched source
+closure.lua full 7112 bytes: both directions matched source
+db.lua full 28369 bytes: both directions matched source
+coroutine.lua full 38716 bytes: both directions matched source
+cstack.lua full 4124 bytes: both directions matched source
+locals.lua full 28024 bytes: both directions matched source
+errors.lua full 21671 bytes: both directions matched source
+attrib.lua full 15717 bytes: both directions matched source
+52 compiler comparisons, 104 cross-loader round trips matched
+26 source references, 52 cross-engine executions matched
+"/workspace/release-check/target/lab77/c84/lua" -E tests/coroutine_churn.lua >target/churn-c.log
+target/release/lua -E tests/coroutine_churn.lua >target/churn-rs.log
+cmp target/churn-c.log target/churn-rs.log
+tail -1 target/churn-rs.log
+PASS	10000000
+P0 regression passed. Standalone all.lua, ABI and 24 CPU-hour soak are separate checks.
