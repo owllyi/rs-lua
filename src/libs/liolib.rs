@@ -84,10 +84,12 @@ unsafe extern "C" {
 // The auxiliary-library entry points below return a status to the caller.
 // Only their outer C wrappers, which are not used here, can jump.
 use super::{
-    lcheck::{rs_aux_checkoption, rs_aux_checkstack, rs_aux_integer, rs_aux_string},
-    lregister::{rs_luaL_newmetatable, rs_luaL_setmetatable},
+    lcheck::{
+        rs_aux_checkoption_impl, rs_aux_checkstack_impl, rs_aux_integer_impl, rs_aux_string_impl,
+    },
+    lregister::{rs_luaL_newmetatable_impl, rs_luaL_setmetatable_impl},
 };
-use crate::core::luserdata::rs_aux_udata;
+use crate::core::luserdata::rs_aux_udata_impl;
 fn check(status: c_int) -> Lua<()> {
     if status == LUA_OK {
         Ok(())
@@ -173,14 +175,16 @@ impl Io {
     }
 
     fn reserve(&mut self, extra: usize) -> Lua<()> {
-        check(unsafe { rs_aux_checkstack(self.0, extra as c_int, c"too many arguments".as_ptr()) })
+        check(unsafe {
+            rs_aux_checkstack_impl(self.0, extra as c_int, c"too many arguments".as_ptr())
+        })
     }
 
     fn string(&mut self, arg: c_int, def: Option<&'static CStr>) -> Lua<(Str, usize)> {
         let mut ptr = null();
         let mut len = 0;
         check(unsafe {
-            rs_aux_string(
+            rs_aux_string_impl(
                 self.0,
                 arg,
                 def.is_some(),
@@ -194,7 +198,9 @@ impl Io {
 
     fn integer(&mut self, arg: c_int, def: Option<i64>) -> Lua<i64> {
         let mut value = 0;
-        check(unsafe { rs_aux_integer(self.0, arg, def.is_some(), def.unwrap_or(0), &mut value) })?;
+        check(unsafe {
+            rs_aux_integer_impl(self.0, arg, def.is_some(), def.unwrap_or(0), &mut value)
+        })?;
         Ok(value)
     }
 
@@ -203,7 +209,7 @@ impl Io {
         let options = [a, b, c, null()];
         let mut value = 0;
         check(unsafe {
-            rs_aux_checkoption(
+            rs_aux_checkoption_impl(
                 self.0,
                 2,
                 default.map_or(null(), CStr::as_ptr),
@@ -283,7 +289,7 @@ impl Io {
     fn register(&mut self) -> Results {
         let library = self.table(LIBRARY)?;
         let mut created = 0;
-        check(unsafe { rs_luaL_newmetatable(self.0, FILE_HANDLE.as_ptr(), &mut created) })?;
+        check(unsafe { rs_luaL_newmetatable_impl(self.0, FILE_HANDLE.as_ptr(), &mut created) })?;
         let mt = self.state().stack_value(-1).unwrap();
         self.set(mt, b"__index", TValue::boolean(false))?;
         self.functions(mt, META)?;
@@ -345,7 +351,7 @@ impl Io {
             })
         };
         s.luaC_checkGC();
-        check(unsafe { rs_luaL_setmetatable(self.0, FILE_HANDLE.as_ptr()) })?;
+        check(unsafe { rs_luaL_setmetatable_impl(self.0, FILE_HANDLE.as_ptr()) })?;
         Ok((value, p))
     }
 
@@ -359,7 +365,7 @@ impl Io {
             return Ok(None);
         }
         let mut p = null_mut();
-        check(unsafe { rs_aux_udata(self.0, index, FILE_HANDLE.as_ptr(), 0, &mut p) })?;
+        check(unsafe { rs_aux_udata_impl(self.0, index, FILE_HANDLE.as_ptr(), 0, &mut p) })?;
         Ok((!p.is_null()).then_some(p.cast()))
     }
 

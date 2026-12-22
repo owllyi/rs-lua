@@ -705,9 +705,15 @@ impl ThreadBlock {
 }
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_newthread(l: *mut lua_State) -> *mut lua_State {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_newthread_impl(l) }
+}
+
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
+pub(crate) unsafe fn rs_newthread_impl(l: *mut lua_State) -> *mut lua_State {
     unsafe { new_thread(l) }
 }
 

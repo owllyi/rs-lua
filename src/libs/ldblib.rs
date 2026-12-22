@@ -237,8 +237,16 @@ impl Target {
             None => s,
         }
     }
+    // Operations on another thread may enter emergency GC. Reborrow
+    // this caller at the actual handoff, after any intervening mutations.
+    fn with<R>(self, s: &mut lua_State, run: impl FnOnce(&mut lua_State) -> R) -> R {
+        let Some(t) = self.other else { return run(s) };
+        // SAFETY: rooted_debug keeps t alive. No caller access spans run,
+        // and the result type cannot borrow the temporary target.
+        unsafe { crate::core::active::scope(s, &[], || run(&mut *crate::core::active::resolve(t))) }
+    }
     fn check(self, s: &mut lua_State, extra: usize) -> Result<(), c_int> {
-        if self.other.is_some() && !self.get(s).api_reserve(extra) {
+        if self.other.is_some() && !self.with(s, |source| source.api_reserve(extra)) {
             Err(error(s, b"stack overflow"))
         } else {
             Ok(())
@@ -467,29 +475,36 @@ fn getinfo_inner(s: &mut lua_State) -> Results {
     }
     // Materializing the option string may have run finalizers.
     target.check(s, 3)?;
-    let source = target.get(s);
-    let top = source.top;
-    if let Some(f) = func {
-        source.push(f);
-    }
-    if let Err(status) = ar.info(source, what) {
-        let object = source.slot(source.top - 1);
-        source.top = top;
-        s.push(object);
-        return Err(status);
-    }
-    // lua_getinfo emits 'f' and 'L' even on an invalid option. Leave
-    // them visible to the handler or on the selected thread's stack.
-    if !valid {
-        return Err(argument_error(s, arg + 1, b"invalid option"));
-    }
-    // 'f' and 'L' are emitted in this order regardless of the input order.
     let options = &options[..len];
-    let function = options.contains(&b'f').then(|| source.slot(top));
-    let lines = options
-        .contains(&b'L')
-        .then(|| source.slot(top + usize::from(function.is_some())));
-    source.top = top;
+    let result = target.with(s, |source| {
+        let top = source.top;
+        if let Some(f) = func {
+            source.push(f);
+        }
+        if let Err(status) = ar.info(source, what) {
+            let object = source.slot(source.top - 1);
+            source.top = top;
+            return Err((status, object));
+        }
+        // Leave f and L on the selected stack for invalid-option handlers.
+        if !valid {
+            return Ok(None);
+        }
+        let function = options.contains(&b'f').then(|| source.slot(top));
+        let lines = options
+            .contains(&b'L')
+            .then(|| source.slot(top + usize::from(function.is_some())));
+        source.top = top;
+        Ok(Some((function, lines)))
+    });
+    let (function, lines) = match result {
+        Ok(Some(values)) => values,
+        Ok(None) => return Err(argument_error(s, arg + 1, b"invalid option")),
+        Err((status, object)) => {
+            s.push(object);
+            return Err(status);
+        }
+    };
     // Keep both optional results rooted on the caller, including when
     // inspecting another thread. The frame or function argument owns the
     // debug strings. Each allocation retries without rebuilding the table.

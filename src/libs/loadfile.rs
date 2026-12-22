@@ -64,13 +64,22 @@ fn file_error(s: &mut lua_State, file: &[u8], error: ReadError) -> c_int {
     }
 }
 
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn luaL_loadfilex(
     l: *mut lua_State,
     filename: *const c_char,
     mode: *const c_char,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { luaL_loadfilex_impl(l, filename, mode) }
+}
+
+pub(crate) unsafe fn luaL_loadfilex_impl(
+    l: *mut lua_State,
+    filename: *const c_char,
+    mode: *const c_char,
+) -> c_int {
     unsafe { load_file(l, filename, mode) }.unwrap_or_else(|status| status)
 }
 

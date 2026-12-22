@@ -444,7 +444,7 @@ pub(crate) unsafe fn luaD_unprotected(l: *mut lua_State, mut status: c_int) {
         status = unsafe { luaG_errormsg(l) };
     }
     unsafe { (*l).status = public_status(status) };
-    let final_status = unsafe { super::lresume::rs_closethread(l, std::ptr::null_mut()) };
+    let final_status = unsafe { super::lresume::rs_closethread_impl(l, std::ptr::null_mut()) };
     unsafe { (*l).status = final_status };
 }
 

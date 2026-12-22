@@ -13,6 +13,10 @@ unsafe extern "C" fn lua_checkstack(l: *mut lua_State, n: c_int) -> c_int {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_gettop(l: *mut lua_State) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { lua_gettop_impl(l) }
+}
+
+unsafe fn lua_gettop_impl(l: *mut lua_State) -> c_int {
     let s = unsafe { &*l };
     (s.top - s.base) as c_int
 }
@@ -23,7 +27,7 @@ unsafe extern "C" fn lua_absindex(l: *mut lua_State, idx: c_int) -> c_int {
     if idx > 0 || idx <= LUA_REGISTRYINDEX {
         idx
     } else {
-        (unsafe { lua_gettop(l) }) + 1 + idx
+        (unsafe { lua_gettop_impl(l) }) + 1 + idx
     }
 }
 

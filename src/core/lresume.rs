@@ -107,7 +107,8 @@ pub(crate) fn yieldable(s: &lua_State) -> bool {
     !std::ptr::eq(s, s.main) && s.co.blocked == 0
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_yieldk(
     l: *mut lua_State,
     n: c_int,
@@ -115,6 +116,15 @@ pub(crate) unsafe extern "C" fn rs_yieldk(
     k: Option<lua_KFunction>,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_yieldk_impl(l, n, ctx, k) }
+}
+
+pub(crate) unsafe fn rs_yieldk_impl(
+    l: *mut lua_State,
+    n: c_int,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> c_int {
     let s = unsafe { &mut *l };
     if !s.co.active() || !s.calls.has_activation() {
         let msg: &[u8] = if s.main == l {
@@ -146,7 +156,8 @@ pub(crate) unsafe extern "C" fn rs_yieldk(
     LUA_YIELD
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_call(
     l: *mut lua_State,
     n: c_int,
@@ -155,6 +166,16 @@ pub(crate) unsafe extern "C" fn rs_call(
     k: Option<lua_KFunction>,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_call_impl(l, n, wanted, ctx, k) }
+}
+
+pub(crate) unsafe fn rs_call_impl(
+    l: *mut lua_State,
+    n: c_int,
+    wanted: c_int,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> c_int {
     let s = unsafe { &mut *l };
     if k.is_some() && s.co.active() && s.calls.has_activation() {
         s.set_next(Next::Callback {
@@ -175,7 +196,8 @@ pub(crate) unsafe extern "C" fn rs_call(
 
 // A negative return requests a transfer to the current C guard. An
 // immediate error in a yieldable protected call also enters its continuation.
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_pcallk(
     l: *mut lua_State,
     n: c_int,
@@ -185,6 +207,17 @@ pub(crate) unsafe extern "C" fn rs_pcallk(
     k: Option<lua_KFunction>,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_pcallk_impl(l, n, wanted, errfunc, ctx, k) }
+}
+
+pub(crate) unsafe fn rs_pcallk_impl(
+    l: *mut lua_State,
+    n: c_int,
+    wanted: c_int,
+    errfunc: c_int,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> c_int {
     let s = unsafe { &mut *l };
     if k.is_none() || !s.co.active() || !s.calls.has_activation() {
         let status = unsafe { luaD_pcall(l, n, wanted, errfunc) };
@@ -490,10 +523,15 @@ unsafe fn reset(l: *mut lua_State) -> c_int {
     status
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_closethread(l: *mut lua_State, from: *mut lua_State) -> c_int {
     let l = crate::core::active::resolve(l);
     let from = crate::core::active::resolve(from);
+    unsafe { rs_closethread_impl(l, from) }
+}
+
+pub(crate) unsafe fn rs_closethread_impl(l: *mut lua_State, from: *mut lua_State) -> c_int {
     unsafe { close_thread(l, from) }
 }
 

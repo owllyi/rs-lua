@@ -3,9 +3,9 @@
 use super::lcheck::type_error;
 use crate::{
     core::{
-        lresume::{FORWARD, resume_thread, rs_closethread, rs_yieldk, yieldable},
+        lresume::{FORWARD, resume_thread, rs_closethread_impl, rs_yieldk_impl, yieldable},
         lstate::move_values,
-        lstate::{lua_State, rs_newthread},
+        lstate::{lua_State, rs_newthread_impl},
         lvm::runtime::{error, memory},
     },
     defs::lobject::TValue,
@@ -78,7 +78,7 @@ unsafe fn create(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
     let Some(f) = s.stack_value(1).filter(|v| v.tt & 15 == LUA_TFUNCTION) else {
         return Err(unsafe { type_error(l, 1, b"function") });
     };
-    let co = unsafe { rs_newthread(l) };
+    let co = unsafe { rs_newthread_impl(l) };
     if co.is_null() {
         return Err(LUA_ERRMEM);
     }
@@ -130,7 +130,7 @@ unsafe fn close(l: *mut lua_State) -> Result<c_int, c_int> {
         }
         _ => {}
     }
-    let rc = unsafe { rs_closethread(co, l) };
+    let rc = unsafe { rs_closethread_impl(co, l) };
     if rc < 0 {
         return Err(-rc);
     }
@@ -225,7 +225,7 @@ unsafe fn resume(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
     }
     let mut status = unsafe { (*co).status };
     if status > LUA_YIELD {
-        status = unsafe { rs_closethread(co, l) };
+        status = unsafe { rs_closethread_impl(co, l) };
         unsafe {
             move_values(co, l, 1);
         }
@@ -269,7 +269,7 @@ unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
         }
         6 => {
             let n = unsafe { (*l).top - (*l).base };
-            let rc = unsafe { rs_yieldk(l, n as c_int, 0, None) };
+            let rc = unsafe { rs_yieldk_impl(l, n as c_int, 0, None) };
             if rc == LUA_OK { Ok(0) } else { Err(rc) }
         }
         7 => {
@@ -285,9 +285,14 @@ unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
     }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rs_co_run(l: *mut lua_State, op: c_int) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_co_run_impl(l, op) }
+}
+
+unsafe fn rs_co_run_impl(l: *mut lua_State, op: c_int) -> c_int {
     unsafe { run(l, op) }.unwrap_or_else(|status| -status)
 }
 
@@ -295,7 +300,7 @@ unsafe extern "C" fn rs_co_run(l: *mut lua_State, op: c_int) -> c_int {
 macro_rules! direct {
     ($($name:ident = $op:literal),+) => {$(
         pub(crate) unsafe extern "C" fn $name(l:*mut lua_State)->c_int {
-            unsafe {rs_co_run(l,$op)}
+            unsafe {rs_co_run_impl(l,$op)}
         }
     )+}
 }

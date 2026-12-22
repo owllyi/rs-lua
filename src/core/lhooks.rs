@@ -79,7 +79,7 @@ impl lua_Debug {
     /// can raise a Lua error when allocating the table for option 'L'.
     pub(crate) fn info(&mut self, s: &mut lua_State, options: &CStr) -> Result<bool, c_int> {
         let mut ok = 0;
-        let rc = unsafe { rs_getinfo(s, options.as_ptr(), self, &mut ok) };
+        let rc = unsafe { rs_getinfo_impl(s, options.as_ptr(), self, &mut ok) };
         if rc == LUA_OK { Ok(ok != 0) } else { Err(rc) }
     }
 }
@@ -367,7 +367,7 @@ pub(super) unsafe fn call_c(
     // the existing activation instead of raising and catching a C jump.
     if std::ptr::fn_addr_eq(f, crate::libs::lcorolib::rs_co_yield as lua_CFunction) {
         let n = unsafe { (*l).top - (*l).base };
-        let status = unsafe { super::lresume::rs_yieldk(l, n as c_int, 0, None) };
+        let status = unsafe { super::lresume::rs_yieldk_impl(l, n as c_int, 0, None) };
         return if status == LUA_OK { Ok(0) } else { Err(status) };
     }
     #[cfg(all(feature = "rust-api", feature = "c-api"))]
@@ -945,7 +945,8 @@ fn valid_lines(s: &mut lua_State, p: Option<&RuntimeProto>) -> Option<TValue> {
     Some(t)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rs_getinfo(
     l: *mut lua_State,
     what: Str,
@@ -953,6 +954,15 @@ unsafe extern "C" fn rs_getinfo(
     ok: *mut c_int,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_getinfo_impl(l, what, ar, ok) }
+}
+
+unsafe fn rs_getinfo_impl(
+    l: *mut lua_State,
+    what: Str,
+    ar: *mut lua_Debug,
+    ok: *mut c_int,
+) -> c_int {
     let s = unsafe { &mut *l };
     let mut options = unsafe { CStr::from_ptr(what) }.to_bytes();
     unsafe { *ok = 0 };

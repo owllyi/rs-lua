@@ -1,6 +1,6 @@
 //! Lua 5.5 base functions, called through the C error boundary in base.inc.
 use super::{
-    lcheck::{rs_aux_checkoption, rs_aux_integer},
+    lcheck::{rs_aux_checkoption_impl, rs_aux_integer_impl},
     loadfile::load_file,
 };
 use crate::core::GcRequest;
@@ -9,7 +9,7 @@ use crate::{
     core::{
         lapi::{api_raw_put, push_string_result, type_name},
         ldo::protected_call,
-        lresume::rs_call,
+        lresume::rs_call_impl,
         lstate::lua_State,
         ltm::{luaT_callTM, luaV_get, luaV_set_mode},
         lvm::runtime::{error, luaV_concat, memory},
@@ -377,7 +377,7 @@ unsafe fn pairs(l: *mut lua_State) -> Results {
     } else {
         s.push(method);
         s.push(obj);
-        let rc = unsafe { rs_call(l, 1, 4, 0, Some(return_four)) };
+        let rc = unsafe { rs_call_impl(l, 1, 4, 0, Some(return_four)) };
         if rc != LUA_OK {
             return Err(rc);
         }
@@ -424,7 +424,7 @@ unsafe fn protected(l: *mut lua_State, handler: bool) -> Results {
         (0, n - 1, 0)
     };
     let status = unsafe {
-        crate::core::lresume::rs_pcallk(
+        crate::core::lresume::rs_pcallk_impl(
             l,
             nargs as c_int,
             LUA_MULTRET,
@@ -514,7 +514,7 @@ unsafe fn loadfile(l: *mut lua_State, execute: bool) -> Results {
         if unsafe { load_file(l, filename, c"bt".as_ptr()) }? != LUA_OK {
             return Err(LUA_ERRRUN);
         }
-        let rc = unsafe { rs_call(l, 0, LUA_MULTRET, 0, Some(return_values)) };
+        let rc = unsafe { rs_call_impl(l, 0, LUA_MULTRET, 0, Some(return_values)) };
         if rc != LUA_OK {
             return Err(rc);
         }
@@ -638,7 +638,8 @@ unsafe fn gc_option(
     names: &[*const c_char],
 ) -> Result<c_int, c_int> {
     let mut selected = 0;
-    let status = unsafe { rs_aux_checkoption(l, index, default, names.as_ptr(), &mut selected) };
+    let status =
+        unsafe { rs_aux_checkoption_impl(l, index, default, names.as_ptr(), &mut selected) };
     if status == LUA_OK {
         Ok(selected)
     } else {
@@ -648,7 +649,7 @@ unsafe fn gc_option(
 
 unsafe fn gc_integer(l: *mut lua_State, index: c_int, default: i64) -> Result<i64, c_int> {
     let mut value = 0;
-    let status = unsafe { rs_aux_integer(l, index, true, default, &mut value) };
+    let status = unsafe { rs_aux_integer_impl(l, index, true, default, &mut value) };
     if status == LUA_OK {
         Ok(value)
     } else {

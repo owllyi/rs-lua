@@ -69,7 +69,8 @@ unsafe extern "C" fn rs_pushlstring(
     finish_string(s, value)
 }
 
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_pushexternalstring(
     l: *mut lua_State,
     data: *const c_char,
@@ -78,6 +79,16 @@ pub(crate) unsafe extern "C" fn rs_pushexternalstring(
     ud: *mut c_void,
 ) -> *const c_char {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_pushexternalstring_impl(l, data, len, owner, ud) }
+}
+
+pub(crate) unsafe fn rs_pushexternalstring_impl(
+    l: *mut lua_State,
+    data: *const c_char,
+    len: usize,
+    owner: Option<lua_Alloc>,
+    ud: *mut c_void,
+) -> *const c_char {
     let s = unsafe { &mut *l };
     // Transfer external ownership exactly once, even if the header
     // request fails on both the initial attempt and the retry.
@@ -101,7 +112,8 @@ pub(crate) fn number_string(s: &mut lua_State, idx: c_int, value: TValue) -> Opt
     Some(v)
 }
 
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_tolstring(
     l: *mut lua_State,
     idx: c_int,
@@ -109,6 +121,15 @@ pub(crate) unsafe extern "C" fn rs_tolstring(
     status: *mut c_int,
 ) -> *const c_char {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_tolstring_impl(l, idx, len, status) }
+}
+
+pub(crate) unsafe fn rs_tolstring_impl(
+    l: *mut lua_State,
+    idx: c_int,
+    len: *mut usize,
+    status: *mut c_int,
+) -> *const c_char {
     // SAFETY: this C shim owns the active state for this call.
     let s = unsafe { &mut *l };
     let text = match s.value_with_string(idx) {

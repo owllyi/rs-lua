@@ -65,13 +65,17 @@ unsafe extern "C" fn lua_pushinteger(l: *mut lua_State, i: lua_Integer) {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_tocfunction(l: *mut lua_State, idx: c_int) -> Option<lua_CFunction> {
     let l = crate::core::active::resolve(l);
+    unsafe { lua_tocfunction_impl(l, idx) }
+}
+
+unsafe fn lua_tocfunction_impl(l: *mut lua_State, idx: c_int) -> Option<lua_CFunction> {
     let s = unsafe { &*l };
     s.value(idx).and_then(TValue::as_c_function)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_iscfunction(l: *mut lua_State, idx: c_int) -> c_int {
     let l = crate::core::active::resolve(l);
-    unsafe { lua_tocfunction(l, idx).is_some() as c_int }
+    unsafe { lua_tocfunction_impl(l, idx).is_some() as c_int }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_pushlightuserdata(l: *mut lua_State, p: *mut c_void) {

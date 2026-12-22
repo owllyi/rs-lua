@@ -286,7 +286,8 @@ unsafe extern "C" fn rs_luaL_unref(l: *mut lua_State, t: c_int, id: c_int) -> c_
         .unwrap_or(LUA_OK)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn rs_luaL_getsubtable(
     l: *mut lua_State,
     index: c_int,
@@ -294,6 +295,15 @@ pub(super) unsafe extern "C" fn rs_luaL_getsubtable(
     out: *mut c_int,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_luaL_getsubtable_impl(l, index, name, out) }
+}
+
+pub(super) unsafe fn rs_luaL_getsubtable_impl(
+    l: *mut lua_State,
+    index: c_int,
+    name: *const c_char,
+    out: *mut c_int,
+) -> c_int {
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
     unsafe { output(Register(l).subtable(index, name).map(c_int::from), out) }
 }
@@ -327,23 +337,37 @@ unsafe extern "C" fn rs_luaL_setfuncs(
         .unwrap_or(LUA_OK)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_luaL_newmetatable(
     l: *mut lua_State,
     name: *const c_char,
     out: *mut c_int,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_luaL_newmetatable_impl(l, name, out) }
+}
+
+pub(crate) unsafe fn rs_luaL_newmetatable_impl(
+    l: *mut lua_State,
+    name: *const c_char,
+    out: *mut c_int,
+) -> c_int {
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
     unsafe { output(Register(l).new_metatable(name).map(c_int::from), out) }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_luaL_setmetatable(
     l: *mut lua_State,
     name: *const c_char,
 ) -> c_int {
     let l = crate::core::active::resolve(l);
+    unsafe { rs_luaL_setmetatable_impl(l, name) }
+}
+
+pub(crate) unsafe fn rs_luaL_setmetatable_impl(l: *mut lua_State, name: *const c_char) -> c_int {
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
     Register(l).set_metatable(name).err().unwrap_or(LUA_OK)
 }
