@@ -5,3 +5,8 @@ use rs_lua::rust_api::{Lua, Result};
 fn resume_close_preserves_open_results_and_hook_pc() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_frame_lifetime.lua"))
 }
+
+#[test]
+fn open_upvalues_survive_stack_moves_close_and_orphan_collection() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_open_upvalues.lua"))
+}
