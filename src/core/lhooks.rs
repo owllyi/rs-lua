@@ -502,7 +502,13 @@ pub(super) unsafe fn trace(
         }
         return Ok(());
     }
-    unsafe { (*l).calls.ci().pc = pc + 1 };
+    // luaG_traceexec publishes ci->top for instructions without an
+    // open input, even when extra arguments extend beyond the frame.
+    let s = unsafe { &mut *l };
+    s.calls.ci().pc = pc + 1;
+    if !uses_top(instruction) {
+        s.top = s.calls.frame().visible_top();
+    }
     if counted {
         unsafe { dispatch(l, COUNT, -1, 0, 0)? };
     }

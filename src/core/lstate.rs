@@ -436,6 +436,7 @@ impl lua_State {
         }
     }
 
+    #[cfg(any(feature = "rust-api", feature = "c-api"))]
     #[inline]
     pub(super) fn registers(&mut self, limit: usize) -> *mut StackValue {
         assert!(limit <= self.capacity());
