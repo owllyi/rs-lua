@@ -683,7 +683,11 @@ impl lua_State {
                 gray: null_mut(),
                 next: null_mut(),
                 payload: value.value,
-                location: if level == CLOSED { null_mut() } else { self.open_location(level) },
+                location: if level == CLOSED {
+                    null_mut()
+                } else {
+                    self.open_location(level)
+                },
             });
             (*p).store(level, value);
             Some(self.heap.link(p.cast()))
@@ -738,7 +742,11 @@ impl lua_State {
         // this cell. No callback or allocation occurs during this read.
         unsafe {
             let slot = (*p).location;
-            Some(if slot.is_null() { (*p).stored() } else { (*slot).get() })
+            Some(if slot.is_null() {
+                (*p).stored()
+            } else {
+                (*slot).get()
+            })
         }
     }
     #[inline]
