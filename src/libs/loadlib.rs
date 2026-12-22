@@ -206,12 +206,6 @@ fn plain_name(name: TValue) -> bool {
         && !unsafe { string_view(name.string().unwrap()).as_bytes() }.contains(&0)
 }
 
-#[inline]
-pub(crate) fn is_require(f: lua_CFunction) -> bool {
-    // SAFETY: the shim exports this immutable function pointer at link time.
-    std::ptr::fn_addr_eq(f, unsafe { rs_package_fn_require } as lua_CFunction)
-}
-
 /// The registry can be modified or resized by any Lua or C code.
 /// The slot is usable only while a live node still has the expected key.
 #[inline]
@@ -229,24 +223,6 @@ fn loaded_table(s: &mut lua_State) -> Option<TValue> {
     let (slot, value) = unsafe { (*registry).luaH_record(key) };
     s.heap.loaded_slot = slot as u32;
     (value.tt != LUA_TNIL).then_some(value)
-}
-
-/// A truthy raw hit cannot invoke __index or a loader. Re-read both tables
-/// on every call. A miss, a non-table or a due GC step needs normal dispatch.
-#[inline]
-pub(crate) fn cached_require(s: &mut lua_State, func: usize) -> Option<TValue> {
-    if s.top <= func + 1 || s.gc_due() {
-        return None;
-    }
-    let name = s.slot(func + 1);
-    if !plain_name(name) {
-        return None;
-    }
-    let loaded = loaded_table(s)?.table()?;
-    // SAFETY: the registry roots this table. No operation above can
-    // allocate, collect or re-enter Lua. The name is a short string.
-    let cached = unsafe { (*loaded).luaH_getshort(name) };
-    cached.truth().then_some(cached)
 }
 
 struct Package(*mut lua_State);

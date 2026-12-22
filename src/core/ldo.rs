@@ -84,11 +84,6 @@ impl lua_State {
     }
 
     #[inline]
-    pub(super) fn activation_would_grow(&self) -> bool {
-        self.co.active() && self.calls.activations == self.calls.capacity
-    }
-
-    #[inline]
     pub(super) fn save_activation(&mut self, frame: Activation) -> Option<()> {
         if self.calls.activations == self.calls.capacity {
             self.try_alloc(|s| {

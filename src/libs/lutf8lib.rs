@@ -452,34 +452,3 @@ utf8_functions! {
     rs_utf8_fn_strict => rs_utf8_strict, |s| with_string(s, |s, b| iter(s, b, false));
     rs_utf8_fn_lax => rs_utf8_lax, |s| with_string(s, |s, b| iter(s, b, true));
 }
-
-// Only use the non-allocating paths. Errors are raised by the regular
-// callback, with its frame intact for diagnostics and message handlers.
-#[inline]
-pub(crate) fn scan_call(s: &mut lua_State, a: usize, f: lua_CFunction) -> Option<(TValue, TValue)> {
-    let op = if std::ptr::fn_addr_eq(f, unsafe { rs_utf8_fn_len } as lua_CFunction) {
-        utflen
-    } else if std::ptr::fn_addr_eq(f, unsafe { rs_utf8_fn_offset } as lua_CFunction) {
-        offset
-    } else {
-        return None;
-    };
-    if a + 1 >= s.top || s.slot(a + 1).string().is_none() {
-        return None;
-    }
-    let base = s.base;
-    let top = s.top;
-    s.base = a + 1;
-    let result = with_string(s, op);
-    s.base = base;
-    s.top = top;
-    let count = result.ok()?;
-    Some((
-        s.slot(top),
-        if count == 2 {
-            s.slot(top + 1)
-        } else {
-            TValue::NIL
-        },
-    ))
-}

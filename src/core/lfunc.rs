@@ -573,11 +573,6 @@ impl UpVal {
             .set(((level as u32) << 8) | u32::from(value.tt));
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(super) fn local_slot(&self, s: &lua_State) -> Option<usize> {
-        std::ptr::eq(self.owner()?.as_thread()?, s).then_some(self.level())
-    }
-
     pub(super) fn owner(&self) -> Option<TValue> {
         (self.level() != CLOSED).then_some(self.stored())
     }

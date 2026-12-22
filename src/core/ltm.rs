@@ -325,26 +325,6 @@ pub(super) fn luaV_fastget(obj: TValue, key: TValue) -> Option<TValue> {
     (v.tt != LUA_TNIL || unsafe { !(*t).has_metatable() }).then_some(v)
 }
 
-// A constant integer index can skip key normalization and hash
-// decoding. A hole with a metatable still needs normal __index lookup.
-#[inline(always)]
-pub(super) fn luaV_arrayget(obj: TValue, k: i64) -> Option<TValue> {
-    // SAFETY: obj is rooted by the executing frame. No callback or
-    // reallocation occurs until this read and the metatable test finish.
-    let table = unsafe { &*obj.table()? };
-    let v = table.array_value(k)?;
-    (v.tt != LUA_TNIL || !table.has_metatable()).then_some(v)
-}
-
-// Store the hit directly in its destination. A miss leaves that register
-// untouched so the VM can retry with the original operands and PC.
-#[inline(always)]
-pub(super) fn luaV_fastload(s: &mut lua_State, at: usize, obj: TValue, key: TValue) -> Option<()> {
-    let value = luaV_fastget(obj, key)?;
-    s.put(at, value);
-    Some(())
-}
-
 #[inline]
 pub unsafe fn luaV_get(l: *mut lua_State, obj: TValue, key: TValue) -> Result<TValue, c_int> {
     if let Some(v) = luaV_fastget(obj, key) {

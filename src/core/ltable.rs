@@ -213,33 +213,6 @@ impl Table {
         unsafe { std::slice::from_raw_parts(self.tags_ptr(), self.asize()) }
     }
 
-    /// Guard a read-only numeric loop. The returned slice cannot outlive
-    /// the shared table borrow. No callbacks or table mutations are allowed.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub fn integer_span(&self, lo: i64, hi: i64) -> Option<&[i64]> {
-        const _: () = assert!(
-            size_of::<Value>() == size_of::<i64>() && align_of::<Value>() >= align_of::<i64>()
-        );
-        if lo < 1 || hi < lo || hi > self.asize() as i64 {
-            return None;
-        }
-        let start = lo as usize - 1;
-        let n = hi as usize - start;
-        let (blocks, tail) = self.array_tags()[start..start + n].as_chunks::<8>();
-        if blocks.iter().any(|tags| tags != &[LUA_TNUMBER; 8])
-            || tail.iter().any(|&tag| tag != LUA_TNUMBER)
-        {
-            return None;
-        }
-        // SAFETY: the bounds and every integer tag have been checked.
-        // The table is shared and cannot resize during this borrow.
-        unsafe {
-            Some(std::slice::from_raw_parts(
-                self.array.add(start).cast::<i64>(),
-                n,
-            ))
-        }
-    }
     fn array_get(&self, i: usize) -> TValue {
         debug_assert!(i < self.asize());
         unsafe {
@@ -1463,28 +1436,6 @@ impl Table {
     pub(crate) fn hash_integer(&self, k: i64) -> TValue {
         self.findint(k)
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
-    }
-    // SETLIST has raw assignment semantics. A scalar prefix needs neither
-    // a remembered edge nor an incremental mark. Leave all remaining writes
-    // to the regular path if the array is too short or a GC object appears.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(never)]
-    pub(super) fn set_scalar_prefix(
-        &mut self,
-        start: usize,
-        slots: &[crate::defs::lobject::StackValue],
-    ) -> usize {
-        if slots.len() > self.asize().saturating_sub(start) {
-            return 0;
-        }
-        for (i, slot) in slots.iter().enumerate() {
-            let value = slot.get();
-            if value.gc_object().is_some() {
-                return i;
-            }
-            self.array_put(start + i, value);
-        }
-        slots.len()
     }
 
     #[inline(always)]
