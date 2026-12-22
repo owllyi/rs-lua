@@ -467,11 +467,11 @@ impl Heap {
         // SAFETY: atomic is non-reentrant and the revisit list contains
         // live threads, including those discovered through finalizers.
         unsafe {
-            Self::thread_state(s,s.main).clear_dead_stack();
-            let mut t=self.revisit;
+            Self::thread_state(s, s.main).clear_dead_stack();
+            let mut t = self.revisit;
             while !t.is_null() {
-                Self::thread_state(s,addr_of_mut!((*t).thread)).clear_dead_stack();
-                t=(*t).revisit;
+                Self::thread_state(s, addr_of_mut!((*t).thread)).clear_dead_stack();
+                t = (*t).revisit;
             }
         }
         self.clear_weak(true, s.alloc);

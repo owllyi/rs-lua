@@ -69,9 +69,7 @@ impl Proto {
                 }
                 OP_MMBIN => return Err(Unsupported("__add metamethod")),
                 OP_FORPREP => {
-                    if forprep(&mut regs, d.a as usize)?
-
-                    {
+                    if forprep(&mut regs, d.a as usize)? {
                         pc += i.bx() + 1
                     }
                 }
@@ -143,10 +141,10 @@ pub(crate) mod runtime {
     use crate::core::ltm::*;
     use crate::{
         core::{
-            ldo::{moveresults, luaD_call_c},
+            ldo::{luaD_call_c, moveresults},
             lfunc::{LClosure, RuntimeProto},
             lhooks,
-            lobject::{luaO_rawarith as primitive},
+            lobject::luaO_rawarith as primitive,
             lstate::lua_State,
         },
         ffi::lua::*,
@@ -426,5 +424,5 @@ pub(crate) mod runtime {
     }
 
     mod execute;
-    pub(crate) use execute::{luaV_execute,luaV_resume};
+    pub(crate) use execute::{luaV_execute, luaV_resume};
 }

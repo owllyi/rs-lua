@@ -122,7 +122,6 @@ impl Transfer {
 #[derive(Default)]
 #[repr(C)]
 pub(crate) struct Hooks {
-
     mask: u8,
     // Untrusted hints occupy the padding before oldline. A truncated or
     // stale index simply misses the live-key check on the next lookup.
@@ -243,25 +242,36 @@ impl Checkpoint {
 }
 #[inline]
 pub(super) fn enter(s: &mut lua_State, func: usize, extraargs: u8) -> Option<Checkpoint> {
-    let nested=s.calls.frame().base!=0;
-    let saved=Checkpoint(s.calls.len() as u32 | if nested { Checkpoint::NESTED } else { 0 });
-    let ci=CallInfo {func,base:func+1,extraargs,..Default::default()};
-    if nested { s.next_ci(ci)?; } else { *s.calls.ci()=ci; }
+    let nested = s.calls.frame().base != 0;
+    let saved = Checkpoint(s.calls.len() as u32 | if nested { Checkpoint::NESTED } else { 0 });
+    let ci = CallInfo {
+        func,
+        base: func + 1,
+        extraargs,
+        ..Default::default()
+    };
+    if nested {
+        s.next_ci(ci)?;
+    } else {
+        *s.calls.ci() = ci;
+    }
     Some(saved)
 }
 
-pub(super) fn leave(s:&mut lua_State, saved:Checkpoint) {
+pub(super) fn leave(s: &mut lua_State, saved: Checkpoint) {
     s.calls.truncate(saved.depth());
-    if !saved.nested(){ *s.calls.ci()=CallInfo::default(); }
+    if !saved.nested() {
+        *s.calls.ci() = CallInfo::default();
+    }
     returning(s);
 }
-pub(super) fn restore(s:&mut lua_State, frame:CallInfo) {
-    *s.calls.ci()=frame;
+pub(super) fn restore(s: &mut lua_State, frame: CallInfo) {
+    *s.calls.ci() = frame;
     returning(s);
 }
 #[inline]
-pub(super) fn returning(s:&mut lua_State) {
-    if s.hooks.enabled() && s.calls.frame().limit!=0 {
+pub(super) fn returning(s: &mut lua_State) {
+    if s.hooks.enabled() && s.calls.frame().limit != 0 {
         s.hooks.reset_line(s.calls.frame().pc.saturating_sub(1));
     }
 }
@@ -362,10 +372,10 @@ pub(super) unsafe fn call_c(
 }
 
 #[cold]
-pub(super) unsafe fn tracecall(l:*mut lua_State, p:*const RuntimeProto) -> Result<(),c_int> {
-    let s=unsafe {&mut *l};
-    let CallInfo {limit,tail,..}=s.calls.frame();
-    let limit=limit as usize;
+pub(super) unsafe fn tracecall(l: *mut lua_State, p: *const RuntimeProto) -> Result<(), c_int> {
+    let s = unsafe { &mut *l };
+    let CallInfo { limit, tail, .. } = s.calls.frame();
+    let limit = limit as usize;
     if s.hooks.enabled() {
         let start = usize::from(is_vararg(unsafe { &*p }));
         s.calls.ci().pc = start + 1;

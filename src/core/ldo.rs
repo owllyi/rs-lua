@@ -44,7 +44,6 @@ struct FrameSlot {
     activation: MaybeUninit<Activation>,
 }
 
-
 #[derive(Default)]
 pub(crate) struct CallStack {
     // Equivalent to Lua's base_ci. Index zero is never heap-allocated.
@@ -196,18 +195,24 @@ impl CallStack {
     #[inline]
     fn ci_at(&self, depth: usize) -> &CallInfo {
         assert!(depth <= self.len());
-        if depth == 0 { return &self.base_ci; }
+        if depth == 0 {
+            return &self.base_ci;
+        }
         // SAFETY: depth d occupies initialized slot d-1. Exclusive
         // resizing retains this prefix and cannot overlap this borrow.
-        unsafe { (*self.data.add(depth-1)).ci.assume_init_ref() }
+        unsafe { (*self.data.add(depth - 1)).ci.assume_init_ref() }
     }
     #[inline]
-    pub(crate) fn frame(&self) -> CallInfo { *self.ci_at(self.len()) }
+    pub(crate) fn frame(&self) -> CallInfo {
+        *self.ci_at(self.len())
+    }
     #[inline]
     pub(super) fn ci(&mut self) -> &mut CallInfo {
-        if self.len == 0 { return &mut self.base_ci; }
+        if self.len == 0 {
+            return &mut self.base_ci;
+        }
         // SAFETY: same invariant as ci_at with an exclusive borrow.
-        unsafe { (*self.data.add(self.len()-1)).ci.assume_init_mut() }
+        unsafe { (*self.data.add(self.len() - 1)).ci.assume_init_mut() }
     }
     pub fn get(&self, index: usize) -> Option<CallInfo> {
         (index < self.len()).then(|| *self.ci_at(index))
@@ -752,34 +757,62 @@ pub(crate) unsafe fn native_protected<T>(
 
 // Lua 5.5.1 ldo.c: prepare the real arguments before committing a CI.
 // Frames use stack offsets because both allocations can move independently.
-#[cfg(any(feature="c-api",feature="rust-api"))]
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 #[inline]
-pub(super) fn luaD_precall_lua(s:&mut lua_State, func:usize, layout:super::ltm::FrameLayout,
-    results:Option<c_int>, tail:bool, extraargs:u8) -> Result<(),c_int> {
+pub(super) fn luaD_precall_lua(
+    s: &mut lua_State,
+    func: usize,
+    layout: super::ltm::FrameLayout,
+    results: Option<c_int>,
+    tail: bool,
+    extraargs: u8,
+) -> Result<(), c_int> {
     use super::ltm::*;
-    use super::lvm::runtime::{bad,memory};
-    let old=s.base;
-    if results.is_some() && s.reserve_call().is_none(){return Err(memory(s))}
-    let (base,limit)=if layout.flags & (PF_VAHID|PF_VATAB)!=0 {
-        match luaT_adjustvarargs(s,func,layout) {
-            Ok(bounds)=>bounds,
-            Err(code)=>{s.base=old;return Err(code)}
+    use super::lvm::runtime::{bad, memory};
+    let old = s.base;
+    if results.is_some() && s.reserve_call().is_none() {
+        return Err(memory(s));
+    }
+    let (base, limit) = if layout.flags & (PF_VAHID | PF_VATAB) != 0 {
+        match luaT_adjustvarargs(s, func, layout) {
+            Ok(bounds) => bounds,
+            Err(code) => {
+                s.base = old;
+                return Err(code);
+            }
         }
     } else {
-        let first=func+1;
-        let slots=layout.slots as usize;
-        let fixed=layout.params as usize;
-        if fixed>slots || s.top<first {return Err(bad(s))}
+        let first = func + 1;
+        let slots = layout.slots as usize;
+        let fixed = layout.params as usize;
+        if fixed > slots || s.top < first {
+            return Err(bad(s));
+        }
         s.check_stack(slots)?;
-        while s.top<first+fixed {s.push(TValue::NIL)}
-        (first, first+slots)
+        while s.top < first + fixed {
+            s.push(TValue::NIL)
+        }
+        (first, first + slots)
     };
-    let ci=CallInfo{func,base,limit:limit as u32,grant_top:0,pc:0,
-        wanted:results.unwrap_or_else(||s.calls.frame().wanted),tail,extraargs};
-    if results.is_some(){
+    let ci = CallInfo {
+        func,
+        base,
+        limit: limit as u32,
+        grant_top: 0,
+        pc: 0,
+        wanted: results.unwrap_or_else(|| s.calls.frame().wanted),
+        tail,
+        extraargs,
+    };
+    if results.is_some() {
         // Vararg adjustment may have collected and shrunk spare frames.
-        if s.next_ci(ci).is_none(){s.base=old;return Err(memory(s))}
-    }else{*s.calls.ci()=ci}
-    s.base=base;
+        if s.next_ci(ci).is_none() {
+            s.base = old;
+            return Err(memory(s));
+        }
+    } else {
+        *s.calls.ci() = ci
+    }
+    s.base = base;
     Ok(())
 }

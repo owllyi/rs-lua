@@ -251,7 +251,7 @@ impl lua_State {
             if self.co.hook_yield {
                 // A host inspecting a suspended hook extends this Lua
                 // activation's visible register range until it returns.
-                self.hooks.extend_top(top,self.calls.ci());
+                self.hooks.extend_top(top, self.calls.ci());
             }
             let frame = self.calls.ci();
             if frame.base != 0 && frame.limit == 0 {
@@ -430,7 +430,7 @@ impl lua_State {
     /// borrowed slots can survive a collection. Preserve close links.
     pub(super) unsafe fn clear_dead_stack(&self) {
         if !self.stack.is_null() {
-            for n in self.top..self.capacity()+EXTRA_STACK {
+            for n in self.top..self.capacity() + EXTRA_STACK {
                 unsafe { (*self.stack.add(n)).set_nil() }
             }
         }
