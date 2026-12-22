@@ -21,6 +21,18 @@ class PerformanceGate(unittest.TestCase):
                     self.assertEqual(main(["runtime", "pipeline"]), normal)
                     self.assertEqual(main(["runtime", "pipeline", "--require-c-target"]), strict)
 
+    def test_plan_threshold_is_independent_of_regression(self):
+        for old, new, initial, planned in [
+            (105, 105, 0, 0), (106, 105.001, 0, 1), (110, 110, 0, 1),
+            (111, 110.001, 1, 1), (90, 100, 1, 1)
+        ]:
+            rows = [dict(c=100, before=old, after=new)] * 12
+            with patch("perf_gate.read_samples", return_value=[("case", rows)]):
+                with redirect_stdout(io.StringIO()):
+                    args = ["runtime", "pipeline"]
+                    self.assertEqual(main(args + ["--require-c-target"]), initial)
+                    self.assertEqual(main(args + ["--require-plan-target"]), planned)
+
     def test_extra_cases_are_additive(self):
         ok = [dict(c=100, before=100, after=100)] * 12
         slow = [dict(c=100, before=80, after=100)] * 12
