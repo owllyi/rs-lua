@@ -122,7 +122,7 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
     }
     unsafe {
         (*l).calls.ci().pc = next;
-        run(l, stop, hook)
+        run(l, stop, hook && (*l).hooks.tracing())
     }
 }
 
@@ -156,10 +156,13 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             let Some(&i) = (unsafe { (&*p).code.get(pc) }) else {
                 return Err(invalid(s, pc));
             };
-            if skip_hook {
-                skip_hook = false
-            } else if s.hooks.tracing() {
-                unsafe { lhooks::trace(l, p, pc, i)? }
+            if s.hooks.tracing() {
+                // The resumed instruction has already delivered its hook.
+                if skip_hook {
+                    skip_hook = false;
+                } else {
+                    unsafe { lhooks::trace(l, p, pc, i)? }
+                }
             }
             let s = unsafe { &mut *l };
             pc += 1;
@@ -174,15 +177,18 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             {
                 return Err(badpc(s));
             }
-            // Publish only at operations that can leave this interpreter.
-            // A fixed CALL supplies its own live top. Open operands inherit it.
-            if op > OP_GETUPVAL && !matches!(op, OP_JMP | OP_RETURN0 | OP_RETURN1) {
-                s.calls.ci().pc = pc;
-                if !matches!(op, OP_CALL | OP_RETURN | OP_TAILCALL | OP_TFORCALL)
-                    && !lhooks::uses_top(i)
-                {
+            // Like savepc/savestate in lvm.c. Open operands consume the
+            // previous instruction's live top. Calls set their own top.
+            macro_rules! savepc {
+                () => {
+                    s.calls.ci().pc = pc
+                };
+            }
+            macro_rules! savestate {
+                () => {{
+                    savepc!();
                     s.top = limit;
-                }
+                }};
             }
             macro_rules! reg {
                 ($r:expr) => {{
@@ -242,10 +248,12 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                 OP_LOADNIL if a + b < limit => s.clear_slots(a, a + b + 1),
                 OP_GETUPVAL => write!(up!(b)),
                 OP_SETUPVAL => {
+                    savestate!();
                     let u = unsafe { LClosure::captures(cl).get(b) }.ok_or_else(|| bad(s))?;
                     s.write_upval(u, s.slot(a)).ok_or_else(|| bad(s))?;
                 }
                 OP_GETTABUP | OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF => {
+                    savestate!();
                     let object = if op == OP_GETTABUP { up!(b) } else { reg!(b) };
                     let key = match op {
                         OP_GETI => TValue::integer(c as i64),
@@ -261,6 +269,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     write!(unsafe { luaV_get(l, object, key)? });
                 }
                 OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => {
+                    savestate!();
                     let object = if op == OP_SETTABUP {
                         up!(i.a())
                     } else {
@@ -275,6 +284,10 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     unsafe { luaV_set_mode::<true>(l, object, key, value)? }
                 }
                 OP_NEWTABLE | OP_SETLIST => {
+                    savepc!();
+                    if !lhooks::uses_top(i) {
+                        s.top = limit;
+                    }
                     let n = b & 63;
                     let mut size = (i.0 >> 22) as usize;
                     if k || op == OP_NEWTABLE {
@@ -327,6 +340,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_ADDI..=OP_SHR => {
+                    savestate!();
                     let x = reg!(b);
                     let lit = TValue::integer(c as i64 - 127);
                     let (kind, left, right) = match op {
@@ -342,6 +356,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_MMBIN | OP_MMBINI | OP_MMBINK => {
+                    savestate!();
                     if pc < 2 || !(TM_ADD..TM_UNM).contains(&c) {
                         return Err(bad(s));
                     }
@@ -365,6 +380,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     unsafe { (*l).put(dest, v) }
                 }
                 OP_UNM | OP_BNOT => {
+                    savestate!();
                     let x = reg!(b);
                     let value = match primitive(op, x, x).map_err(|m| error(s, m))? {
                         Some(v) => v,
@@ -374,19 +390,31 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     };
                     write!(value)
                 }
-                OP_NOT => write!(TValue::boolean(!reg!(b).truth())),
+                OP_NOT => {
+                    savestate!();
+                    write!(TValue::boolean(!reg!(b).truth()))
+                }
                 OP_LEN => {
+                    savestate!();
                     let x = reg!(b);
                     write!(unsafe { luaV_objlen(l, x)? })
                 }
                 OP_CONCAT if b >= 2 && a + b <= limit => {
+                    savestate!();
                     s.top = a + b;
                     unsafe { luaV_concat(l, a, b)? }
                 }
-                OP_CLOSE => unsafe { crate::core::lfunc::luaF_close(l, a, LUA_OK)? },
-                OP_TBC => s.luaF_newtbcupval(a, unsafe { (*p).local_name(pc - 1, i.a()) })?,
+                OP_CLOSE => {
+                    savestate!();
+                    unsafe { crate::core::lfunc::luaF_close(l, a, LUA_OK)? }
+                }
+                OP_TBC => {
+                    savestate!();
+                    s.luaF_newtbcupval(a, unsafe { (*p).local_name(pc - 1, i.a()) })?
+                }
                 OP_JMP => pc = pc.checked_add_signed(i.sj()).ok_or_else(|| badpc(s))?,
                 OP_EQ..=OP_TESTSET => {
+                    savestate!();
                     let x = s.slot(a);
                     let signed = b as i64 - 127;
                     let imm = if c != 0 {
@@ -424,11 +452,13 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     pc = branch(unsafe { &mut *l }, p, pc, yes == k)?;
                 }
                 OP_FORPREP if a + 2 < limit => {
+                    savestate!();
                     if !forprep(s, a)? {
                         pc += i.bx() + 1
                     }
                 }
                 OP_FORLOOP if a + 2 < limit && pc >= i.bx() => {
+                    savestate!();
                     let control = s.slot(a);
                     let step = s.slot(a + 1);
                     let index = s.slot(a + 2);
@@ -451,6 +481,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_TFORPREP if a + 3 < limit => {
+                    savestate!();
                     let close = s.slot(a + 3);
                     s.put(a + 3, s.slot(a + 2));
                     s.put(a + 2, close);
@@ -460,11 +491,13 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     pc += i.bx()
                 }
                 OP_TFORLOOP if a + 3 < limit && pc >= i.bx() => {
+                    savestate!();
                     if s.slot(a + 3).tt != LUA_TNIL {
                         pc -= i.bx()
                     }
                 }
                 OP_CLOSURE => {
+                    savestate!();
                     let sub = unsafe { (&*p).children.get(i.bx()) }
                         .ok_or_else(|| bad(s))?
                         .value();
@@ -476,6 +509,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     s.luaC_checkGC()
                 }
                 OP_VARARGPREP if pc == 1 && unsafe { (*p).flags } & (PF_VATAB | PF_VAHID) != 0 => {
+                    savepc!();
                     let func = s.calls.frame().func;
                     let (at, end) = luaT_adjustvarargs(s, func, FrameLayout::from(unsafe { &*p }))?;
                     let active = s.calls.ci();
@@ -488,6 +522,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     continue 'frame;
                 }
                 OP_VARARG | OP_GETVARG => {
+                    savestate!();
                     let flags = unsafe { (*p).flags };
                     let first = s.calls.frame().func + 1 + unsafe { (*p).params as usize };
                     let n = base.saturating_sub(first + 1);
@@ -513,6 +548,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_ERRNNIL => {
+                    savestate!();
                     if s.slot(a).tt != LUA_TNIL {
                         let name = if i.bx() == 0 {
                             &b"?"[..]
@@ -527,6 +563,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_TFORCALL if a + 5 < limit && c != 0 && a + 3 + c <= limit => {
+                    savepc!();
                     s.put(a + 5, s.slot(a + 3));
                     s.put(a + 4, s.slot(a + 1));
                     s.put(a + 3, s.slot(a));
@@ -537,6 +574,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_CALL | OP_TAILCALL => {
+                    savepc!();
                     let target = a;
                     let span = b;
                     let results = if op == OP_TAILCALL {
@@ -631,6 +669,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     continue 'frame;
                 }
                 OP_RETURN0 | OP_RETURN1 | OP_RETURN => {
+                    savepc!();
                     let n = match op {
                         OP_RETURN1 => 1,
                         OP_RETURN0 => 0,
