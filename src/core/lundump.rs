@@ -572,6 +572,7 @@ impl LoadState<'_, RuntimeStrings> {
                 p.data().up[i].name = self.name(l)?.into();
             }
         }
+        p.data().verify_registers();
         Ok(())
     }
 }

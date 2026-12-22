@@ -170,6 +170,9 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             (cl, ci.base, ci.limit as usize, ci.pc)
         };
         let p = unsafe { (*cl).prototype };
+        // Immutable owned code only. Confirm the active frame still has
+        // the certified width after entry, resume or VARARGPREP.
+        let checked = unsafe { (*p).registers_checked && limit == base + (*p).slots as usize };
         loop {
             let s = unsafe { &mut *l };
             if crate::CLI_INTERRUPT.load(Relaxed) && crate::CLI_INTERRUPT.swap(false, Relaxed) {
@@ -194,7 +197,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             crate::profile::add(op as usize, 1);
             let (a, b, c, k) = (base + i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
             let badpc = |s: &mut lua_State| invalid(s, pc);
-            if a >= limit
+            if !checked
+                && a >= limit
                 && !matches!(op, OP_SETTABUP | OP_JMP | OP_RETURN0)
                 && !(op == OP_RETURN && b == 1)
             {
@@ -243,7 +247,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
             }
             match op {
                 OP_MOVE => {
-                    if base + b >= limit {
+                    if !checked && base + b >= limit {
                         return Err(badpc(s));
                     }
                     let slots = s.registers(limit);
@@ -599,7 +603,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                 OP_CALL => {
                     savepc!();
                     let results = c as c_int - 1;
-                    if a + b > limit || (results > 0 && a + results as usize > limit) {
+                    if !checked && (a + b > limit || (results > 0 && a + results as usize > limit))
+                    {
                         return Err(bad(s));
                     }
                     let (callee, extra) = call_target(s, a, b)?;
