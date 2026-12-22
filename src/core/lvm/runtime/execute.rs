@@ -133,14 +133,20 @@ fn invalid(s: &mut lua_State, pc: usize) -> c_int {
 }
 
 unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usize, c_int> {
+    // The callee remains rooted at its function slot. Never carry a
+    // stack address across a hook or a call that might grow the stack.
+    let mut entering = None;
     'frame: loop {
         let s = unsafe { &mut *l };
-        let ci = s.calls.frame();
-        let (base, limit, func) = (ci.base, ci.limit as usize, ci.func);
-        s.base = base;
-        let cl = s.slot(base - 1).lua_closure().ok_or_else(|| bad(s))?;
+        let (cl, base, limit, mut pc) = if let Some((cl, base, limit)) = entering.take() {
+            (cl, base, limit, 0)
+        } else {
+            let ci = s.calls.frame();
+            s.base = ci.base;
+            let cl = s.slot(ci.base - 1).lua_closure().ok_or_else(|| bad(s))?;
+            (cl, ci.base, ci.limit as usize, ci.pc)
+        };
         let p = unsafe { (*cl).prototype };
-        let mut pc = ci.pc;
         loop {
             let s = unsafe { &mut *l };
             if crate::CLI_INTERRUPT.load(Relaxed) && crate::CLI_INTERRUPT.swap(false, Relaxed) {
@@ -470,6 +476,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     s.luaC_checkGC()
                 }
                 OP_VARARGPREP if pc == 1 && unsafe { (*p).flags } & (PF_VATAB | PF_VAHID) != 0 => {
+                    let func = s.calls.frame().func;
                     let (at, end) = luaT_adjustvarargs(s, func, FrameLayout::from(unsafe { &*p }))?;
                     let active = s.calls.ci();
                     active.base = at;
@@ -482,7 +489,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                 }
                 OP_VARARG | OP_GETVARG => {
                     let flags = unsafe { (*p).flags };
-                    let first = func + 1 + unsafe { (*p).params as usize };
+                    let first = s.calls.frame().func + 1 + unsafe { (*p).params as usize };
                     let n = base.saturating_sub(first + 1);
                     if op == OP_GETVARG {
                         if flags & PF_VAHID == 0 {
@@ -563,6 +570,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                     if let Some(next) = callee.lua_closure() {
                         if tail {
+                            let ci = s.calls.frame();
+                            let func = ci.func;
                             // Move left, preserving the real function position
                             // even when VARARGPREP moved the visible base.
                             let width = s.top - target;
@@ -574,6 +583,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                         } else {
                             unsafe { start(l, next, target, Some(results), false, extra)? }
                         }
+                        let state = unsafe { &*l };
+                        entering = Some((next, state.base, state.calls.frame().limit as usize));
                         continue 'frame;
                     }
                     let callback = callee.as_c_function().ok_or_else(|| bad(s))?;
@@ -602,6 +613,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                         s.top = a + usize::from(one);
                         return Ok(usize::from(one));
                     }
+                    let ci = s.calls.frame();
+                    let func = ci.func;
                     let wanted = ci.wanted;
                     s.top = func;
                     if one && wanted != 0 {
