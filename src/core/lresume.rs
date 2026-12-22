@@ -90,12 +90,17 @@ unsafe fn invoke_k(
     status: c_int,
     ctx: isize,
 ) -> Result<usize, c_int> {
-    #[cfg(not(feature = "c-api"))]
-    {
-        crate::ffi::bridge::callback_result(unsafe { k(l, status, ctx) })
+    // SAFETY: the guard catches foreign transfers before this scope exits.
+    unsafe {
+        crate::core::active::scope(l, &[], || {
+            #[cfg(not(feature = "c-api"))]
+            {
+                crate::ffi::bridge::callback_result(k(l, status, ctx))
+            }
+            #[cfg(feature = "c-api")]
+            crate::ffi::bridge::callback_result(rs_invoke_k(l.cast(), k, status, ctx))
+        })
     }
-    #[cfg(feature = "c-api")]
-    crate::ffi::bridge::callback_result(unsafe { rs_invoke_k(l.cast(), k, status, ctx) })
 }
 
 pub(crate) fn yieldable(s: &lua_State) -> bool {
@@ -109,6 +114,7 @@ pub(crate) unsafe extern "C" fn rs_yieldk(
     ctx: isize,
     k: Option<lua_KFunction>,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if !s.co.active() || !s.calls.has_activation() {
         let msg: &[u8] = if s.main == l {
@@ -148,6 +154,7 @@ pub(crate) unsafe extern "C" fn rs_call(
     ctx: isize,
     k: Option<lua_KFunction>,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if k.is_some() && s.co.active() && s.calls.has_activation() {
         s.set_next(Next::Callback {
@@ -177,6 +184,7 @@ pub(crate) unsafe extern "C" fn rs_pcallk(
     ctx: isize,
     k: Option<lua_KFunction>,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if k.is_none() || !s.co.active() || !s.calls.has_activation() {
         let status = unsafe { luaD_pcall(l, n, wanted, errfunc) };
@@ -282,7 +290,9 @@ unsafe fn unroll(l: *mut lua_State, nargs: usize) -> c_int {
                     if s.top - s.base > nargs {
                         super::ldo::copy_results(s, s.base, nargs, LUA_MULTRET);
                     }
-                    unsafe { crate::rust_api::resume_callback(l, next) }
+                    unsafe {
+                        super::active::scope(l, &[], || crate::rust_api::resume_callback(l, next))
+                    }
                 } else {
                     Err(error(s, b"missing Rust continuation"))
                 }
@@ -353,6 +363,8 @@ pub(crate) unsafe fn resume_native(
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_native_receiver(l: *mut lua_State, main: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let main = crate::core::active::resolve(main);
     let s = unsafe { &*l };
     (s.main == main && s.co.native_resume && s.co.running) as c_int
 }
@@ -480,6 +492,8 @@ unsafe fn reset(l: *mut lua_State) -> c_int {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(crate) unsafe extern "C" fn rs_closethread(l: *mut lua_State, from: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let from = crate::core::active::resolve(from);
     unsafe { close_thread(l, from) }
 }
 
@@ -509,18 +523,22 @@ pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> c_
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_main_thread(l: *mut lua_State) -> *mut lua_State {
+    let l = crate::core::active::resolve(l);
     unsafe { (&*l).main }
 }
 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_has_protection(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { ((*l).co.protected > 0) as c_int }
 }
 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_resumed_by(l: *mut lua_State, parent: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let parent = crate::core::active::resolve(parent);
     let s = unsafe { &*l };
     (s.co.running && s.caller == parent) as c_int
 }
@@ -532,6 +550,8 @@ unsafe extern "C" fn rs_copy_failure(
     receiver: *mut lua_State,
     relay: *mut c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let receiver = crate::core::active::resolve(receiver);
     // SAFETY: the C guard verified the common heap and protected target.
     // relay points to the caller's local integer until we return.
     unsafe { relay.write(FORWARD) };

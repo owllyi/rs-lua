@@ -121,6 +121,8 @@ unsafe extern "C" fn rs_l_traceback(
     msg: *const c_char,
     level: c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let from = crate::core::active::resolve(from);
     let msg = (!msg.is_null()).then(|| unsafe { CStr::from_ptr(msg) }.to_bytes());
     unsafe { build(l, from, msg, level) }
         .err()
@@ -160,6 +162,7 @@ unsafe fn cli_message(l: *mut lua_State) -> Result<(), c_int> {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_cli_message(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { cli_message(l) }.err().unwrap_or(LUA_OK)
 }
 

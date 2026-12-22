@@ -386,6 +386,7 @@ fn register(s: &mut lua_State) -> Option<()> {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(super) unsafe extern "C" fn rs_math_open(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if register(s).is_some() { 1 } else { -memory(s) }
 }

@@ -10,6 +10,7 @@ fn prototype(s: &lua_State) -> Option<&RuntimeProto> {
 
 #[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
 unsafe extern "C" fn rs_test_constant(l: *mut lua_State, index: i32) -> i32 {
+    let l = crate::core::active::resolve(l);
     // SAFETY: the test host calls this on its live state with a spare slot.
     let s = unsafe { &mut *l };
     let Some(p) = prototype(s) else { return -1 };

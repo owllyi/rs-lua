@@ -309,6 +309,7 @@ pub(super) fn fail_memory(s: &mut lua_State) -> c_int {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_memory(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     fail_memory(unsafe { &mut *l })
 }
 
@@ -328,6 +329,7 @@ unsafe extern "C" fn rs_aux_format(
     args: &mut VaList<'_>,
     prefix: bool,
 ) -> Str {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let mut text = Text::new(s);
     if prefix {
@@ -340,6 +342,7 @@ unsafe extern "C" fn rs_aux_format(
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_where(l: *mut lua_State, level: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     push_where(unsafe { &mut *l }, level)
 }
 
@@ -359,6 +362,7 @@ pub(crate) unsafe extern "C" fn rs_aux_checkstack(
     n: c_int,
     message: Str,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if n >= 0 && s.api_reserve(n as usize) {
         return LUA_OK;
@@ -381,6 +385,7 @@ unsafe extern "C" fn rs_aux_checkversion(
     version: lua_Number,
     sizes: usize,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let core = lua_Number::from(LUA_VERSION_NUM);
     let expected = size_of::<lua_Integer>() * 16 + size_of::<lua_Number>();
@@ -585,6 +590,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_argerror(l: *mut lua_State, arg: c_int, reason: Str) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let mut text = Text::new(s);
     text.add(unsafe { c_string(reason) });
@@ -597,12 +603,14 @@ unsafe extern "C" fn rs_aux_argerror(l: *mut lua_State, arg: c_int, reason: Str)
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_typeerror(l: *mut lua_State, arg: c_int, expected: Str) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { type_error(l, arg, c_string(expected)) }
 }
 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_checktype(l: *mut lua_State, arg: c_int, ty: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if tag(s.value(arg)) != ty {
         return wrong_type(s, arg, type_name(ty).to_bytes());
@@ -613,6 +621,7 @@ unsafe extern "C" fn rs_aux_checktype(l: *mut lua_State, arg: c_int, ty: c_int) 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_checkany(l: *mut lua_State, arg: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if s.value(arg).is_none() {
         return argument(s, arg, b"value expected");
@@ -632,6 +641,7 @@ pub(super) unsafe extern "C" fn rs_aux_integer(
     default: lua_Integer,
     out: *mut lua_Integer,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     // SAFETY: the auxiliary C entry has exclusive access to a live state.
     let s = unsafe { &mut *l };
     let v = s.value(arg);
@@ -659,6 +669,7 @@ unsafe extern "C" fn rs_aux_number(
     default: lua_Number,
     out: *mut lua_Number,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     // SAFETY: the auxiliary C entry has exclusive access to a live state.
     let s = unsafe { &mut *l };
     let v = s.value(arg);
@@ -716,6 +727,7 @@ pub(crate) unsafe extern "C" fn rs_aux_string(
     len: *mut usize,
     out: *mut Str,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     match unsafe { check_string(l, arg, optional, default, len) } {
         Ok(s) => {
             unsafe { out.write(s) };
@@ -733,6 +745,7 @@ pub(super) unsafe extern "C" fn rs_aux_checkoption(
     options: *const Str,
     out: *mut c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let choice = match unsafe { check_string(l, arg, !default.is_null(), default, ptr::null_mut()) }
     {
         Ok(s) => unsafe { c_string(s) },

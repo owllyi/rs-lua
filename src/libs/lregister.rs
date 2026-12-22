@@ -273,12 +273,14 @@ unsafe fn output<T>(result: Lua<T>, out: *mut T) -> c_int {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_luaL_ref(l: *mut lua_State, t: c_int, out: *mut c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { output(reference(&mut *l, t), out) }
 }
 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_luaL_unref(l: *mut lua_State, t: c_int, id: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     unreference(unsafe { &mut *l }, t, id)
         .err()
         .unwrap_or(LUA_OK)
@@ -291,6 +293,7 @@ pub(super) unsafe extern "C" fn rs_luaL_getsubtable(
     name: *const c_char,
     out: *mut c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
     unsafe { output(Register(l).subtable(index, name).map(c_int::from), out) }
 }
@@ -303,6 +306,7 @@ unsafe extern "C" fn rs_luaL_requiref(
     open: Option<lua_CFunction>,
     glb: c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
     Register(l)
         .require(name, open, glb != 0)
@@ -317,6 +321,7 @@ unsafe extern "C" fn rs_luaL_setfuncs(
     list: *const luaL_Reg,
     nup: c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { Register(l).set_funcs(list, nup) }
         .err()
         .unwrap_or(LUA_OK)
@@ -328,6 +333,7 @@ pub(crate) unsafe extern "C" fn rs_luaL_newmetatable(
     name: *const c_char,
     out: *mut c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
     unsafe { output(Register(l).new_metatable(name).map(c_int::from), out) }
 }
@@ -337,6 +343,7 @@ pub(crate) unsafe extern "C" fn rs_luaL_setmetatable(
     l: *mut lua_State,
     name: *const c_char,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
     Register(l).set_metatable(name).err().unwrap_or(LUA_OK)
 }
@@ -344,6 +351,7 @@ pub(crate) unsafe extern "C" fn rs_luaL_setmetatable(
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_luaL_len(l: *mut lua_State, index: c_int, out: *mut lua_Integer) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { output(Register(l).len(index), out) }
 }
 
@@ -415,6 +423,7 @@ unsafe extern "C" fn rs_luaL_openselectedlibs(
     load: c_int,
     preload: c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { open_libraries(l, load, preload) }
 }
 

@@ -9,6 +9,7 @@ use std::ffi::{c_int, c_void};
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_pushcclosure(l: *mut lua_State, f: lua_CFunction, n: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if let Some(v) = s.try_alloc(|s| s.luaF_newCclosure(f, n as u8)) {
         s.push(v);
@@ -57,6 +58,7 @@ unsafe extern "C" fn rs_pushlstring(
     data: *const c_char,
     len: usize,
 ) -> *const c_char {
+    let l = crate::core::active::resolve(l);
     let bytes = if len == 0 {
         &[]
     } else {
@@ -75,6 +77,7 @@ pub(crate) unsafe extern "C" fn rs_pushexternalstring(
     owner: Option<lua_Alloc>,
     ud: *mut c_void,
 ) -> *const c_char {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     // Transfer external ownership exactly once, even if the header
     // request fails on both the initial attempt and the retry.
@@ -105,6 +108,7 @@ pub(crate) unsafe extern "C" fn rs_tolstring(
     len: *mut usize,
     status: *mut c_int,
 ) -> *const c_char {
+    let l = crate::core::active::resolve(l);
     // SAFETY: this C shim owns the active state for this call.
     let s = unsafe { &mut *l };
     let text = match s.value_with_string(idx) {
@@ -204,6 +208,7 @@ pub(crate) fn api_raw_put(
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_pushstring(l: *mut lua_State, p: *const c_char) -> *const c_char {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if p.is_null() {
         // Unlike lua_pushnil, lua_pushstring(NULL) checks for GC debt.
@@ -357,6 +362,7 @@ unsafe extern "C" {
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     // Copy before reentry. The writer can resize the stack and trigger GC.
     let snapshot = {
         let s = unsafe { &*l };
@@ -412,6 +418,7 @@ unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: 
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_arith(l: *mut lua_State, op: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     use crate::defs::lopcodes::*;
     let s = unsafe { &mut *l };
     let y = s.slot(s.top - 1);
@@ -472,6 +479,7 @@ pub(crate) fn type_name(tag: c_int) -> &'static std::ffi::CStr {
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_concat(l: *mut lua_State, n: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let start = s.top - n as usize;
     match unsafe { super::lvm::runtime::luaV_concat(l, start, n as usize) } {
@@ -490,6 +498,7 @@ unsafe extern "C" fn rs_compare(
     op: c_int,
     result: *mut c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &*l };
     let cmp = if let (Some(x), Some(y)) = (s.value(a), s.value(b)) {
         if op == 0 {
@@ -513,6 +522,7 @@ unsafe extern "C" fn rs_compare(
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_len(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let v = unsafe { (*l).value(idx) }.unwrap_or(TValue::NIL);
     match unsafe { super::ltm::luaV_objlen(l, v) } {
         Ok(len) => {
@@ -526,6 +536,7 @@ unsafe extern "C" fn rs_len(l: *mut lua_State, idx: c_int) -> c_int {
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_settop(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let new = if idx < 0 {
         // The stack fits in isize. A negative adjustment cannot increase
@@ -569,6 +580,7 @@ unsafe fn finish_settop(l: *mut lua_State, new: usize) -> c_int {
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_toclose(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let slot = s.index(idx).expect("valid stack slot");
     s.luaF_newtbcupval(slot, None).err().unwrap_or(LUA_OK)
@@ -577,6 +589,7 @@ unsafe extern "C" fn rs_toclose(l: *mut lua_State, idx: c_int) -> c_int {
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_closeslot(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let slot = s.index(idx).expect("valid stack slot");
     assert_eq!(slot, s.tbclist());

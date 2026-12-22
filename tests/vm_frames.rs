@@ -15,3 +15,8 @@ fn open_upvalues_survive_stack_moves_close_and_orphan_collection() -> Result<()>
 fn finalizer_can_resume_child_that_updates_parent_captures() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_reentry.lua"))
 }
+
+#[test]
+fn nested_resume_can_edit_the_finalizing_ancestor() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_nested_debug.lua"))
+}

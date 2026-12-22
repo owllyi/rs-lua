@@ -707,6 +707,7 @@ impl ThreadBlock {
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 #[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
 pub(crate) unsafe extern "C" fn rs_newthread(l: *mut lua_State) -> *mut lua_State {
+    let l = crate::core::active::resolve(l);
     unsafe { new_thread(l) }
 }
 
@@ -769,6 +770,7 @@ unsafe extern "C" fn rs_test_stacklevel(l: *const lua_State, capacity: bool) -> 
 #[cfg(feature = "stack-probe")]
 #[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
 unsafe extern "C" fn rs_test_reallocstack(l: *mut lua_State, n: usize) -> bool {
+    let l = crate::core::active::resolve(l);
     // SAFETY: private test callback only. Keep live registers of every
     // suspended caller, including those above a variable-result top.
     let s = unsafe { &mut *l };

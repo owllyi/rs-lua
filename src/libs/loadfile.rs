@@ -70,6 +70,7 @@ pub(crate) unsafe extern "C" fn luaL_loadfilex(
     filename: *const c_char,
     mode: *const c_char,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { load_file(l, filename, mode) }.unwrap_or_else(|status| status)
 }
 

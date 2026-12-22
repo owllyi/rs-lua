@@ -318,9 +318,9 @@ unsafe fn dispatch(
     ar.currentline = line;
     ar.i_ci = ptr::without_provenance_mut(frame + 1);
     #[cfg(not(feature = "c-api"))]
-    let rc = unsafe { hook(l, &ar) };
+    let rc = unsafe { super::active::scope(l, &[], || hook(l, &ar)) };
     #[cfg(feature = "c-api")]
-    let rc = unsafe { rs_invoke_hook(l.cast(), hook, &mut ar) };
+    let rc = unsafe { super::active::scope(l, &[], || rs_invoke_hook(l.cast(), hook, &mut ar)) };
     // The C guard has caught the jump. Run the message handler before
     // leaving the hook, while the transfer slots are still observable
     // and nested hook dispatch is suppressed.
@@ -361,7 +361,7 @@ pub(super) unsafe fn call_c(
     if let Some(callback) = callback {
         // SAFETY: the ordinary activation keeps the function and arguments
         // rooted. No borrow into the VM crosses this call.
-        return unsafe { crate::rust_api::invoke(l, callback) };
+        return unsafe { super::active::scope(l, &[], || crate::rust_api::invoke(l, callback)) };
     }
     // The built-in yield has no foreign callback. Return its status through
     // the existing activation instead of raising and catching a C jump.
@@ -374,7 +374,7 @@ pub(super) unsafe fn call_c(
     if let Some(body) = crate::libs::builtin::resolve(f) {
         // SAFETY: the normal activation roots all arguments. These bodies
         // report errors by status and protect any nested foreign calls.
-        return unsafe { body(l) }.map(|count| count as usize);
+        return unsafe { super::active::scope(l, &[], || body(l)) }.map(|count| count as usize);
     }
     let result = unsafe { invoke_c(l, f) };
     if result == Err(super::lresume::RECOVER) {
@@ -952,6 +952,7 @@ unsafe extern "C" fn rs_getinfo(
     ar: *mut lua_Debug,
     ok: *mut c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let mut options = unsafe { CStr::from_ptr(what) }.to_bytes();
     unsafe { *ok = 0 };

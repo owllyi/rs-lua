@@ -126,6 +126,7 @@ unsafe extern "C" fn luaL_loadbufferx(
     name: *const c_char,
     mode: *const c_char,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     // Both copied and fixed buffers enter lua_load before reading bytes.
     unsafe { (*l).luaC_checkGC() };
     let bytes = if len == 0 {
@@ -144,6 +145,7 @@ unsafe extern "C" fn luaL_loadbufferx(
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn luaL_loadstring(l: *mut lua_State, data: *const c_char) -> c_int {
+    let l = crate::core::active::resolve(l);
     let len = unsafe { CStr::from_ptr(data).to_bytes().len() };
     unsafe { luaL_loadbufferx(l, data, len, data, std::ptr::null()) }
 }

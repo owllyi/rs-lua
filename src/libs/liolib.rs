@@ -1020,5 +1020,6 @@ fn read_number(file: File) -> TValue {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(super) unsafe extern "C" fn rs_io_module(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     Io(l).register().unwrap_or_else(|rc| -rc)
 }

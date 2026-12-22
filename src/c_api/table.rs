@@ -12,6 +12,7 @@ use std::ffi::{c_int, c_void};
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_createtable(l: *mut lua_State, narr: c_int, nrec: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let Some(v) = s.create_table::<true>(narr as usize, nrec as usize) else {
         return oom(s);
@@ -23,6 +24,7 @@ unsafe extern "C" fn rs_createtable(l: *mut lua_State, narr: c_int, nrec: c_int)
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_next(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let t = s
         .value(idx)
@@ -55,6 +57,7 @@ fn rawget(s: &mut lua_State, idx: c_int, k: TValue, pop: usize) -> c_int {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_rawgeti(l: *mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let Some(t) = s.stack_value(idx).and_then(TValue::table) else {
         return rawgeti_slow(s, idx, key);
@@ -83,11 +86,13 @@ fn rawgeti_slow(s: &mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_rawget(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     rawget(s, idx, s.slot(s.top - 1), 1)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_rawgetp(l: *mut lua_State, idx: c_int, p: *const c_void) -> c_int {
+    let l = crate::core::active::resolve(l);
     rawget(
         unsafe { &mut *l },
         idx,
@@ -114,6 +119,7 @@ fn rawset(s: &mut lua_State, idx: c_int, k: TValue, pop: usize) -> c_int {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_rawseti(l: *mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if let Some(t) = s.stack_value(idx).and_then(TValue::table) {
         let v = s.slot(s.top - 1);
@@ -148,11 +154,13 @@ fn rawseti_slow(s: &mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_rawset(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     rawset(s, idx, s.slot(s.top - 2), 2)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_rawsetp(l: *mut lua_State, idx: c_int, p: *const c_void) -> c_int {
+    let l = crate::core::active::resolve(l);
     rawset(
         unsafe { &mut *l },
         idx,
@@ -211,6 +219,7 @@ mod indexing {
         name: *const c_char,
         ty: *mut c_int,
     ) -> c_int {
+    let l = crate::core::active::resolve(l);
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
             return oom(s);
@@ -223,6 +232,7 @@ mod indexing {
     }
     #[unsafe(no_mangle)]
     unsafe extern "C" fn rs_setfield(l: *mut lua_State, idx: c_int, name: *const c_char) -> c_int {
+    let l = crate::core::active::resolve(l);
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
             return oom(s);
@@ -241,6 +251,7 @@ mod indexing {
         stack: bool,
         ty: *mut c_int,
     ) -> c_int {
+    let l = crate::core::active::resolve(l);
         let s = unsafe { &*l };
         let key = if stack {
             s.slot(s.top - 1)
@@ -256,6 +267,7 @@ mod indexing {
         n: lua_Integer,
         stack: bool,
     ) -> c_int {
+    let l = crate::core::active::resolve(l);
         let s = unsafe { &*l };
         let key = if stack {
             s.slot(s.top - 2)
@@ -276,6 +288,7 @@ mod indexing {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_getmetatable(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let mt = s.metatable(s.value(idx).unwrap_or(TValue::NIL));
     if mt.tt == LUA_TNIL {
@@ -286,6 +299,7 @@ unsafe extern "C" fn lua_getmetatable(l: *mut lua_State, idx: c_int) -> c_int {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_setmetatable(l: *mut lua_State, idx: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let obj = s.value(idx).expect("object index required");
     let mt = s.slot(s.top - 1);

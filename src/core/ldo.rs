@@ -746,6 +746,7 @@ pub(super) unsafe fn finish_call(
 #[cfg(feature = "stack-probe")]
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 unsafe extern "C" fn rs_test_resetci(l: *mut lua_State) -> bool {
+    let l = crate::core::active::resolve(l);
     // SAFETY: synchronous probe. Frames are indices, and only inactive
     // storage may be removed. A failed resize leaves the old block intact.
     let s = unsafe { &mut *l };

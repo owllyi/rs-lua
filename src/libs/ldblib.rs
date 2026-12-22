@@ -132,6 +132,7 @@ fn open(s: &mut lua_State) -> Option<()> {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(super) unsafe extern "C" fn rs_db_open(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if open(s).is_some() { 1 } else { -memory(s) }
 }
@@ -232,7 +233,7 @@ impl Target {
     }
     fn get(self, s: &mut lua_State) -> &mut lua_State {
         match self.other {
-            Some(t) => unsafe { &mut *t },
+            Some(t) => unsafe { &mut *crate::core::active::resolve(t) },
             None => s,
         }
     }
@@ -384,7 +385,21 @@ fn info_table(
     Some(())
 }
 
+// A finalizer can overwrite an ancestor's argument slots via debug.setlocal.
+// Keep independent copies of the target and options for this operation.
+fn rooted_debug(s: &mut lua_State, run: fn(&mut lua_State) -> Results) -> Results {
+    let roots: [TValue; 4] =
+        std::array::from_fn(|i| s.stack_value(i as c_int + 1).unwrap_or(TValue::NIL));
+    let l = ptr::from_mut(s);
+    // SAFETY: only run accesses this state until the synchronous return.
+    unsafe { crate::core::active::scope(l, &roots, || run(&mut *l)) }
+}
+
 fn getinfo(s: &mut lua_State) -> Results {
+    rooted_debug(s, getinfo_inner)
+}
+
+fn getinfo_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let arg = target.arg;
     let func = s.stack_value(arg).filter(|v| v.tt & 15 == LUA_TFUNCTION);
@@ -450,6 +465,8 @@ fn getinfo(s: &mut lua_State) -> Results {
             }
         }
     }
+    // Materializing the option string may have run finalizers.
+    target.check(s, 3)?;
     let source = target.get(s);
     let top = source.top;
     if let Some(f) = func {
@@ -500,6 +517,10 @@ fn named_value(s: &mut lua_State, name: *const c_char) -> Results {
 }
 
 fn getlocal(s: &mut lua_State) -> Results {
+    rooted_debug(s, getlocal_inner)
+}
+
+fn getlocal_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let n = integer(s, target.arg + 1)?;
     if let Some(f) = s
@@ -526,6 +547,10 @@ fn getlocal(s: &mut lua_State) -> Results {
 }
 
 fn setlocal(s: &mut lua_State) -> Results {
+    rooted_debug(s, setlocal_inner)
+}
+
+fn setlocal_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let level = integer(s, target.arg)?;
     let n = integer(s, target.arg + 1)?;
@@ -659,6 +684,10 @@ fn hook_lookup(s: &mut lua_State, key: TValue) -> Option<(TValue, TValue)> {
 }
 
 fn sethook(s: &mut lua_State) -> Results {
+    rooted_debug(s, sethook_inner)
+}
+
+fn sethook_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let arg = target.arg;
     let (hook, mask, count, value) = if s.stack_value(arg).is_none_or(|v| v.tt == LUA_TNIL) {
@@ -691,6 +720,10 @@ fn sethook(s: &mut lua_State) -> Results {
 }
 
 fn gethook(s: &mut lua_State) -> Results {
+    rooted_debug(s, gethook_inner)
+}
+
+fn gethook_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let source = target.get(s);
     let Some(hook) = current_hook(&source.hooks) else {
@@ -725,6 +758,7 @@ fn gethook(s: &mut lua_State) -> Results {
 /// inherit the trigger settings without a Lua hook in the registry yet.
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 unsafe extern "C" fn rs_db_hook(l: *mut lua_State, ar: *const lua_Debug) -> c_int {
+    let l = crate::core::active::resolve(l);
     const EVENTS: [&[u8]; 5] = [b"call", b"return", b"line", b"count", b"tail call"];
     let s = unsafe { &mut *l };
     let Some((table, f)) = hook_lookup(s, s.identity()) else {
@@ -754,6 +788,10 @@ unsafe extern "C" fn rs_db_hook(l: *mut lua_State, ar: *const lua_Debug) -> c_in
 }
 
 fn traceback(s: &mut lua_State) -> Results {
+    rooted_debug(s, traceback_inner)
+}
+
+fn traceback_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let arg = target.arg;
     let msg = match s.stack_value(arg) {
@@ -766,7 +804,7 @@ fn traceback(s: &mut lua_State) -> Results {
     };
     let level = optional_integer(s, arg + 1, c_int::from(target.other.is_none()))?;
     let l = ptr::from_mut(s);
-    let from = target.other.unwrap_or(l);
+    let from = target.other.map(crate::core::active::resolve).unwrap_or(l);
     unsafe { trace::build(l, from, msg.as_ref().map(c_bytes), level)? };
     Ok(1)
 }
@@ -790,6 +828,7 @@ unsafe extern "C" {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 unsafe extern "C" fn rs_db_debug(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     let mut buf = [0 as c_char; 250];
     loop {
         let line = unsafe {
