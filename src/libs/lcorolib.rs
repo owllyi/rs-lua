@@ -75,7 +75,7 @@ unsafe fn thread(l: *mut lua_State, optional: bool) -> Result<*mut lua_State, c_
 
 unsafe fn create(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
     let s = unsafe { &*l };
-    let Some(f) = s.stack_value(1).filter(|v| v.tt & 15 == LUA_TFUNCTION) else {
+    let Some(_) = s.stack_value(1).filter(|v| v.tt & 15 == LUA_TFUNCTION) else {
         return Err(unsafe { type_error(l, 1, b"function") });
     };
     let co = unsafe { rs_newthread_impl(l) };
@@ -83,7 +83,10 @@ unsafe fn create(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
         return Err(LUA_ERRMEM);
     }
     unsafe {
-        (*co).push(f);
+        // luaB_cocreate reads slot 1 after lua_newthread. A finalizer
+        // can replace that slot and release the original function.
+        let entry = (&*l).stack_value(1).unwrap_or(TValue::NIL);
+        (*co).push(entry);
     }
     if wrap {
         let s = unsafe { &mut *l };

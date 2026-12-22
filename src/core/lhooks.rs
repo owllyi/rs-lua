@@ -927,19 +927,32 @@ unsafe fn source_info(ar: *mut lua_Debug, p: Option<&RuntimeProto>) {
     }
 }
 
-fn valid_lines(s: &mut lua_State, p: Option<&RuntimeProto>) -> Option<TValue> {
-    let Some(p) = p else { return Some(TValue::NIL) };
-    let t = s.luaH_new(0, 0)?;
-    let table = unsafe { &mut *t.table()? };
-    let mut line = p.first as c_int;
-    for (pc, &delta) in p.lines.iter().enumerate() {
-        line = if delta == 128 {
-            line_at(p, pc)
-        } else {
-            line.wrapping_add(delta as i8 as c_int)
+fn valid_lines(s: &mut lua_State, f: TValue) -> Option<TValue> {
+    let Some(proto) = prototype(f) else {
+        return Some(TValue::NIL);
+    };
+    let t = s.create_table::<true>(0, 0)?;
+    let table = t.table()?;
+    // The source function is rooted on the inspected stack. Only copy
+    // scalar line information across a possible emergency collection.
+    let (mut line, count, start) = unsafe {
+        let p = &*proto;
+        (p.first as c_int, p.lines.len(), usize::from(is_vararg(p)))
+    };
+    for pc in 0..count {
+        line = unsafe {
+            let p = &*proto;
+            let delta = p.lines[pc];
+            if delta == 128 {
+                line_at(p, pc)
+            } else {
+                line.wrapping_add(delta as i8 as c_int)
+            }
         };
-        if pc != 0 || !is_vararg(p) {
-            table.luaH_setint(s.alloc, line.into(), TValue::boolean(true))?;
+        if pc >= start {
+            // SAFETY: api_set roots the private table before retrying
+            // a failed growth. No table borrow survives that retry.
+            unsafe { s.api_set(table, TValue::integer(line.into()), TValue::boolean(true))? };
         }
     }
     Some(t)
@@ -1035,14 +1048,11 @@ unsafe fn rs_getinfo_impl(
     }
     if push_lines {
         // The '>' form popped its function. Reuse the result slot as
-        // a root while rebuilding the unpublished line table after OOM.
+        // a root while allocating the unpublished line table.
         if !push_function {
             s.push(f);
         }
-        let lines = s.try_alloc(|s| {
-            // SAFETY: the function roots the prototype on both attempts.
-            valid_lines(s, prototype(f).map(|p| unsafe { &*p }))
-        });
+        let lines = valid_lines(s, f);
         if !push_function {
             s.top -= 1;
         }
