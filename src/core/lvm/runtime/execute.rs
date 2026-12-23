@@ -58,7 +58,6 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 }
                 let i = code.fetch().ok_or(LUA_ERRRUN)?;
                 let op = i.op();
-                let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                 macro_rules! reg {
                     ($idx:expr) => {{
                         let index = $idx;
@@ -123,34 +122,39 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }};
                 }
                 match op {
-                    OP_MOVE => StackValue::move_value(reg!(a), reg!(b)),
-                    OP_LOADI => store!(a, TValue::integer(i.sbx())),
-                    OP_LOADF => store!(a, TValue::float(i.sbx() as f64)),
-                    OP_LOADK => store!(a, constant!(i.bx())),
+                    OP_MOVE => StackValue::move_value(reg!(i.a()), reg!(i.b())),
+                    OP_LOADI => store!(i.a(), TValue::integer(i.sbx())),
+                    OP_LOADF => store!(i.a(), TValue::float(i.sbx() as f64)),
+                    OP_LOADK => store!(i.a(), constant!(i.bx())),
                     OP_LOADKX => {
+                        let a = i.a();
                         let n = code.extra().ok_or(LUA_ERRRUN)?;
                         store!(a, constant!(n));
                     }
                     OP_LOADTRUE | OP_LOADFALSE | OP_LFALSESKIP => {
+                        let a = i.a();
                         store!(a, TValue::boolean(op == OP_LOADTRUE));
                         if op == OP_LFALSESKIP {
                             jump!(1);
                         }
                     }
                     OP_LOADNIL => {
+                        let (a, b) = (i.a(), i.b());
                         check(a + b < slots)?;
                         for r in a..=a + b {
                             (*base.add(r)).set_nil();
                         }
                     }
-                    OP_GETUPVAL => store!(a, UpVal::read(capture!(b))),
+                    OP_GETUPVAL => store!(i.a(), UpVal::read(capture!(i.b()))),
                     OP_SETUPVAL => {
+                        let (a, b) = (i.a(), i.b());
                         let cell = capture!(b);
                         let v = read!(a);
                         UpVal::set(cell, v);
                         lgc::upvalue_barrier(l, cell, v);
                     }
                     OP_GETTABUP | OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF => {
+                        let (a, b, c) = (i.a(), i.b(), i.c());
                         let object = if op == OP_GETTABUP {
                             UpVal::read(capture!(b))
                         } else {
@@ -168,6 +172,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         store!(a, value);
                     }
                     OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => {
+                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         let object = if op == OP_SETTABUP {
                             UpVal::read(capture!(a))
                         } else {
@@ -182,6 +187,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         protect!(ltm::luaV_set(l, object, key, value));
                     }
                     OP_NEWTABLE => {
+                        let (a, b, k) = (i.a(), i.b(), i.0 & 0x8000 != 0);
                         let log = b & 63;
                         let extra = code.extra().ok_or(LUA_ERRRUN)?;
                         check(k == (extra != 0))?;
@@ -200,6 +206,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         refresh!();
                     }
                     OP_ADDI..=OP_SHR => {
+                        let (a, b, c) = (i.a(), i.b(), i.c());
                         let x = read!(b);
                         let imm = TValue::integer(c as i64 - 127);
                         let (kind, x, y) = match op {
@@ -224,6 +231,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                     }
                     OP_MMBIN..=OP_MMBINK => {
+                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         let prev = code.previous(2).ok_or(LUA_ERRRUN)?;
                         check(
                             matches!(prev.op(), OP_ADDI..=OP_SHR)
@@ -243,6 +251,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         store!(prev.a(), result);
                     }
                     OP_UNM | OP_BNOT => {
+                        let (a, b) = (i.a(), i.b());
                         let x = read!(b);
                         let result = match luaO_rawarith(op, x, x)
                             .map_err(|msg| ldebug::run_error(l, msg))?
@@ -257,13 +266,15 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         };
                         store!(a, result);
                     }
-                    OP_NOT => store!(a, TValue::boolean(!read!(b).truth())),
+                    OP_NOT => store!(i.a(), TValue::boolean(!read!(i.b()).truth())),
                     OP_LEN => {
+                        let (a, b) = (i.a(), i.b());
                         let obj = read!(b);
                         let v = protect!(ltm::luaV_objlen(l, obj));
                         store!(a, v);
                     }
                     OP_CONCAT => {
+                        let (a, b) = (i.a(), i.b());
                         check(b >= 2 && a + b <= slots)?;
                         save!();
                         (*l).top.ptr = base.add(a + b);
@@ -272,9 +283,11 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         refresh!();
                     }
                     OP_CLOSE => {
+                        let a = i.a();
                         protect!(lfunc::close(l, reg!(a), false));
                     }
                     OP_TBC => {
+                        let a = i.a();
                         protect!(lfunc::mark_close(l, reg!(a)));
                     }
                     OP_JMP => {
@@ -282,6 +295,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         trap = (*ci).state.lua.trap;
                     }
                     OP_EQ..=OP_TESTSET => {
+                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         let cond = match op {
                             OP_EQ => protect!(ltm::luaV_equalobj(l, read!(a), read!(b))),
                             OP_LT | OP_LE => {
@@ -325,6 +339,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                     }
                     OP_CALL | OP_TAILCALL => {
+                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         let func = reg!(a);
                         if b != 0 {
                             check(a + b <= slots)?;
@@ -363,6 +378,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                     }
                     OP_RETURN => {
+                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         check(a <= slots)?;
                         let first = base.add(a);
                         let n = if b == 0 {
@@ -391,6 +407,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         leave!();
                     }
                     OP_RETURN0 | OP_RETURN1 => {
+                        let a = i.a();
                         check((*p).flags & 1 == 0)?;
                         let n = usize::from(op == OP_RETURN1);
                         check(ldo::can_replace(l, (*ci).func.ptr))?;
@@ -403,7 +420,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             let dest = (*ci).func.ptr;
                             let count = match (*ci).wanted() {
                                 LUA_MULTRET => n,
-                                k => k as usize,
+                                wanted => wanted as usize,
                             };
                             check(count <= (*l).stack_last.ptr.offset_from_unsigned(dest))?;
                             if n == 1 {
@@ -421,6 +438,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         leave!();
                     }
                     OP_FORPREP | OP_FORLOOP => {
+                        let a = i.a();
                         let input = [read!(a), read!(a + 1), read!(a + 2)];
                         let prep = op == OP_FORPREP;
                         let step = if prep {
@@ -451,6 +469,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         trap = (*ci).state.lua.trap;
                     }
                     OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP => {
+                        let a = i.a();
                         let mut stage = i;
                         if op == OP_TFORPREP {
                             let control = read!(a + 2);
@@ -480,6 +499,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                     }
                     OP_SETLIST => {
+                        let (a, b, k) = (i.a(), i.b(), i.0 & 0x8000 != 0);
                         let table = read!(a).table().ok_or(LUA_ERRRUN)?;
                         let vb = b & 63;
                         let start = base.add(a + 1);
@@ -505,6 +525,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         refresh!();
                     }
                     OP_CLOSURE => {
+                        let a = i.a();
                         check(a < slots)?;
                         let child = (&(*p).children)
                             .get(i.bx())
@@ -521,14 +542,17 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         refresh!();
                     }
                     OP_VARARG => {
+                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         check(a <= slots && (c == 0 || a + c - 1 <= slots))?;
                         protect!(ltm::get_varargs(l, ci, a, c as i32 - 1, k.then_some(b)));
                     }
                     OP_GETVARG => {
+                        let (a, c) = (i.a(), i.c());
                         let value = ltm::get_vararg(l, ci, read!(c))?;
                         store!(a, value);
                     }
                     OP_ERRNNIL => {
+                        let a = i.a();
                         if read!(a).tt != LUA_TNIL {
                             save!();
                             (*l).top.ptr = (*ci).top.ptr;
