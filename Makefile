@@ -948,7 +948,7 @@ check-api-matrix:
 .PHONY: check-base-frames
 check-base-frames: full
 	mkdir -p target/base
-	set -eu; for test in tail_preflight ancestor_access debug_thread_retry upvalue_relocation thread_storage resume_oom hook_grants hook_reserve hook_returns hook_error y_hooks; do \
+	set -eu; for test in closure_storage tail_preflight ancestor_access debug_thread_retry upvalue_relocation thread_storage resume_oom hook_grants hook_reserve hook_returns hook_error y_hooks; do \
 	  $(CC) -std=c11 -Wall -Wextra -Werror -O2 -I"$(LUA_SRC)" tests/c/$$test.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/base/official; \
 	  $(CC) $(HOST_FLAGS) -DRS_LUA_FULL tests/c/$$test.c $(RSLIB) $(LDLIBS) -o target/base/rust; \
 	  target/base/official >target/base/$$test.c.out; \
