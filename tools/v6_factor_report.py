@@ -24,6 +24,10 @@ GROUPS = {
     "decoder": (("c", "v5", "v6", "assumed", "checked"), (6601, 6602), [
         (host, base) for host in ("assumed", "checked") for base in ("v6", "v5", "c")
     ] + [("assumed", "checked")]),
+    "boundary": (("c", "v5", "v6", "split", "narrow", "precall", "effects"), (6901, 6902), [
+        (host, base) for host in ("split", "narrow", "precall", "effects")
+        for base in ("v6", "v5", "c")
+    ]),
     "ownership": (("c", "v5", "v6", "primary", "frame"), (6801, 6802), [
         (host, base) for host in ("primary", "frame") for base in ("v6", "v5", "c")
     ] + [("frame", "primary")]),
