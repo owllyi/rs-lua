@@ -32,11 +32,19 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
     unsafe {
         let mut trap = (*l).hookmask;
         let mut ci = (*l).ci;
+        let mut installed = false;
         'frame: loop {
             check(!ci.is_null() && (*ci).is_lua())?;
             let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
             let p = (*cl).prototype;
-            let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+            // Only direct Lua calls arrive immediately from Target::install.
+            // External entry and returns must validate the saved continuation.
+            let mut code = if installed {
+                debug_assert_eq!((*ci).state.lua.savedpc, (*p).code.as_ptr());
+                Code::start(&(*p).code)
+            } else {
+                Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?
+            };
             if trap != 0 {
                 trap = lhooks::tracecall(l, ci)?;
             }
@@ -125,6 +133,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         ci = (*ci).previous;
                         debug_assert_eq!(ci, (*l).ci);
                         trap = (*ci).state.lua.trap;
+                        installed = false;
                         continue 'frame;
                     }};
                 }
@@ -397,6 +406,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                                 ci = next;
                                 debug_assert_eq!(ci, (*l).ci);
                                 trap = (*l).hookmask;
+                                installed = true;
                                 continue 'frame;
                             }
                             Call::Host(_) => refresh!(),
@@ -420,6 +430,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             Call::Lua(next) => {
                                 debug_assert_eq!(ci, next);
                                 trap = (*l).hookmask;
+                                installed = true;
                                 continue 'frame;
                             }
                             Call::Host(n) => {
