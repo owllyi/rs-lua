@@ -194,10 +194,12 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     s.calls.ci().set_pc(pc)
                 };
             }
+            // lvm.c uses ci->top for protection. A suspended hook may
+            // have extended it without enlarging the legal operand window.
             macro_rules! savestate {
                 () => {{
                     savepc!();
-                    s.top = limit;
+                    s.top = ci.reserved_top();
                 }};
             }
             macro_rules! reg {
@@ -390,7 +392,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     let count = if n == 0 {
                         s.top.checked_sub(a + 1).ok_or_else(|| badpc(s))?
                     } else if a + n < limit {
-                        s.top = limit;
+                        s.top = ci.reserved_top();
                         n
                     } else {
                         return Err(badpc(s));
