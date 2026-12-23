@@ -37,11 +37,7 @@ fn store(s: &mut lua_State, table: TValue, key: TValue, value: TValue) -> Option
     // SAFETY: the owner is reachable from the caller's stack and api_set
     // roots both operands across a possible emergency collection.
     let ptr = table.table()?;
-    let inserted =
-        key.tt == LUA_VSHRSTR | 64 && unsafe { (*ptr).insert_short_home(s.alloc, key, value) };
-    if !inserted {
-        unsafe { s.api_set(ptr, key, value) }?;
-    }
+    unsafe { s.api_set(ptr, key, value) }?;
     s.heap.barrier(key);
     s.heap.barrier(value);
     Some(())

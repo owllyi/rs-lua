@@ -195,6 +195,18 @@ impl lua_State {
         }
         Some(())
     }
+    // fasttm is used only on tables. Other types consult their global
+    // metatable directly and do not populate a table's absence bits.
+    fn index_tm(&self, obj: TValue, event: usize) -> Option<TValue> {
+        if obj.table().is_none() {
+            return self.luaT_gettmbyobj(obj, event);
+        }
+        let mt = self.metatable(obj).table()?;
+        // SAFETY: mt is attached to the current target. This probe neither
+        // allocates nor calls Lua. Only the copied result escapes.
+        unsafe { (*mt).index_method(event, self.heap.tm_names[event]) }
+    }
+
     #[inline]
     pub fn luaT_gettmbyobj(&self, obj: TValue, event: usize) -> Option<TValue> {
         let mt = self.metatable(obj).table()?;
@@ -247,16 +259,11 @@ fn index_error(s: &mut lua_State, obj: TValue, direct: bool) -> c_int {
     type_error(s, obj, b"index", direct.then_some(Operand::Index))
 }
 
-// No allocation or callback. Missing keys on tables with a metatable
-// still need the ordinary __index lookup.
+// luaV_fastget returns a miss for nil even without a metatable. The
+// caller publishes PC and top before entering the finish routine.
 pub(super) fn luaV_fastget(obj: TValue, key: TValue) -> Option<TValue> {
-    let t = obj.table()?;
-    let v = if key.tt == (LUA_VSHRSTR | 64) {
-        unsafe { (*t).luaH_getshort(key) }
-    } else {
-        raw_get(t, key)
-    };
-    (v.tt != LUA_TNIL || unsafe { !(*t).has_metatable() }).then_some(v)
+    let v = raw_get(obj.table()?, key);
+    (v.tt != LUA_TNIL).then_some(v)
 }
 
 #[inline]
@@ -265,12 +272,12 @@ pub unsafe fn luaV_get(l: *mut lua_State, obj: TValue, key: TValue) -> Result<TV
         count_vm!(GetHit);
         return Ok(v);
     }
-    unsafe { luaV_getmiss(l, obj, key) }
+    // SAFETY: the caller roots the object and key across any method.
+    unsafe { luaV_finishget(l, obj, key) }
 }
-#[inline]
-pub(super) unsafe fn luaV_getmiss(
+pub(super) unsafe fn luaV_finishget(
     l: *mut lua_State,
-    obj: TValue,
+    mut obj: TValue,
     key: TValue,
 ) -> Result<TValue, c_int> {
     count_vm!(GetMiss);
@@ -278,13 +285,10 @@ pub(super) unsafe fn luaV_getmiss(
     if obj.string().is_some() {
         count_vm!(StringIndex);
     }
-    unsafe { luaV_finishget(l, obj, key) }
-}
-unsafe fn luaV_finishget(l: *mut lua_State, mut obj: TValue, key: TValue) -> Result<TValue, c_int> {
     for depth in 0..MAXTAGLOOP {
         let t = obj.table();
         let s = unsafe { &mut *l };
-        let Some(tm) = s.luaT_gettmbyobj(obj, TM_INDEX) else {
+        let Some(tm) = s.index_tm(obj, TM_INDEX) else {
             if t.is_some() {
                 return Ok(TValue::NIL);
             }
@@ -295,16 +299,11 @@ unsafe fn luaV_finishget(l: *mut lua_State, mut obj: TValue, key: TValue) -> Res
             return unsafe { luaT_callTM(l, tm, &[obj, key], true) };
         }
         obj = tm;
-        if let Some(t) = obj.table() {
+        if obj.table().is_some() {
             count_vm!(TableIndex);
-            let v = if key.tt == (LUA_VSHRSTR | 64) {
-                unsafe { (*t).luaH_getshort(key) }
-            } else {
-                raw_get(t, key)
-            };
-            if v.tt != LUA_TNIL {
-                return Ok(v);
-            }
+        }
+        if let Some(v) = luaV_fastget(obj, key) {
+            return Ok(v);
         }
     }
     Err(error(
@@ -365,48 +364,33 @@ pub(crate) unsafe fn luaV_set_mode<const RECOVER: bool>(
         count_vm!(SetHit);
         return Ok(());
     }
-    count_vm!(SetMiss);
+    // SAFETY: the caller preserves the operands and retry contract.
     unsafe { luaV_finishset::<RECOVER>(l, obj, key, value) }
 }
 
-pub(super) fn luaV_arrayset(s: &mut lua_State, obj: TValue, k: i64, value: TValue) -> bool {
-    // SAFETY: both operands are rooted and the non-allocating update
-    // checks bounds and __newindex before changing the array.
-    if let Some(t) = obj.table()
-        && unsafe { (*t).update_array(s.alloc, k, value) }
-    {
-        s.heap.barrier(value);
-        return true;
+// lvm.h luaV_fastset and luaV_finishfastset. No allocation or callback.
+// Only a new short-key insertion can add a key edge in this step.
+pub(super) fn luaV_fastset(s: &mut lua_State, obj: TValue, key: TValue, value: TValue) -> bool {
+    use super::ltable::SetResult;
+    let Some(t) = obj.table() else { return false };
+    // SAFETY: the live target has exclusive access during this probe.
+    // A miss does not modify any slot. Release the borrow before marking.
+    match unsafe { (*t).luaH_pset(s.alloc, key, value) } {
+        SetResult::Miss => return false,
+        SetResult::Inserted => s.heap.barrier(key),
+        SetResult::Updated => {}
     }
-    false
+    s.heap.barrier(value);
+    true
 }
 
-// Update existing slots or plain array holes. Failure leaves the table unchanged.
-// Both paths preserve the generational and incremental write barriers.
-pub(super) fn luaV_fastset(s: &mut lua_State, obj: TValue, key: TValue, value: TValue) -> bool {
-    if let Some(k) = key.as_integer() {
-        return luaV_arrayset(s, obj, k, value);
-    }
-    if key.tt == (LUA_VSHRSTR | 64)
-        && let Some(t) = obj.table()
-    {
-        if !unsafe { (*t).update_short(s.alloc, key, value) } {
-            if !unsafe { (*t).insert_short_home(s.alloc, key, value) } {
-                return false;
-            }
-            s.heap.barrier(key);
-        }
-        s.heap.barrier(value);
-        return true;
-    }
-    false
-}
-unsafe fn luaV_finishset<const RECOVER: bool>(
+pub(super) unsafe fn luaV_finishset<const RECOVER: bool>(
     l: *mut lua_State,
     mut obj: TValue,
     key: TValue,
     value: TValue,
 ) -> Result<(), c_int> {
+    count_vm!(SetMiss);
     let put = if RECOVER {
         super::lapi::api_raw_put
     } else {
@@ -415,25 +399,26 @@ unsafe fn luaV_finishset<const RECOVER: bool>(
     for depth in 0..MAXTAGLOOP {
         let s = unsafe { &mut *l };
         let t = obj.table();
-        if let Some(t) = t
-            // A short key on the original table already missed update_short.
-            // Recheck after following a table-valued __newindex.
-            && (unsafe { !(*t).has_metatable() }
-                || ((depth != 0 || key.tt != (LUA_VSHRSTR | 64)) && raw_get(t, key).tt != LUA_TNIL))
-        {
-            return put(s, t, key, value);
-        }
-        let Some(tm) = s.luaT_gettmbyobj(obj, TM_NEWINDEX) else {
+        let Some(tm) = s.index_tm(obj, TM_NEWINDEX) else {
             if let Some(t) = t {
+                // api_set anchors the forwarded target, key and value before
+                // any retry. A weak metatable may be its only other owner.
                 return put(s, t, key, value);
             }
             return Err(index_error(s, obj, depth == 0));
         };
         if tm.tt & 15 == LUA_TFUNCTION {
+            // SAFETY: the method and arguments are copied to the active
+            // stack before entry. Never replay a callback after a yield.
             unsafe { luaT_callTM(l, tm, &[obj, key, value], false) }?;
             return Ok(());
         }
         obj = tm;
+        // lvm.c luaV_finishset probes the next table in THIS iteration.
+        // The loop bound counts metamethod lookups, not raw writes.
+        if luaV_fastset(s, obj, key, value) {
+            return Ok(());
+        }
     }
     Err(error(
         unsafe { &mut *l },

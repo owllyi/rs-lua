@@ -312,7 +312,6 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     s.write_upval(u, s.slot(a)).ok_or_else(|| badpc(s))?;
                 }
                 OP_GETTABUP | OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF => {
-                    savestate!();
                     let object = if op == OP_GETTABUP { up!(b) } else { reg!(b) };
                     let key = match op {
                         OP_GETI => TValue::integer(c as i64),
@@ -321,14 +320,22 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     };
                     if op == OP_SELF {
                         if a + 1 >= limit {
-                            return Err(bad(s));
+                            return Err(badpc(s));
                         }
+                        // Preserve the original receiver before __index can yield.
                         s.put(a + 1, object);
                     }
-                    write!(unsafe { luaV_get(l, object, key)? });
+                    if let Some(v) = luaV_fastget(object, key) {
+                        count_vm!(GetHit);
+                        s.put(a, v);
+                    } else {
+                        savestate!();
+                        // SAFETY: registers, captures and constants remain
+                        // rooted. write! reloads storage after a callback.
+                        write!(unsafe { luaV_finishget(l, object, key)? });
+                    }
                 }
                 OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => {
-                    savestate!();
                     let object = if op == OP_SETTABUP {
                         up!(i.a())
                     } else {
@@ -340,7 +347,14 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                         _ => constant!(b),
                     };
                     let value = if k { constant!(c) } else { reg!(c) };
-                    unsafe { luaV_set_mode::<true>(l, object, key, value)? }
+                    if luaV_fastset(s, object, key, value) {
+                        count_vm!(SetHit);
+                    } else {
+                        savestate!();
+                        // SAFETY: the published window roots all operands.
+                        // No pointer into a table survives a retry or Lua call.
+                        unsafe { luaV_finishset::<true>(l, object, key, value)? }
+                    }
                 }
                 OP_NEWTABLE => {
                     let log = b & 63;

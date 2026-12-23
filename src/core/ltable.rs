@@ -82,6 +82,21 @@ pub(crate) struct Table {
     nodes: *mut Node,
 }
 
+// Valid only for the current non-allocating operation on this table.
+// A pending key retains its identity for next until collection visits it.
+enum WriteSlot {
+    Array(usize),
+    Occupied(usize),
+    Deleted(usize, TValue),
+    Absent,
+}
+
+pub(super) enum SetResult {
+    Updated,
+    Inserted,
+    Miss,
+}
+
 impl TValue {
     #[inline]
     pub(super) fn table_or_nil(p: *mut Table) -> Self {
@@ -513,62 +528,66 @@ impl Table {
         self.findshort(key)
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
     }
-    // In-place array writes cannot allocate. Missing keys on a table
-    // with a metatable still need the normal __newindex lookup.
-    pub fn update_array(&mut self, alloc: Allocator, k: i64, value: TValue) -> bool {
-        let i = (k as usize).wrapping_sub(1);
-        if i >= self.asize() || (self.has_metatable() && self.array_get(i).tt == LUA_TNIL) {
-            return false;
+    // ltm.h checknoTM. Consult only the absence bit here. A cold
+    // metatable lookup belongs to the next luaV_finishset iteration.
+    fn no_newindex(&self) -> bool {
+        if self.metatable.is_null() {
+            return true;
         }
-        unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), value) };
-        self.array_put(i, value);
-        true
-    }
-    // Only a never-used main node proves absence without walking links.
-    // A metatable can intercept a missing key, even on nil assignment.
-    pub(super) fn insert_short_home(
-        &mut self,
-        alloc: Allocator,
-        key: TValue,
-        value: TValue,
-    ) -> bool {
-        if self.has_metatable() || self.capacity() == 0 || value.tt == LUA_TNIL {
-            return false;
-        }
-        let pos = key.string_key_hash() as usize & (self.capacity() - 1);
-        if self.node(pos).keytt != LUA_TNIL {
-            return false;
-        }
-        self.remember(alloc, key, value);
-        // SAFETY: the masked index belongs to this allocation and an
-        // unused node has no outgoing link. No resize or GC can intervene.
-        unsafe {
-            self.nodes.add(pos).write(Node {
-                key: key.value,
-                keytt: key.tt,
-                value: value.value,
-                tt: value.tt,
-                link: 0,
-            });
-        }
-        count_vm!(ShortInsert);
-        true
+        let mt = if std::ptr::eq(self, self.metatable) {
+            self
+        } else {
+            // SAFETY: a table keeps its metatable alive. This read ends
+            // before a slot is changed, and cannot invoke the collector.
+            unsafe { &*self.metatable }
+        };
+        mt.gc.index_absent(super::ltm::TM_NEWINDEX)
     }
 
-    pub fn update_short(&mut self, alloc: Allocator, key: TValue, value: TValue) -> bool {
-        let Some(p) = self.findshort(key) else {
-            return false;
-        };
-        unsafe {
-            alloc.remember_write(std::ptr::from_mut(self).cast(), value);
-            (*p).value = value.value;
-            (*p).tt = value.tt;
-            if value.tt == LUA_TNIL {
-                (*p).keytt |= DEAD;
-            }
+    pub(super) fn index_method(&self, event: usize, name: TValue) -> Option<TValue> {
+        if self.gc.index_absent(event) {
+            return None;
         }
-        count_vm!(ShortUpdate);
-        true
+        let method = self.luaH_getshort(name);
+        if method.tt == LUA_TNIL {
+            self.gc.remember_index_miss(event);
+            None
+        } else {
+            Some(method)
+        }
+    }
+
+    // ltable.c luaH_pset and ltable.h luaH_fastseti. This operation
+    // cannot allocate, call Lua or retain a slot past a failed probe.
+    pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+        let key = key.normalize_key();
+        let slot = self.write_slot(key);
+        match slot {
+            WriteSlot::Array(i) if self.array_get(i).tt != LUA_TNIL || self.no_newindex() => {
+                self.write_array(alloc, i, value);
+                SetResult::Updated
+            }
+            WriteSlot::Occupied(i) => {
+                self.write_node(alloc, i, value);
+                if key.tt == LUA_VSHRSTR | 64 {
+                    count_vm!(ShortUpdate);
+                }
+                SetResult::Updated
+            }
+            _ if key.tt == LUA_VSHRSTR | 64 && self.no_newindex() => {
+                if value.tt == LUA_TNIL {
+                    return SetResult::Updated;
+                }
+                if matches!(slot, WriteSlot::Absent) && self.insert_key(alloc, key, value) {
+                    self.gc.invalidate_index_flags();
+                    count_vm!(ShortInsert);
+                    SetResult::Inserted
+                } else {
+                    SetResult::Miss
+                }
+            }
+            _ => SetResult::Miss,
+        }
     }
 
     pub fn luaH_get(&self, k: TValue) -> TValue {
@@ -749,82 +768,99 @@ impl Table {
         }
     }
 
-    // A completed write returns None. Otherwise no value changed and the
-    // caller must reserve the two blocks before committing the new entry.
-    fn assign(&mut self, alloc: Allocator, k: TValue, v: TValue) -> Option<Growth> {
-        let index = k.array_index();
-        if let Some(i) = index
+    fn write_slot(&self, key: TValue) -> WriteSlot {
+        if let Some(i) = key.array_index()
             && i < self.asize()
         {
-            unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), v) };
-            self.array_put(i, v);
-        } else {
-            if self.capacity() != 0 {
-                // Keep the home index through the lookup. There is no
-                // callback or rehash before the in-place insertion.
-                let home = self.main(k);
-                let mut pos = home;
-                let mut deleted = None;
-                loop {
-                    let node = self.node(pos);
-                    if node.live() {
-                        let same = if node.keytt == (LUA_VSHRSTR | 64) && k.tt == node.keytt {
-                            unsafe { node.key.p == k.value.p }
-                        } else {
-                            node.key().raw_equal(k)
-                        };
-                        if same {
-                            unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), v) };
-                            let slot = unsafe { &mut *self.nodes.add(pos) };
-                            slot.value = v.value;
-                            slot.tt = v.tt;
-                            if v.tt == LUA_TNIL {
-                                slot.keytt |= DEAD;
-                            }
-                            return None;
-                        }
-                    } else if let Some(old) = node.pending_key()
-                        && old.raw_equal(k)
-                    {
-                        deleted = Some((pos, old));
-                    }
-                    if node.link == 0 {
-                        break;
-                    }
-                    pos = node.link as usize - 1;
+            return WriteSlot::Array(i);
+        }
+        if self.capacity() == 0 {
+            return WriteSlot::Absent;
+        }
+        let mut pos = self.main(key);
+        let mut deleted = WriteSlot::Absent;
+        loop {
+            let node = self.node(pos);
+            if node.live() {
+                if node.key().raw_equal(key) {
+                    return WriteSlot::Occupied(pos);
                 }
-                // Reuse this key's exact tombstone. A second deletion must
-                // leave next with only one possible continuation position.
-                if let Some((i, old)) = deleted {
-                    if v.tt == LUA_TNIL {
-                        return None;
-                    }
-                    // A write before collection preserves the original
-                    // key, including the storage of equal long strings.
-                    self.remember(alloc, old, v);
-                    let slot = unsafe { &mut *self.nodes.add(i) };
-                    slot.keytt = old.tt;
-                    slot.value = v.value;
-                    slot.tt = v.tt;
-                    return None;
-                }
-                if v.tt == LUA_TNIL {
-                    return None;
-                }
-                if !self.node(home).live() || self.free_slot(false).is_some() {
-                    self.remember(alloc, k, v);
-                    self.insert_at(home, k, v);
-                    return None;
-                }
+            } else if let Some(old) = node.pending_key()
+                && old.raw_equal(key)
+            {
+                deleted = WriteSlot::Deleted(pos, old);
             }
-            if v.tt != LUA_TNIL {
-                return Some(self.growth(k));
+            if node.link == 0 {
+                return deleted;
+            }
+            pos = node.link as usize - 1;
+        }
+    }
+
+    fn write_array(&mut self, alloc: Allocator, i: usize, value: TValue) {
+        // SAFETY: i was checked against this array. No collection or resize
+        // occurs between write_slot and this store.
+        unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), value) };
+        self.array_put(i, value);
+    }
+
+    fn write_node(&mut self, alloc: Allocator, i: usize, value: TValue) {
+        // SAFETY: i is the occupied node found on this table. Marking the
+        // owner does not move its nodes or invalidate the traversal link.
+        unsafe {
+            alloc.remember_write(std::ptr::from_mut(self).cast(), value);
+            let slot = &mut *self.nodes.add(i);
+            slot.value = value.value;
+            slot.tt = value.tt;
+            if value.tt == LUA_TNIL {
+                slot.keytt |= DEAD;
             }
         }
+    }
+
+    // Equivalent to insertkey. Only absent keys may enter here. Collision
+    // handling uses the same chain relocation for raw and ordinary writes.
+    fn insert_key(&mut self, alloc: Allocator, key: TValue, value: TValue) -> bool {
+        if self.capacity() == 0 {
+            return false;
+        }
+        let home = self.main(key);
+        if self.node(home).live() && self.free_slot(false).is_none() {
+            return false;
+        }
+        self.remember(alloc, key, value);
+        self.insert_at(home, key, value);
+        true
+    }
+
+    // Resolve the destination afresh on raw writes and after a miss. No
+    // speculative position survives an insertion, allocation or callback.
+    fn assign(&mut self, alloc: Allocator, k: TValue, v: TValue) -> Option<Growth> {
+        match self.write_slot(k) {
+            WriteSlot::Array(i) => self.write_array(alloc, i, v),
+            WriteSlot::Occupied(i) => self.write_node(alloc, i, v),
+            WriteSlot::Deleted(i, old) if v.tt != LUA_TNIL => {
+                // Retain the original key, including the storage of equal
+                // long strings. There is only one continuation for next.
+                self.remember(alloc, old, v);
+                // SAFETY: the pending key is still live and was matched
+                // before any allocation. Only the tag and value change.
+                let slot = unsafe { &mut *self.nodes.add(i) };
+                slot.keytt = old.tt;
+                slot.value = v.value;
+                slot.tt = v.tt;
+            }
+            WriteSlot::Absent if v.tt != LUA_TNIL && !self.insert_key(alloc, k, v) => {
+                return Some(self.growth(k));
+            }
+            _ => {}
+        }
+        self.gc.invalidate_index_flags();
         None
     }
 
     fn commit_new(&mut self, alloc: Allocator, k: TValue, v: TValue) {
+        self.gc.invalidate_index_flags();
         // A completed rehash resets the hint even when the array size
         // stays the same. A failed allocation leaves the old hint intact.
         if self.asize() != 0 {
