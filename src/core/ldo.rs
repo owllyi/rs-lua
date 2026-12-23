@@ -20,13 +20,30 @@ pub(crate) struct CallInfo {
     slots: u8,
     // OP_CALL C field. The separate host activation owns API result counts.
     results: u8,
-    pub tail: bool,
+    callstatus: u8,
     pub extraargs: u8,
 }
 
 const _: () = assert!(super::lstate::LUAI_MAXSTACK + 1024 < u32::MAX as usize);
 
 impl CallInfo {
+    // lstate.h CIST_TAIL and CIST_HOOKYIELD belong to the activation.
+    // Keep them in one byte, preserving the frame layout on LP64.
+    const TAIL: u8 = 1;
+    const HOOKYIELD: u8 = 2;
+
+    pub(super) fn tail(&self) -> bool {
+        self.callstatus & Self::TAIL != 0
+    }
+    pub(super) fn mark_hook_yield(&mut self) {
+        self.callstatus |= Self::HOOKYIELD;
+    }
+    pub(super) fn take_hook_yield(&mut self) -> bool {
+        let yielded = self.callstatus & Self::HOOKYIELD != 0;
+        self.callstatus &= !Self::HOOKYIELD;
+        yielded
+    }
+
     pub(super) fn host(func: usize, extraargs: u8) -> Self {
         Self {
             func: func as u32,
@@ -875,7 +892,7 @@ pub(super) fn luaD_pretailcall(
         base: base as u32,
         slots: layout.slots,
         results: ci.results,
-        tail: true,
+        callstatus: ci.callstatus | CallInfo::TAIL,
         extraargs: ci.extraargs,
         ..CallInfo::default()
     };

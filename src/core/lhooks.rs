@@ -129,9 +129,6 @@ impl Transfer {
 #[repr(C)]
 pub(crate) struct Hooks {
     mask: u8,
-    // Absolute line of oldpc in this activation. A negative value means
-    // that the next changed line must be decoded from its prototype.
-    oldline: c_int,
     hook: Option<Hook>,
     period: c_int,
     remaining: c_int,
@@ -146,7 +143,6 @@ pub(crate) struct Hooks {
 impl Hooks {
     fn reset_line(&mut self, pc: usize) {
         self.oldpc = pc as u32;
-        self.oldline = -1;
     }
 
     pub(super) fn in_lua_hook(&self, level: usize, ci: CallInfo) -> bool {
@@ -168,14 +164,6 @@ impl Hooks {
         }
     }
 
-    pub(super) fn resume_hook(&mut self) {
-        if self.mask & MASKCOUNT != 0 {
-            self.remaining = self.remaining.wrapping_sub(1);
-            if self.remaining == 0 {
-                self.remaining = self.period;
-            }
-        }
-    }
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn child(&self) -> Self {
         Self {
@@ -209,7 +197,6 @@ pub(crate) fn install_hook(hooks: &mut Hooks, f: Option<Hook>, mask: c_int, coun
     hooks.mask = if hooks.hook.is_some() { mask as u8 } else { 0 };
     hooks.period = count;
     hooks.remaining = count;
-    hooks.oldline = -1;
 }
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
@@ -340,19 +327,24 @@ pub(super) unsafe fn call_c(
 
 #[cold]
 pub(super) unsafe fn tracecall(l: *mut lua_State, p: *const RuntimeProto) -> Result<(), c_int> {
+    // SAFETY: the active slot roots the closure. Copy the metadata and
+    // saved offset before dispatch. The callback can move either stack.
     let s = unsafe { &mut *l };
     let ci = s.calls.frame();
-    let (limit, tail) = (ci.limit(), ci.tail);
-    if s.hooks.enabled() {
-        let start = usize::from(is_vararg(unsafe { &*p }));
-        s.calls.ci().set_pc(start + 1);
-        s.hooks.reset_line(start);
-        if s.hooks.calls() {
-            let event = if tail { TAILCALL } else { CALL };
-            unsafe { dispatch(l, event, -1, 1, usize::from((*p).params))? };
-            // A non-variadic function can receive more arguments than slots.
-            unsafe { (*l).top = limit };
-        }
+    let vararg = is_vararg(unsafe { &*p });
+    s.hooks.reset_line(0);
+    if s.hooks.calls() {
+        let event = if ci.tail() { TAILCALL } else { CALL };
+        let params = unsafe { (*p).params };
+        s.calls.ci().set_pc(ci.pc() + 1);
+        // SAFETY: dispatch protects the entire register window and restores
+        // the original top. Only restore the PC after a successful hook.
+        unsafe { dispatch(l, event, -1, 1, usize::from(params))? };
+        unsafe { (*l).calls.ci().set_pc(ci.pc()) };
+    }
+    if vararg {
+        // SAFETY: the same activation is current after hook return.
+        unsafe { (*l).hooks.reset_line(1) };
     }
     Ok(())
 }
@@ -388,33 +380,16 @@ fn line_delta(lines: &[u8], old: usize, pc: usize) -> Option<c_int> {
     Some(sum)
 }
 
-#[inline]
-fn event_line(p: &RuntimeProto, old: usize, oldline: c_int, pc: usize) -> Option<c_int> {
-    // Backward jumps are observable even in a stripped prototype.
-    if pc <= old {
-        return Some(line_at(p, pc));
-    }
+// ldebug.c changedline. The line cursor is an offset, never a cached
+// line number from a possibly different function or callback.
+fn changed_line(p: &RuntimeProto, old: usize, pc: usize) -> bool {
     if p.lines.is_empty() {
-        return None;
+        return false;
     }
     if let Some(delta) = line_delta(&p.lines, old, pc) {
-        if delta == 0 {
-            return None;
-        }
-        if oldline >= 0
-            && let Some(line) = oldline.checked_add(delta)
-            && line >= 0
-        {
-            return Some(line);
-        }
+        return delta != 0;
     }
-    let previous = if oldline >= 0 {
-        oldline
-    } else {
-        line_at(p, old)
-    };
-    let line = line_at(p, pc);
-    (line != previous).then_some(line)
+    line_at(p, old) != line_at(p, pc)
 }
 
 // Like luaP_isIT, preserve the live result boundary of an open call.
@@ -427,70 +402,63 @@ pub(super) fn uses_top(i: Instruction) -> bool {
     }
 }
 
-/// Called for observable opcodes, before executing their bodies. Inline
-/// operands (EXTRAARG, paired jumps) are never fetched by the VM loop.
-#[cold]
-#[inline(never)]
+/// ldebug.c luaG_traceexec. Called before consuming the instruction.
+/// VARARGPREP is traced only through its deferred call event.
 pub(super) unsafe fn trace(
     l: *mut lua_State,
     proto: *const RuntimeProto,
     pc: usize,
     instruction: Instruction,
 ) -> Result<(), c_int> {
-    let h = unsafe { &mut (*l).hooks };
-    if instruction.op() == OP_VARARGPREP {
-        return Ok(());
-    }
-    let mask = h.mask;
-    let mut counted = false;
-    if mask & MASKCOUNT != 0 {
-        h.remaining = h.remaining.wrapping_sub(1);
-        if h.remaining == 0 {
-            counted = true;
-            h.remaining = h.period;
-        } else if mask & MASKLINE == 0 {
-            // The VM publishes the next PC immediately after trace returns.
-            return Ok(());
-        }
-    }
-    // Instructions in a Lua hook consume counts, but hooks cannot nest.
-    // Keep the line cursor current without decoding an unobservable line.
-    if h.active.is_some() {
-        if mask & MASKLINE != 0 {
-            h.reset_line(pc);
-        }
-        return Ok(());
-    }
-    // luaG_traceexec publishes ci->top for instructions without an
-    // open input, even when extra arguments extend beyond the frame.
+    // SAFETY: l is active and pc was bounded by the immutable prototype.
+    // Publish the next PC even if no callback will fire on this fetch.
     let s = unsafe { &mut *l };
+    let mask = s.hooks.mask;
     s.calls.ci().set_pc(pc + 1);
+    let counted = if mask & MASKCOUNT != 0 {
+        s.hooks.remaining = s.hooks.remaining.wrapping_sub(1);
+        s.hooks.remaining == 0
+    } else {
+        false
+    };
+    if counted {
+        s.hooks.remaining = s.hooks.period;
+    } else if mask & MASKLINE == 0 {
+        return Ok(());
+    }
+    // A changed count period can defer this point across several fetches,
+    // even across an intervening nested call. Only this frame owns the skip.
+    if s.calls.ci().take_hook_yield() {
+        return Ok(());
+    }
     if !uses_top(instruction) {
         s.top = s.calls.frame().visible_top();
     }
     if counted {
+        // SAFETY: no state reference or stack pointer crosses the callback.
         unsafe { dispatch(l, COUNT, -1, 0, 0)? };
     }
     if mask & MASKLINE != 0 {
+        // SAFETY: the frame roots the immutable prototype. Reload oldpc
+        // after the count hook, which may have executed other Lua functions.
         let p = unsafe { &*proto };
-        let h = unsafe { &mut (*l).hooks };
-        if h.oldpc as usize >= p.code.len() {
-            h.reset_line(0);
-        }
-        if let Some(line) = event_line(p, h.oldpc as usize, h.oldline, pc) {
+        let old = unsafe { (*l).hooks.oldpc as usize };
+        let old = if old < p.code.len() { old } else { 0 };
+        if pc <= old || changed_line(p, old, pc) {
+            let line = line_at(p, pc);
+            // SAFETY: line is copied and the activation remains rooted.
             unsafe { dispatch(l, LINE, line, 0, 0)? };
-            unsafe { (*l).hooks.oldline = line };
         }
-        unsafe { (*l).hooks.oldpc = pc as u32 };
+        // SAFETY: dispatch returned normally to this same frame.
+        unsafe { (*l).hooks.reset_line(pc) };
     }
+    // SAFETY: reacquire the state after both potential callbacks.
     let s = unsafe { &mut *l };
-    if s.co.hook_yield {
-        if !uses_top(instruction) && s.top < s.calls.frame().visible_top() {
-            s.top = s.calls.frame().visible_top();
-        }
+    if s.co.hook_yield && s.hooks.active.is_none() {
         if counted {
             s.hooks.remaining = 1;
         }
+        s.calls.ci().mark_hook_yield();
         return Err(LUA_YIELD);
     }
     Ok(())
@@ -697,7 +665,7 @@ fn object_name(p: &RuntimeProto, pc: usize, reg: usize) -> Option<Name> {
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 fn call_name(s: &lua_State, index: usize, ci: CallInfo) -> Option<Name> {
-    if ci.tail {
+    if ci.tail() {
         return None;
     }
     if ci.func() == s.hooks.finalizer as usize && ci.func() != 0 {
@@ -955,7 +923,7 @@ unsafe fn rs_getinfo_impl(
                     (*ar).isvararg = p.is_none_or(is_vararg) as c_char;
                 }
                 b't' => {
-                    (*ar).istailcall = active.is_some_and(|(_, ci)| ci.tail) as c_char;
+                    (*ar).istailcall = active.is_some_and(|(_, ci)| ci.tail()) as c_char;
                     (*ar).extraargs = active.map_or(0, |(_, ci)| ci.extraargs);
                 }
                 b'r' => {

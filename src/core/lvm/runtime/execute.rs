@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering::Relaxed;
 pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> Result<usize, c_int> {
     // SAFETY: luaD_precall_lua installed this rooted activation. Only the
     // depth is carried into the interpreter. No frame pointer escapes.
-    unsafe { run(l, (*l).calls.len(), false, true) }
+    unsafe { run(l, (*l).calls.len(), true) }
 }
 
 #[inline]
@@ -39,14 +39,11 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
     let at = ci.pc().checked_sub(1).ok_or_else(|| bad(s))?;
     let w = *unsafe { (&*p).code.get(at) }.ok_or_else(|| bad(s))?;
     let a = ci.base() + w.a();
-    let hook = s.co.hook_yield;
     let mut next = ci.pc();
-    if hook {
+    if s.co.hook_yield {
+        // ldo.c resume: the interrupted instruction has not executed.
+        // luaG_traceexec consumes the frame mark at the next eligible event.
         s.co.hook_yield = false;
-        s.hooks.resume_hook();
-        if !lhooks::uses_top(w) {
-            s.top = s.top.min(ci.limit())
-        }
         next = at;
     } else {
         match w.op() {
@@ -100,7 +97,7 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
     }
     unsafe {
         (*l).calls.ci().set_pc(next);
-        run(l, stop, hook && (*l).hooks.tracing(), false)
+        run(l, stop, false)
     }
 }
 
@@ -137,28 +134,7 @@ fn pending_close(s: &lua_State, base: usize) -> bool {
     s.tbclist() >= base || (!s.openupval.is_null() && unsafe { (*s.openupval).level() } >= base)
 }
 
-// Keep the one-shot resume marker out of the normal fetch path.
-#[cold]
-#[inline(never)]
-unsafe fn trace_instruction(
-    l: *mut lua_State,
-    p: *const RuntimeProto,
-    pc: usize,
-    i: Instruction,
-    skip: &mut bool,
-) -> Result<(), c_int> {
-    if std::mem::take(skip) {
-        return Ok(());
-    }
-    unsafe { lhooks::trace(l, p, pc, i) }
-}
-
-unsafe fn run(
-    l: *mut lua_State,
-    stop: usize,
-    mut skip_hook: bool,
-    mut startfunc: bool,
-) -> Result<usize, c_int> {
+unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usize, c_int> {
     // The callee remains rooted at its function slot. Never carry a
     // stack address across a hook or a call that might grow the stack.
     'frame: loop {
@@ -170,8 +146,9 @@ unsafe fn run(
         // SAFETY: the frame roots the closure. Only offsets survive hooks.
         let p = unsafe { (*cl).prototype };
         if startfunc && s.hooks.enabled() && unsafe { (*p).flags } & (PF_VAHID | PF_VATAB) == 0 {
+            // SAFETY: the new frame owns its function. Hook dispatch
+            // restores the saved offset before the first fetch.
             unsafe { lhooks::tracecall(l, p)? };
-            unsafe { (*l).calls.ci().set_pc(0) };
         }
         startfunc = false;
         loop {
@@ -183,8 +160,10 @@ unsafe fn run(
             let Some(&i) = (unsafe { (&*p).code.get(pc) }) else {
                 return Err(invalid(s, pc));
             };
-            if s.hooks.tracing() {
-                unsafe { trace_instruction(l, p, pc, i, &mut skip_hook)? }
+            if s.hooks.tracing() && i.op() != OP_VARARGPREP {
+                // SAFETY: i is a copy. Hooks can relocate the stack, so the
+                // next access below reborrows l and uses register offsets.
+                unsafe { lhooks::trace(l, p, pc, i)? }
             }
             let s = unsafe { &mut *l };
             pc += 1;
@@ -566,7 +545,6 @@ unsafe fn run(
                     if s.hooks.enabled() {
                         unsafe { lhooks::tracecall(l, p)? }
                     }
-                    unsafe { (*l).calls.ci().set_pc(pc) };
                     continue 'frame;
                 }
                 OP_VARARG => {
