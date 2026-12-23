@@ -501,20 +501,51 @@ unsafe fn run(
                         }
                     }
                 }
-                OP_TFORPREP if a + 3 < limit => {
-                    savestate!();
-                    let close = s.slot(a + 3);
-                    s.put(a + 3, s.slot(a + 2));
-                    s.put(a + 2, close);
-                    if close.truth() {
-                        s.luaF_newtbcupval(a + 2, unsafe { (*p).local_name(pc - 1, i.a() + 2) })?
+                OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP if a + 3 < limit => {
+                    // lvm.c fetches the first call and the immediate loop
+                    // directly. If the iterator yields, resume fetches the
+                    // saved TFORLOOP through vmfetch instead, including hooks.
+                    let mut step = i;
+                    if op == OP_TFORPREP {
+                        savestate!();
+                        let close = s.slot(a + 3);
+                        s.put(a + 3, s.slot(a + 2));
+                        s.put(a + 2, close);
+                        if close.truth() {
+                            s.luaF_newtbcupval(a + 2, unsafe {
+                                (*p).local_name(pc - 1, i.a() + 2)
+                            })?;
+                        }
+                        pc += i.bx();
+                        step = *unsafe { (&*p).code.get(pc) }
+                            .filter(|w| w.op() == OP_TFORCALL && w.a() == i.a())
+                            .ok_or_else(|| invalid(s, pc))?;
+                        pc += 1;
                     }
-                    pc += i.bx()
-                }
-                OP_TFORLOOP if a + 3 < limit && pc >= i.bx() => {
-                    savestate!();
+                    if step.op() == OP_TFORCALL {
+                        let count = step.c();
+                        if a + 5 >= limit || count == 0 || a + 3 + count > limit {
+                            return Err(invalid(s, pc));
+                        }
+                        s.put(a + 5, s.slot(a + 3));
+                        s.put(a + 4, s.slot(a + 1));
+                        s.put(a + 3, s.slot(a));
+                        s.top = a + 6;
+                        savepc!();
+                        let code = unsafe { crate::core::ldo::luaD_call(l, 2, count as c_int) };
+                        if code != LUA_OK {
+                            return Err(code);
+                        }
+                        // SAFETY: the caller roots p, and no stack reference
+                        // from before luaD_call is used for the result.
+                        step = *unsafe { (&*p).code.get(pc) }
+                            .filter(|w| w.op() == OP_TFORLOOP && w.a() == i.a())
+                            .ok_or_else(|| invalid(unsafe { &mut *l }, pc))?;
+                        pc += 1;
+                    }
+                    let s = unsafe { &mut *l };
                     if s.slot(a + 3).tt != LUA_TNIL {
-                        pc -= i.bx()
+                        pc = pc.checked_sub(step.bx()).ok_or_else(|| invalid(s, pc))?;
                     }
                 }
                 OP_CLOSURE => {
@@ -581,17 +612,6 @@ unsafe fn run(
                             s,
                             &[b"global '".as_slice(), name, b"' already defined"].concat(),
                         ));
-                    }
-                }
-                OP_TFORCALL if a + 5 < limit && c != 0 && a + 3 + c <= limit => {
-                    savepc!();
-                    s.put(a + 5, s.slot(a + 3));
-                    s.put(a + 4, s.slot(a + 1));
-                    s.put(a + 3, s.slot(a));
-                    s.top = a + 6;
-                    let code = unsafe { crate::core::ldo::luaD_call(l, 2, c as c_int) };
-                    if code != LUA_OK {
-                        return Err(code);
                     }
                 }
                 OP_CALL => {

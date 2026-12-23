@@ -470,16 +470,8 @@ pub(super) unsafe fn trace(
     pc: usize,
     instruction: Instruction,
 ) -> Result<(), c_int> {
-    let p = unsafe { &*proto };
     let h = unsafe { &mut (*l).hooks };
-    // The C interpreter fetches the first TFORCALL directly in TFORPREP
-    // and all TFORLOOPs in TFORCALL. They don't consume count events.
-    if matches!(instruction.op(), OP_VARARGPREP | OP_TFORLOOP)
-        || (instruction.op() == OP_TFORCALL
-            && p.code
-                .get(unsafe { (*l).calls.frame().pc }.saturating_sub(1))
-                .is_some_and(|i| i.op() == OP_TFORPREP))
-    {
+    if instruction.op() == OP_VARARGPREP {
         return Ok(());
     }
     let mask = h.mask;

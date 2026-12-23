@@ -42,3 +42,7 @@ The independent design review cleared reference and fixture preparation only. At
 The VM now fetches the closure, limits and saved PC from the active frame at each entry. Normal Lua calls reserve the stack and CI before padding arguments. A host entry uses its existing continuation. Tail calls close captures before __call, check capacity against the hidden argument displacement and only then move slots. The actual function offset stays in ci.func. Negative reserve differences require no extra capacity. An invalid tail call cannot discard pending close variables or captures.
 
 Nine host transcripts, including all four tail_preflight failures, match C in the full debug build. The four previously passing Lua controls still pass. This does not close the independent line-table, storage and iterator controls.
+
+### C3 generic iteration
+
+Follow lvm.c 1875–1905. TFORPREP consumes its paired TFORCALL, and a completed call consumes its paired TFORLOOP. The hook layer no longer guesses which fetches to ignore. A suspended iterator returns to the regular fetch path. Both counts (10 and 13) match C. All five Rust frame tests pass and the nine matching host transcripts remain unchanged.
