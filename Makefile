@@ -986,3 +986,7 @@ check-base-strings: full
 	"$(LUA_SRC)/lua" -E tests/vm_string_boundaries.lua >target/base/strings.c.out
 	target/release/lua -E tests/vm_string_boundaries.lua >target/base/strings.rs.out
 	cmp target/base/strings.c.out target/base/strings.rs.out
+
+.PHONY: check-base-coverage
+check-base-coverage: check-base-control
+	python3 -B tools/base_coverage.py "$(LUA_SRC)" >target/stack-probe/opcodes.csv
