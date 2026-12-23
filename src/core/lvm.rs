@@ -112,87 +112,90 @@ pub(crate) mod runtime {
     fn empty_short(v: TValue) -> bool {
         v.tt == (LUA_VSHRSTR | 64) && unsafe { v.string_view().unwrap().len() == 0 }
     }
-    #[inline(never)]
-    fn number_slot(s: &mut lua_State, at: usize, v: TValue) -> Result<usize, c_int> {
+    // lvm.c tostring. Do not retain a string view while converting a number.
+    fn concat_string(s: &mut lua_State, at: usize) -> Result<Option<usize>, c_int> {
+        let v = s.slot(at);
+        // SAFETY: at is within the live input range. Only the length escapes.
+        if let Some(st) = unsafe { v.string_view() } {
+            return Ok(Some(st.len()));
+        }
+        if v.tt & 15 != LUA_TNUMBER {
+            return Ok(None);
+        }
         let mut buf = [0; 64];
         let n = v.luaO_tostringbuff(&mut buf).ok_or_else(|| bad(s))?;
         let text = s.api_string(&buf[..n]).ok_or_else(|| memory(s))?;
         s.put(at, text);
-        Ok(n)
+        Ok(Some(n))
     }
-    pub(crate) unsafe fn luaV_concat(
+
+    // lapi.c lua_concat. Only an ordinary positive-count call checks GC.
+    pub(crate) unsafe fn concat_api(
         l: *mut lua_State,
         start: usize,
         n: usize,
     ) -> Result<(), c_int> {
-        let mut end = start + n;
         if n == 0 {
+            // SAFETY: the caller reserved one result slot.
             let s = unsafe { &mut *l };
             let v = s.api_string(b"").ok_or_else(|| memory(s))?;
             s.push(v);
-            // lua_concat with zero operands only pushes an empty string.
-            // A pending collection is checked for positive counts only.
-            return Ok(());
+        } else {
+            // SAFETY: the API caller owns the top n operands. Reborrow the
+            // active state after a potential metamethod or relocation.
+            unsafe {
+                luaV_concat(l, start, n)?;
+                (*l).luaC_checkGC();
+            }
         }
-        // Fold from right to left. A metamethod sees unconverted numbers
-        // when its operand pair cannot use primitive concatenation.
+        Ok(())
+    }
+
+    // lvm.c luaV_concat. A resumed opcode finishes this reduction without
+    // executing the regular opcode's post-concat checkGC a second time.
+    unsafe fn luaV_concat(l: *mut lua_State, start: usize, n: usize) -> Result<(), c_int> {
+        let mut end = start + n;
+        debug_assert!(n > 0);
         while end > start + 1 {
+            // SAFETY: the stack holds the live operands to end. No slot
+            // pointer or string view survives a conversion or Lua call.
             let s = unsafe { &mut *l };
-            s.top = end;
+            debug_assert_eq!(s.top, end);
             let left = s.slot(end - 2);
             let right = s.slot(end - 1);
+            let mut from = end - 2;
             if !stringable(left) || !stringable(right) {
+                // SAFETY: both operands remain rooted at their offsets.
+                // On yield the resume path takes ownership of the result.
                 let result = unsafe { luaT_trybinTM(l, left, right, TM_CONCAT) }?;
-                unsafe { (*l).put(end - 2, result) };
-                end -= 1;
-                continue;
-            }
-            let mut len = if let Some(st) = unsafe { right.string_view() } {
-                st.len()
+                unsafe { (*l).put(from, result) };
             } else {
-                number_slot(s, end - 1, right)?
-            };
-            if len == 0 && right.tt == (LUA_VSHRSTR | 64) {
-                if left.string().is_none() {
-                    number_slot(s, end - 2, left)?;
-                }
-                end -= 1;
-            } else if empty_short(left) {
-                s.put(end - 2, s.slot(end - 1));
-                end -= 1;
-            } else {
-                let mut from = end - 1;
-                // Scan a string run under one stack bounds check. End the
-                // borrow before a numeric conversion can allocate.
-                while from > start {
-                    let mut other = None;
-                    for slot in s.live_slots(start, from).iter().rev() {
-                        let v = slot.get();
-                        let Some(st) = (unsafe { v.string_view() }) else {
-                            other = Some(v);
+                let mut len = concat_string(s, end - 1)?.ok_or_else(|| bad(s))?;
+                if empty_short(s.slot(end - 1)) {
+                    concat_string(s, from)?;
+                } else if empty_short(left) {
+                    s.put(from, s.slot(end - 1));
+                } else {
+                    from = end - 1;
+                    while from > start {
+                        let Some(size) = concat_string(s, from - 1)? else {
                             break;
                         };
+                        if size >= crate::core::lstring::CONCAT_LIMIT.saturating_sub(len) {
+                            s.top = start;
+                            return Err(error(s, b"string length overflow"));
+                        }
+                        len += size;
                         from -= 1;
-                        let Some(total) = len.checked_add(st.len()) else {
-                            return Err(memory(s));
-                        };
-                        len = total;
                     }
-                    let Some(number) = other.filter(|v| v.tt & 15 == LUA_TNUMBER) else {
-                        break;
-                    };
-                    from -= 1;
-                    let size = number_slot(s, from, number)?;
-                    len = len.checked_add(size).ok_or_else(|| memory(s))?;
+                    let text = s.luaS_join(from, end, len).ok_or_else(|| memory(s))?;
+                    s.put(from, text);
                 }
-                let text = s.luaS_join(from, end, len).ok_or_else(|| memory(s))?;
-                s.put(from, text);
-                end = from + 1;
             }
+            end = from + 1;
+            // SAFETY: only logical offsets survived any callback above.
+            unsafe { (*l).top = end };
         }
-        let s = unsafe { &mut *l };
-        s.top = end;
-        s.luaC_checkGC();
         Ok(())
     }
 

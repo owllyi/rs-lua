@@ -290,7 +290,7 @@ fn finish_error(s: &mut lua_State, location: Text, text: Text, reason: Option<us
     let start = s.top - 2;
     // SAFETY: both operands are rooted strings. No slot address or
     // formatter borrow crosses the concatenation or its GC checkpoint.
-    unsafe { crate::core::lvm::runtime::luaV_concat(s, start, 2) }
+    unsafe { crate::core::lvm::runtime::concat_api(s, start, 2) }
         .err()
         .unwrap_or(LUA_ERRRUN)
 }

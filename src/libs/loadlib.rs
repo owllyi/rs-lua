@@ -18,7 +18,7 @@ use crate::{
         lmem::{Allocator, Vector},
         lstate::lua_State,
         ltm::{luaV_get, luaV_set, luaV_set_mode},
-        lvm::runtime::{error, luaV_concat, memory},
+        lvm::runtime::{concat_api, error, memory},
     },
     defs::lobject::TValue,
     ffi::lua::*,
@@ -722,7 +722,7 @@ impl Package {
         message.push(s);
         let at = s.top - 2;
         // SAFETY: detail and location remain rooted even on a failed push.
-        unsafe { luaV_concat(self.0, at, 2) }?;
+        unsafe { concat_api(self.0, at, 2) }?;
         Err(LUA_ERRRUN)
     }
 

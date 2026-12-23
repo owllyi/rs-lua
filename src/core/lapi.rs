@@ -501,7 +501,7 @@ unsafe extern "C" fn rs_concat(l: *mut lua_State, n: c_int) -> c_int {
     let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let start = s.top - n as usize;
-    match unsafe { super::lvm::runtime::luaV_concat(l, start, n as usize) } {
+    match unsafe { super::lvm::runtime::concat_api(l, start, n as usize) } {
         Ok(()) => LUA_OK,
         Err(status) => status,
     }

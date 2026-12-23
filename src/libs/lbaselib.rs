@@ -12,7 +12,7 @@ use crate::{
         lresume::rs_call_impl,
         lstate::lua_State,
         ltm::{luaT_callTM, luaV_get, luaV_set_mode},
-        lvm::runtime::{error, luaV_concat, memory},
+        lvm::runtime::{concat_api, error, memory},
         lzio::ReaderBuffer,
     },
     defs::lobject::TValue,
@@ -176,7 +176,7 @@ fn raise(s: &mut lua_State, object: TValue, level: c_int) -> c_int {
         let start = s.top - 2;
         // SAFETY: both operands are live in the current C frame. No slot
         // addresses or borrowed string bytes survive concatenation.
-        if let Err(status) = unsafe { luaV_concat(s, start, 2) } {
+        if let Err(status) = unsafe { concat_api(s, start, 2) } {
             return status;
         }
     }

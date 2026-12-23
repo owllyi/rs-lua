@@ -62,6 +62,8 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
                 s.top -= 2;
                 s.put(s.top - 1, value);
                 let n = s.top - a;
+                // SAFETY: the returned value replaces the last operand pair.
+                // The prefix and result remain rooted up to the new top.
                 unsafe { luaV_concat(l, a, n)? }
             }
             OP_EQ | OP_LT | OP_LE | OP_LTI | OP_LEI | OP_GTI | OP_GEI => {
@@ -404,9 +406,14 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     write!(unsafe { luaV_objlen(l, x)? })
                 }
                 OP_CONCAT if b >= 2 && a + b <= limit => {
-                    savestate!();
                     s.top = a + b;
-                    unsafe { luaV_concat(l, a, b)? }
+                    savepc!();
+                    // SAFETY: A..A+B is a live window. Only normal completion
+                    // reaches checkGC, never a yield or luaV_finishOp.
+                    unsafe {
+                        luaV_concat(l, a, b)?;
+                        (*l).luaC_checkGC();
+                    }
                 }
                 OP_CLOSE => {
                     savestate!();

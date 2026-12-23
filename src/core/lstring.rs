@@ -35,6 +35,10 @@ struct OwnedString {
     ud: *mut c_void,
 }
 
+// lvm.c checks against MAX_SIZE minus the full C TString, including
+// the two external ownership fields. A trailing NUL still has to fit.
+pub(super) const CONCAT_LIMIT: usize = (i64::MAX as usize) - size_of::<OwnedString>();
+
 const _: () = assert!(MAXSHORTLEN < 64);
 #[cfg(target_pointer_width = "64")]
 const _: () = {
