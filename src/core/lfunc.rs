@@ -1,7 +1,7 @@
 mod close;
 pub(super) use close::{close,close_upvalues,mark_close};
 mod closure;
-pub(crate) use closure::LClosure;
+pub(crate) use closure::{LClosure, push_closure};
 mod cell;
 pub(crate) use cell::UpVal;
 use crate::core::string_view;

@@ -67,3 +67,95 @@ impl TValue {
         }
     }
 }
+
+use super::{Value, lua_State};
+use crate::core::{ldo::VmResult, lgc};
+use crate::ffi::lua::{LUA_ERRRUN, LUA_TUPVAL};
+use std::ptr::null_mut;
+
+impl LClosure {
+    pub(in crate::core) unsafe fn count(cl: *const Self) -> usize {
+        unsafe { usize::from((*cl).count) }
+    }
+    /// The prototype remains rooted by the parent or loader. The caller
+    /// publishes the returned value before the next allocation.
+    pub(in crate::core) unsafe fn allocate(
+        l: *mut lua_State,
+        p: *mut RuntimeProto,
+    ) -> VmResult<TValue> {
+        unsafe {
+            let count = u8::try_from((&(*p).up).len()).map_err(|_| LUA_ERRRUN)?;
+            let cl = lgc::new_object(l, LUA_VLCL, Self::bytes(count))?.cast::<Self>();
+            (*cl).count = count;
+            (*cl).gray = null_mut();
+            (*cl).prototype = p;
+            let tail = (&raw mut (*cl).captures).cast::<Cell<*mut UpVal>>();
+            for i in 0..usize::from(count) {
+                tail.add(i).write(Cell::new(null_mut()));
+            }
+            Ok(TValue {
+                tt: LUA_VLCL | 64,
+                value: Value { p: cl.cast() },
+            })
+        }
+    }
+}
+
+/// luaF_findupval. Only retain a register index across emergency collection.
+/// The allocator cannot reenter Lua. A collector may unlink dead cells.
+unsafe fn find_open(l: *mut lua_State, index: usize) -> VmResult<*mut UpVal> {
+    unsafe {
+        let head = &raw mut (*l).openupval;
+        let slot = (*(*l).ci).func.ptr.add(index + 1);
+        if let Ok(cell) = UpVal::find(head, slot) {
+            return Ok(cell);
+        }
+        let p = lgc::new_object(l, LUA_TUPVAL, size_of::<UpVal>())?.cast::<UpVal>();
+        let slot = (*(*l).ci).func.ptr.add(index + 1);
+        match UpVal::find(head, slot) {
+            Ok(cell) => {
+                // Keep even an unused allocation traversable until sweep.
+                UpVal::init_closed(p, TValue::NIL);
+                return Ok(cell);
+            }
+            Err(link) => UpVal::insert(p, link, slot),
+        }
+        if (*l).twups == l {
+            let g = (*l).global;
+            (*l).twups = (*g).twups;
+            (*g).twups = l;
+        }
+        Ok(p)
+    }
+}
+
+/// lvm.c pushclosure. The caller exposes the full frame to the collector.
+/// NULL captures are valid while a partially filled closure is rooted.
+pub(crate) unsafe fn push_closure(
+    l: *mut lua_State,
+    p: *mut RuntimeProto,
+    parent: *mut LClosure,
+    a: usize,
+) -> VmResult<()> {
+    unsafe {
+        let slots = usize::from((*(*parent).prototype).slots);
+        if a >= slots {
+            return Err(LUA_ERRRUN);
+        }
+        let value = LClosure::allocate(l, p)?;
+        let cl = value.lua_closure().ok_or(LUA_ERRRUN)?;
+        (*(*(*l).ci).func.ptr.add(a + 1)).set(value);
+        for i in 0..LClosure::count(cl) {
+            let [local, idx, _] = (&(*p).up)[i].info;
+            let idx = usize::from(idx);
+            let uv = match local {
+                0 => LClosure::capture(parent, idx).ok_or(LUA_ERRRUN)?,
+                1 if idx < slots => find_open(l, idx)?,
+                _ => return Err(LUA_ERRRUN),
+            };
+            LClosure::bind(cl, i, uv).ok_or(LUA_ERRRUN)?;
+            lgc::object_barrier(l, cl.cast(), uv.cast());
+        }
+        Ok(())
+    }
+}
