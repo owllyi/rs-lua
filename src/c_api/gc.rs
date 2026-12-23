@@ -3,9 +3,8 @@ use std::ffi::c_int;
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_gc(l: *mut lua_State, what: c_int, mut args: ...) -> c_int {
-    let s = unsafe { &mut *l };
     // A blocked collector rejects the request before any variadic read.
-    if s.gc_blocked() {
+    if unsafe { lua_State::gc_blocked(l) } {
         return -1;
     }
     let request = match what {
@@ -22,5 +21,5 @@ unsafe extern "C" fn lua_gc(l: *mut lua_State, what: c_int, mut args: ...) -> c_
         9 => unsafe { Param(args.next_arg::<c_int>(), args.next_arg::<c_int>()) },
         _ => return -1,
     };
-    s.gc_control(request)
+    unsafe { lua_State::gc_control(l, request) }
 }

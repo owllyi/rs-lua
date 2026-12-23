@@ -312,5 +312,30 @@ unsafe fn propagate_all(l: *mut lua_State) {
 }
 
 mod atomic;
+mod control;
+mod finalizer;
 mod generation;
 mod sweep;
+pub(crate) use control::GcRequest;
+use control::{debt, emergency_impl};
+pub(super) unsafe fn emergency(l: *mut lua_State) {
+    unsafe { emergency_impl(l) }
+}
+
+pub(super) unsafe fn barrier_back(l: *mut lua_State, o: *mut GCObject, v: TValue) {
+    unsafe {
+        if (*o).marked & BLACK == 0 || v.tt & 64 == 0 || (*v.value.gc).marked & WHITE == 0 {
+            return;
+        }
+        let old = (*o).marked & AGE;
+        if old == 6 {
+            (*o).marked &= !BLACK
+        } else {
+            revisit(l, o)
+        }
+        if old > 1 {
+            (*o).marked = ((*o).marked & !AGE) | 5
+        }
+    }
+}
+pub(super) use finalizer::register as check_finalizer;

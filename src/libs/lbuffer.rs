@@ -353,7 +353,7 @@ impl Buffer {
                 }
                 luaF_close(l, slot, crate::core::lfunc::CloseMode::KeepTop)?;
                 (*l).put(slot, TValue::NIL);
-                (*l).gc_control(GcRequest::Step(n));
+                lua_State::gc_control(l, GcRequest::Step(n));
             }
         }
         let s = unsafe { &mut *l };

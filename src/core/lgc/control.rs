@@ -1,0 +1,233 @@
+// Lua 5.5.1 lgc.c incremental scheduling and lapi.c lua_gc.
+// gc_threshold = live bytes + remaining debt. The allocator maintains
+// live bytes directly, including reallocations done outside the VM.
+use super::*;
+use crate::core::lgcparams::{PAUSE, STEPMUL, STEPSIZE};
+pub(crate) enum GcRequest {
+    Stop,
+    Restart,
+    Collect,
+    Kilobytes,
+    Remainder,
+    Step(usize),
+    IsRunning,
+    Generational,
+    Incremental,
+    Param(i32, i32),
+}
+pub(super) unsafe fn debt(l: *mut lua_State, bytes: usize) {
+    unsafe {
+        let g = (*l).global;
+        (*g).gc_threshold = (*g)
+            .alloc
+            .bytes()
+            .saturating_add(bytes)
+            .min(isize::MAX as usize);
+    }
+}
+unsafe fn pause(l: *mut lua_State) {
+    unsafe {
+        let g = (*l).global;
+        let threshold = (*g).gcparams.apply(PAUSE, (*g).gcmarked);
+        debt(l, threshold.saturating_sub((*g).alloc.bytes()));
+    }
+}
+enum StepResult {
+    Work(usize),
+    Paused,
+    Atomic,
+    Minor,
+}
+
+unsafe fn single(l: *mut lua_State, fast: bool) -> StepResult {
+    unsafe {
+        let g = (*l).global;
+        (*g).gcstopem.set(1);
+        let result = match (*g).gcstate {
+            8 => {
+                atomic::restart(l);
+                (*g).gcstate = 0;
+                StepResult::Work(1)
+            }
+            0 if fast || (*g).gray.is_null() => {
+                (*g).gcstate = 1;
+                StepResult::Work(1)
+            }
+            0 => StepResult::Work(propagate(l)),
+            1 => {
+                atomic::run(l);
+                if generation::return_to_minor(l) {
+                    StepResult::Minor
+                } else {
+                    sweep::enter(l);
+                    StepResult::Atomic
+                }
+            }
+            3..=6 => {
+                sweep::step(l, fast);
+                StepResult::Work(sweep::BATCH)
+            }
+            7 if !(*g).gcemergency && !(*g).tobefnz.is_null() && finalizer::ready(l) => {
+                (*g).gcstopem.set(0);
+                finalizer::call(l);
+                StepResult::Work(10)
+            }
+            7 => {
+                (*g).gcstate = 8;
+                StepResult::Paused
+            }
+            _ => unreachable!("atomic phase cannot be reentered"),
+        };
+        (*g).gcstopem.set(0);
+        result
+    }
+}
+
+unsafe fn until(l: *mut lua_State, state: u8) {
+    unsafe {
+        while (*(*l).global).gcstate != state {
+            single(l, true);
+        }
+    }
+}
+
+unsafe fn enter_gen(l: *mut lua_State) {
+    unsafe {
+        until(l, 8);
+        until(l, 0);
+        atomic::run(l);
+        generation::after_atomic(l);
+    }
+}
+
+unsafe fn full(l: *mut lua_State, emergency: bool) {
+    unsafe {
+        let g = (*l).global;
+        (*g).gcemergency = emergency;
+        let kind = (*g).gckind;
+        if kind == GEN_MINOR {
+            generation::incremental(l, 0);
+            enter_gen(l);
+        } else {
+            (*g).gckind = 0;
+            if (*g).gcstate <= ATOMIC {
+                sweep::enter(l)
+            }
+            until(l, 8);
+            until(l, 7);
+            until(l, 8);
+            pause(l);
+            (*g).gckind = kind;
+        }
+        (*g).gcemergency = false;
+    }
+}
+
+pub(super) unsafe fn emergency_impl(l: *mut lua_State) {
+    unsafe {
+        let g = (*l).global;
+        if (*g).gcstopem.get() == 0 && !(*g).gcemergency && (*g).complete {
+            full(l, true)
+        }
+    }
+}
+
+unsafe fn step(l: *mut lua_State) {
+    unsafe {
+        let g = (*l).global;
+        if (*g).gcstp != 0 {
+            if (*g).gcstp & 1 != 0 {
+                debt(l, 20000)
+            }
+            return;
+        }
+        if (*g).gckind == GEN_MINOR {
+            generation::young(l);
+            return;
+        }
+        let size = (*g).gcparams.apply(STEPSIZE, 100);
+        let mut work = (*g).gcparams.apply(STEPMUL, size / size_of::<usize>());
+        let fast = work == 0;
+        loop {
+            match single(l, fast) {
+                StepResult::Minor => return,
+                StepResult::Paused => break,
+                StepResult::Atomic if !fast => break,
+                StepResult::Atomic => {}
+                StepResult::Work(n) => work = work.saturating_sub(n),
+            }
+            if !fast && work == 0 {
+                break;
+            }
+        }
+        if (*g).gcstate == 8 {
+            pause(l)
+        } else {
+            debt(l, size)
+        }
+    }
+}
+
+impl lua_State {
+    pub(crate) unsafe fn gc_blocked(l: *mut Self) -> bool {
+        unsafe { (*(*l).global).gcstp & 6 != 0 }
+    }
+    pub(crate) unsafe fn check_gc(l: *mut Self) -> bool {
+        unsafe {
+            let g = (*l).global;
+            if (*g).alloc.bytes() < (*g).gc_threshold {
+                return false;
+            }
+            step(l);
+            true
+        }
+    }
+    pub(crate) unsafe fn gc_control(l: *mut Self, request: GcRequest) -> i32 {
+        use GcRequest::*;
+        unsafe {
+            if Self::gc_blocked(l) {
+                return -1;
+            }
+            let g = (*l).global;
+            match request {
+                Stop => (*g).gcstp = 1,
+                Restart => {
+                    debt(l, 0);
+                    (*g).gcstp = 0
+                }
+                Collect => full(l, false),
+                Kilobytes => return ((*g).alloc.bytes() >> 10) as i32,
+                Remainder => return ((*g).alloc.bytes() & 1023) as i32,
+                IsRunning => return i32::from((*g).gcstp == 0),
+                Step(n) => {
+                    let prior = (*g).gcstp;
+                    (*g).gcstp = 0;
+                    if n as isize <= 0 {
+                        debt(l, 0)
+                    } else {
+                        (*g).gc_threshold = (*g).gc_threshold.saturating_sub(n)
+                    }
+                    let done = Self::check_gc(l) && (*g).gcstate == 8;
+                    (*g).gcstp = prior;
+                    return i32::from(done);
+                }
+                Generational | Incremental => {
+                    let prior = if (*g).gckind == 0 { 8 } else { 7 };
+                    if (*g).gckind == 2 {
+                        (*g).gckind = 0
+                    }
+                    if matches!(request, Generational) {
+                        if (*g).gckind == 0 {
+                            enter_gen(l)
+                        }
+                    } else if (*g).gckind != 0 {
+                        generation::incremental(l, 0)
+                    }
+                    return prior;
+                }
+                Param(index, value) => return (*g).gcparams.param(index, value),
+            }
+            0
+        }
+    }
+}

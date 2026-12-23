@@ -684,8 +684,8 @@ unsafe fn collectgarbage(l: *mut lua_State) -> Result<TValue, c_int> {
     let op = i + c_int::from(i >= 4);
     let result = match op {
         3 => {
-            let k = unsafe { (*l).gc_control(GcRequest::Kilobytes) };
-            let b = unsafe { (*l).gc_control(GcRequest::Remainder) };
+            let k = unsafe { lua_State::gc_control(l, GcRequest::Kilobytes) };
+            let b = unsafe { lua_State::gc_control(l, GcRequest::Remainder) };
             return Ok(if k == -1 {
                 TValue::NIL
             } else {
@@ -694,14 +694,14 @@ unsafe fn collectgarbage(l: *mut lua_State) -> Result<TValue, c_int> {
         }
         5 => {
             let bytes = unsafe { gc_integer(l, 2, 0) }? as usize;
-            unsafe { (*l).gc_control(GcRequest::Step(bytes)) }
+            unsafe { lua_State::gc_control(l, GcRequest::Step(bytes)) }
         }
         9 => {
             let param = unsafe { gc_option(l, 2, std::ptr::null(), PARAMS) }?;
             // Lua narrows to C int before testing whether this is a query.
             let value = unsafe { gc_integer(l, 3, -1) }? as c_int;
             // A blocked collection returns -1 here, not nil as in other modes.
-            let previous = unsafe { (*l).gc_control(GcRequest::Param(param, value)) };
+            let previous = unsafe { lua_State::gc_control(l, GcRequest::Param(param, value)) };
             return Ok(TValue::integer(previous.into()));
         }
         _ => {
@@ -714,7 +714,7 @@ unsafe fn collectgarbage(l: *mut lua_State) -> Result<TValue, c_int> {
                 8 => GcRequest::Incremental,
                 _ => unreachable!("checked collectgarbage option"),
             };
-            unsafe { (*l).gc_control(request) }
+            unsafe { lua_State::gc_control(l, request) }
         }
     };
     Ok(match op {
