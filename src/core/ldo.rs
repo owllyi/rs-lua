@@ -313,7 +313,7 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
         if (*l).ci != ci || (*ci).previous.is_null() {
             return Err(LUA_ERRRUN);
         }
-        if (*l).hookmask & 2 != 0 {
+        if (*l).hookmask != 0 {
             lhooks::return_event(l, ci, n)?;
         }
         let dest = (*ci).func.ptr;

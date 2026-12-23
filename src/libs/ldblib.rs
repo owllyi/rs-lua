@@ -726,7 +726,7 @@ fn sethook_inner(s: &mut lua_State) -> Results {
     s.try_alloc(|s| set(s, table, key, value))
         .ok_or_else(|| memory(s))?;
     s.push(table); // C temporary still visible to a return hook.
-    install_hook(&mut target.get(s).hooks, hook, mask.into(), count);
+    install_hook(target.get(s), hook, mask.into(), count);
     Ok(0)
 }
 
@@ -737,12 +737,12 @@ fn gethook(s: &mut lua_State) -> Results {
 fn gethook_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let source = target.get(s);
-    let Some(hook) = current_hook(&source.hooks) else {
+    let Some(hook) = current_hook(source) else {
         s.push(TValue::NIL);
         return Ok(1);
     };
-    let mask = hook_mask(&source.hooks) as u8;
-    let count = hook_period(&source.hooks);
+    let mask = hook_mask(source) as u8;
+    let count = hook_period(source);
     let key = source.identity();
     let value = if ptr::fn_addr_eq(hook, debug_hook()) {
         target.check(s, 1)?;
