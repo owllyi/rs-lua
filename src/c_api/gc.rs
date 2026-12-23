@@ -3,6 +3,7 @@ use std::ffi::c_int;
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_gc(l: *mut lua_State, what: c_int, mut args: ...) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     // A blocked collector rejects the request before any variadic read.
     if s.gc_blocked() {

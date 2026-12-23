@@ -4,7 +4,7 @@ use crate::core::GcRequest;
 use crate::core::string_view;
 use crate::{
     core::{
-        lapi::{api_raw_put, rs_pushexternalstring},
+        lapi::{api_raw_put, rs_pushexternalstring_impl},
         lfunc::luaF_close,
         lstate::lua_State,
         ltm::{luaV_get, luaV_set_mode},
@@ -172,7 +172,7 @@ pub(super) unsafe fn with_buffer_or<R>(
 ) -> Lua<Option<R>> {
     let mut storage = MaybeUninit::uninit();
     let mut buffer = Buffer(storage.as_mut_ptr());
-    unsafe { luaL_buffinit(l, buffer.0) };
+    unsafe { luaL_buffinit_impl(l, buffer.0) };
     match fill(&mut buffer).and_then(|result| {
         if result.is_none() {
             buffer.finish()?;
@@ -348,7 +348,7 @@ impl Buffer {
             unsafe {
                 dst.add(n).write(0);
                 p.write(UBox::EMPTY);
-                if rs_pushexternalstring(l, dst.cast(), n, Some(owner), ud).is_null() {
+                if rs_pushexternalstring_impl(l, dst.cast(), n, Some(owner), ud).is_null() {
                     return Err(LUA_ERRMEM); // the API already pushed the error
                 }
                 luaF_close(l, slot, LUA_OK)?;
@@ -363,8 +363,14 @@ impl Buffer {
     }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 unsafe extern "C" fn luaL_buffinit(l: *mut lua_State, b: *mut luaL_Buffer) {
+    let l = crate::core::active::resolve(l);
+    unsafe { luaL_buffinit_impl(l, b) }
+}
+
+unsafe fn luaL_buffinit_impl(l: *mut lua_State, b: *mut luaL_Buffer) {
     unsafe {
         (*b).b = Buffer(b).inline();
         (*b).size = LUAL_BUFFERSIZE;

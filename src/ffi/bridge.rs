@@ -10,12 +10,17 @@ unsafe extern "C" {
 /// The callback may re-enter arbitrary supported API functions, resize the
 /// stack and throw. The C guard catches the jump before returning here.
 pub(crate) unsafe fn invoke_c(l: *mut lua_State, f: lua_CFunction) -> Result<usize, c_int> {
-    #[cfg(not(feature = "c-api"))]
-    {
-        callback_result(unsafe { f(l) })
+    // SAFETY: the guard catches foreign transfers before this scope exits.
+    unsafe {
+        crate::core::active::scope(l, &[], || {
+            #[cfg(not(feature = "c-api"))]
+            {
+                callback_result(f(l))
+            }
+            #[cfg(feature = "c-api")]
+            callback_result(rs_invoke_c(l.cast(), f))
+        })
     }
-    #[cfg(feature = "c-api")]
-    callback_result(unsafe { rs_invoke_c(l.cast(), f) })
 }
 
 #[inline]
@@ -30,6 +35,7 @@ pub(crate) fn callback_result(value: c_int) -> Result<usize, c_int> {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_prepare_panic(l: *mut lua_State, status: c_int) -> Option<lua_CFunction> {
+    let l = crate::core::active::resolve(l);
     unsafe { crate::core::ldo::luaD_unprotected(l, status) };
     // A closer may have installed a different panic callback.
     let s = unsafe { &*l };
@@ -59,6 +65,7 @@ unsafe extern "C" fn rs_load(
     name: *const c_char,
     mode: *const c_char,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     // The collector can run finalizers before the first reader invocation.
     // Do not pay new debt set by a reader at EOF on the way out.
     unsafe { (*l).luaC_checkGC() };

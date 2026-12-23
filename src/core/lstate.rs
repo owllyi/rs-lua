@@ -351,6 +351,11 @@ impl lua_State {
             return;
         }
         let mut keep = (self.granted as usize).max(self.top).max(LUA_MINSTACK);
+        // SAFETY: open captures are ordered by descending stack level.
+        // A hook can expose fewer slots than a suspended capture needs.
+        if !self.openupval.is_null() {
+            keep = keep.max(unsafe { (*self.openupval).level() } + 1);
+        }
         for frame in (0..self.calls.len())
             .filter_map(|i| self.calls.get(i))
             .chain(std::iter::once(self.calls.frame()))
@@ -654,9 +659,15 @@ impl ThreadBlock {
     }
 }
 
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_newthread(l: *mut lua_State) -> *mut lua_State {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_newthread_impl(l) }
+}
+
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
+pub(crate) unsafe fn rs_newthread_impl(l: *mut lua_State) -> *mut lua_State {
     unsafe { new_thread(l) }
 }
 
@@ -719,6 +730,7 @@ unsafe extern "C" fn rs_test_stacklevel(l: *const lua_State, capacity: bool) -> 
 #[cfg(feature = "stack-probe")]
 #[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
 unsafe extern "C" fn rs_test_reallocstack(l: *mut lua_State, n: usize) -> bool {
+    let l = crate::core::active::resolve(l);
     // SAFETY: private test callback only. Keep live registers of every
     // suspended caller, including those above a variable-result top.
     let s = unsafe { &mut *l };

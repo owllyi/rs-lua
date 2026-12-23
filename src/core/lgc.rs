@@ -758,7 +758,7 @@ impl Heap {
         if std::ptr::eq(thread, running) {
             running
         } else {
-            unsafe { &*thread }
+            unsafe { &*super::active::resolve(thread) }
         }
     }
     fn mark_thread(&mut self, state: &lua_State) {
@@ -798,17 +798,18 @@ impl Heap {
                 }
             }
         }
+        super::active::trace(s.main, |v| self.mark(v));
         self.mark(s.registry);
         for root in self.metatables {
             self.mark(root);
         }
         self.mark_thread(unsafe { Self::thread_state(s, s.main) });
         self.mark(s.identity());
-        let mut parent = s.caller;
+        let mut parent = super::active::resolve(s.caller);
         while !parent.is_null() {
             unsafe {
                 self.mark((*parent).identity());
-                parent = (*parent).caller;
+                parent = super::active::resolve((*parent).caller);
             }
         }
         // Stacks have no write barrier. Re-scan every reachable coroutine
@@ -1605,6 +1606,7 @@ impl lua_State {
 #[cfg(feature = "stack-probe")]
 #[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
 unsafe extern "C" fn rs_test_gcstate(l: *mut lua_State, enter: bool) -> bool {
+    let l = crate::core::active::resolve(l);
     // SAFETY: called by the current test callback with exclusive state access.
     let s = unsafe { &mut *l };
     if s.heap.blocked || s.heap.mode != Mode::Incremental {
@@ -1645,6 +1647,7 @@ mod checkmemory;
 #[cfg(feature = "stack-probe")]
 #[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
 unsafe extern "C" fn rs_test_gcphase(l: *mut lua_State, request: i32) -> i32 {
+    let l = crate::core::active::resolve(l);
     // SAFETY: an exclusive, synchronous test callback, with no active step.
     let s = unsafe { &mut *l };
     if s.heap.blocked || s.heap.mode != Mode::Incremental || !(-1..=3).contains(&request) {

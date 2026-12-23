@@ -46,3 +46,9 @@ Nine host transcripts, including all four tail_preflight failures, match C in th
 ### C3 generic iteration
 
 Follow lvm.c 1875–1905. TFORPREP consumes its paired TFORCALL, and a completed call consumes its paired TFORLOOP. The hook layer no longer guesses which fetches to ignore. A suspended iterator returns to the regular fetch path. Both counts (10 and 13) match C. All five Rust frame tests pass and the nine matching host transcripts remain unchanged.
+
+### C4 callback and allocation safety
+
+Ported the synchronous state reborrow and GC root changes from 213181f..ea3823c without importing the older interpreter. A null resume parent does not remove the callback's current borrow. Coroutine creation reloads its argument after a possible finalizer. Debug line construction keeps the original table and retries individual growth requests. Stack shrink preserves the highest open capture.
+
+The full debug suite passed 117 tests plus the separate upstream bytecode exchange. Ten host transcripts matched, including both GC modes and all eight debug allocation sites per mode. The outstanding storage case measured 264 bytes for the full thread header and 88 per frame.

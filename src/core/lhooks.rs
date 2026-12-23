@@ -79,7 +79,7 @@ impl lua_Debug {
     /// can raise a Lua error when allocating the table for option 'L'.
     pub(crate) fn info(&mut self, s: &mut lua_State, options: &CStr) -> Result<bool, c_int> {
         let mut ok = 0;
-        let rc = unsafe { rs_getinfo(s, options.as_ptr(), self, &mut ok) };
+        let rc = unsafe { rs_getinfo_impl(s, options.as_ptr(), self, &mut ok) };
         if rc == LUA_OK { Ok(ok != 0) } else { Err(rc) }
     }
 }
@@ -305,9 +305,9 @@ unsafe fn dispatch(
     ar.currentline = line;
     ar.i_ci = ptr::without_provenance_mut(frame + 1);
     #[cfg(not(feature = "c-api"))]
-    let rc = unsafe { hook(l, &ar) };
+    let rc = unsafe { super::active::scope(l, &[], || hook(l, &ar)) };
     #[cfg(feature = "c-api")]
-    let rc = unsafe { rs_invoke_hook(l.cast(), hook, &mut ar) };
+    let rc = unsafe { super::active::scope(l, &[], || rs_invoke_hook(l.cast(), hook, &mut ar)) };
     // The C guard has caught the jump. Run the message handler before
     // leaving the hook, while the transfer slots are still observable
     // and nested hook dispatch is suppressed.
@@ -348,20 +348,20 @@ pub(super) unsafe fn call_c(
     if let Some(callback) = callback {
         // SAFETY: the ordinary activation keeps the function and arguments
         // rooted. No borrow into the VM crosses this call.
-        return unsafe { crate::rust_api::invoke(l, callback) };
+        return unsafe { super::active::scope(l, &[], || crate::rust_api::invoke(l, callback)) };
     }
     // The built-in yield has no foreign callback. Return its status through
     // the existing activation instead of raising and catching a C jump.
     if std::ptr::fn_addr_eq(f, crate::libs::lcorolib::rs_co_yield as lua_CFunction) {
         let n = unsafe { (*l).top - (*l).base };
-        let status = unsafe { super::lresume::rs_yieldk(l, n as c_int, 0, None) };
+        let status = unsafe { super::lresume::rs_yieldk_impl(l, n as c_int, 0, None) };
         return if status == LUA_OK { Ok(0) } else { Err(status) };
     }
     #[cfg(all(feature = "rust-api", feature = "c-api"))]
     if let Some(body) = crate::libs::builtin::resolve(f) {
         // SAFETY: the normal activation roots all arguments. These bodies
         // report errors by status and protect any nested foreign calls.
-        return unsafe { body(l) }.map(|count| count as usize);
+        return unsafe { super::active::scope(l, &[], || body(l)) }.map(|count| count as usize);
     }
     let result = unsafe { invoke_c(l, f) };
     if result == Err(super::lresume::RECOVER) {
@@ -879,26 +879,50 @@ unsafe fn source_info(ar: *mut lua_Debug, p: Option<&RuntimeProto>) {
     }
 }
 
-fn valid_lines(s: &mut lua_State, p: Option<&RuntimeProto>) -> Option<TValue> {
-    let Some(p) = p else { return Some(TValue::NIL) };
-    let t = s.luaH_new(0, 0)?;
-    let table = unsafe { &mut *t.table()? };
-    let mut line = p.first as c_int;
-    for (pc, &delta) in p.lines.iter().enumerate() {
-        line = if delta == 128 {
-            line_at(p, pc)
-        } else {
-            line.wrapping_add(delta as i8 as c_int)
+fn valid_lines(s: &mut lua_State, f: TValue) -> Option<TValue> {
+    let Some(proto) = prototype(f) else {
+        return Some(TValue::NIL);
+    };
+    let t = s.create_table::<true>(0, 0)?;
+    let table = t.table()?;
+    // The source function is rooted on the inspected stack. Only copy
+    // scalar line information across a possible emergency collection.
+    let (mut line, count, start) = unsafe {
+        let p = &*proto;
+        (p.first as c_int, p.lines.len(), usize::from(is_vararg(p)))
+    };
+    for pc in 0..count {
+        line = unsafe {
+            let p = &*proto;
+            let delta = p.lines[pc];
+            if delta == 128 {
+                line_at(p, pc)
+            } else {
+                line.wrapping_add(delta as i8 as c_int)
+            }
         };
-        if pc != 0 || !is_vararg(p) {
-            table.luaH_setint(s.alloc, line.into(), TValue::boolean(true))?;
+        if pc >= start {
+            // SAFETY: api_set roots the private table before retrying
+            // a failed growth. No table borrow survives that retry.
+            unsafe { s.api_set(table, TValue::integer(line.into()), TValue::boolean(true))? };
         }
     }
     Some(t)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rs_getinfo(
+    l: *mut lua_State,
+    what: Str,
+    ar: *mut lua_Debug,
+    ok: *mut c_int,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_getinfo_impl(l, what, ar, ok) }
+}
+
+unsafe fn rs_getinfo_impl(
     l: *mut lua_State,
     what: Str,
     ar: *mut lua_Debug,
@@ -976,14 +1000,11 @@ unsafe extern "C" fn rs_getinfo(
     }
     if push_lines {
         // The '>' form popped its function. Reuse the result slot as
-        // a root while rebuilding the unpublished line table after OOM.
+        // a root while allocating the unpublished line table.
         if !push_function {
             s.push(f);
         }
-        let lines = s.try_alloc(|s| {
-            // SAFETY: the function roots the prototype on both attempts.
-            valid_lines(s, prototype(f).map(|p| unsafe { &*p }))
-        });
+        let lines = valid_lines(s, f);
         if !push_function {
             s.top -= 1;
         }

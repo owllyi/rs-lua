@@ -309,6 +309,7 @@ pub(super) fn fail_memory(s: &mut lua_State) -> c_int {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_memory(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     fail_memory(unsafe { &mut *l })
 }
 
@@ -328,6 +329,7 @@ unsafe extern "C" fn rs_aux_format(
     args: &mut VaList<'_>,
     prefix: bool,
 ) -> Str {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let mut text = Text::new(s);
     if prefix {
@@ -340,6 +342,7 @@ unsafe extern "C" fn rs_aux_format(
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_where(l: *mut lua_State, level: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     push_where(unsafe { &mut *l }, level)
 }
 
@@ -353,12 +356,18 @@ pub(super) fn push_where(s: &mut lua_State, level: c_int) -> c_int {
     }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_aux_checkstack(
     l: *mut lua_State,
     n: c_int,
     message: Str,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_aux_checkstack_impl(l, n, message) }
+}
+
+pub(crate) unsafe fn rs_aux_checkstack_impl(l: *mut lua_State, n: c_int, message: Str) -> c_int {
     let s = unsafe { &mut *l };
     if n >= 0 && s.api_reserve(n as usize) {
         return LUA_OK;
@@ -381,6 +390,7 @@ unsafe extern "C" fn rs_aux_checkversion(
     version: lua_Number,
     sizes: usize,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let core = lua_Number::from(LUA_VERSION_NUM);
     let expected = size_of::<lua_Integer>() * 16 + size_of::<lua_Number>();
@@ -585,6 +595,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_argerror(l: *mut lua_State, arg: c_int, reason: Str) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let mut text = Text::new(s);
     text.add(unsafe { c_string(reason) });
@@ -597,12 +608,14 @@ unsafe extern "C" fn rs_aux_argerror(l: *mut lua_State, arg: c_int, reason: Str)
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_typeerror(l: *mut lua_State, arg: c_int, expected: Str) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { type_error(l, arg, c_string(expected)) }
 }
 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_checktype(l: *mut lua_State, arg: c_int, ty: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if tag(s.value(arg)) != ty {
         return wrong_type(s, arg, type_name(ty).to_bytes());
@@ -613,6 +626,7 @@ unsafe extern "C" fn rs_aux_checktype(l: *mut lua_State, arg: c_int, ty: c_int) 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_aux_checkany(l: *mut lua_State, arg: c_int) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if s.value(arg).is_none() {
         return argument(s, arg, b"value expected");
@@ -624,8 +638,20 @@ fn none_or_nil(v: Option<TValue>) -> bool {
     v.is_none_or(|v| v.tt == LUA_TNIL)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn rs_aux_integer(
+    l: *mut lua_State,
+    arg: c_int,
+    optional: bool,
+    default: lua_Integer,
+    out: *mut lua_Integer,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_aux_integer_impl(l, arg, optional, default, out) }
+}
+
+pub(super) unsafe fn rs_aux_integer_impl(
     l: *mut lua_State,
     arg: c_int,
     optional: bool,
@@ -659,6 +685,7 @@ unsafe extern "C" fn rs_aux_number(
     default: lua_Number,
     out: *mut lua_Number,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     // SAFETY: the auxiliary C entry has exclusive access to a live state.
     let s = unsafe { &mut *l };
     let v = s.value(arg);
@@ -676,7 +703,7 @@ unsafe extern "C" fn rs_aux_number(
 
 // The non-throwing core entry point also converts numeric stack slots and
 // C upvalues in place, including the write barrier for a C closure.
-use crate::core::lapi::rs_tolstring;
+use crate::core::lapi::rs_tolstring_impl;
 
 unsafe fn check_string(
     l: *mut lua_State,
@@ -697,7 +724,7 @@ unsafe fn check_string(
         return Ok(default);
     }
     let mut status = LUA_OK;
-    let s = unsafe { rs_tolstring(l.cast(), arg, len, &mut status) };
+    let s = unsafe { rs_tolstring_impl(l.cast(), arg, len, &mut status) };
     if status != LUA_OK {
         return Err(status);
     }
@@ -707,8 +734,21 @@ unsafe fn check_string(
     Ok(s)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_aux_string(
+    l: *mut lua_State,
+    arg: c_int,
+    optional: bool,
+    default: Str,
+    len: *mut usize,
+    out: *mut Str,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_aux_string_impl(l, arg, optional, default, len, out) }
+}
+
+pub(crate) unsafe fn rs_aux_string_impl(
     l: *mut lua_State,
     arg: c_int,
     optional: bool,
@@ -725,8 +765,20 @@ pub(crate) unsafe extern "C" fn rs_aux_string(
     }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn rs_aux_checkoption(
+    l: *mut lua_State,
+    arg: c_int,
+    default: Str,
+    options: *const Str,
+    out: *mut c_int,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_aux_checkoption_impl(l, arg, default, options, out) }
+}
+
+pub(super) unsafe fn rs_aux_checkoption_impl(
     l: *mut lua_State,
     arg: c_int,
     default: Str,

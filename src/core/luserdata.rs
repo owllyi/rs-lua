@@ -228,6 +228,7 @@ unsafe extern "C" fn rs_newuserdatauv(
     n: c_int,
     out: *mut *mut c_void,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if len > isize::MAX as usize - Udata::offset(n.clamp(0, i16::MAX as c_int) as u32)
         && let Some(v) = s.luaS_newlstr(b"memory allocation error: block too big")
@@ -294,8 +295,21 @@ pub(crate) fn object_pointer(s: &lua_State, idx: c_int) -> *const c_void {
 }
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_aux_udata(
+    l: *mut lua_State,
+    idx: c_int,
+    name: *const std::ffi::c_char,
+    check: c_int,
+    out: *mut *mut c_void,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_aux_udata_impl(l, idx, name, check, out) }
+}
+
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
+pub(crate) unsafe fn rs_aux_udata_impl(
     l: *mut lua_State,
     idx: c_int,
     name: *const std::ffi::c_char,

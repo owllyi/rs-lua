@@ -934,6 +934,7 @@ mod pattern {
 
     #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
     unsafe extern "C" fn rs_string_next(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
         next(unsafe { &mut *l }).unwrap_or_else(|rc| -rc)
     }
 
@@ -1926,6 +1927,7 @@ fn register(s: &mut lua_State) -> Option<()> {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(super) unsafe extern "C" fn rs_string_open(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if register(s).is_some() { 1 } else { -memory(s) }
 }

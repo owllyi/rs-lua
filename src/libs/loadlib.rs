@@ -8,8 +8,8 @@
 use super::{
     lbuffer::{Buffer as LuaBuffer, LUAL_BUFFERSIZE, with_buffer, with_buffer_or},
     lcheck::{Text, push_where, type_error},
-    loadfile::luaL_loadfilex,
-    lregister::rs_luaL_getsubtable,
+    loadfile::luaL_loadfilex_impl,
+    lregister::rs_luaL_getsubtable_impl,
 };
 use crate::core::string_view;
 use crate::{
@@ -297,8 +297,9 @@ impl Package {
         let mut found = 0;
         // This internal Rust entry returns status before its public C
         // wrapper could raise, and leaves the table rooted at the top.
-        let rc =
-            unsafe { rs_luaL_getsubtable(self.0, LUA_REGISTRYINDEX, name.as_ptr(), &mut found) };
+        let rc = unsafe {
+            rs_luaL_getsubtable_impl(self.0, LUA_REGISTRYINDEX, name.as_ptr(), &mut found)
+        };
         if rc != LUA_OK {
             return Err(rc);
         }
@@ -511,7 +512,7 @@ impl Package {
         if !found {
             return Ok(1);
         }
-        let rc = unsafe { luaL_loadfilex(self.0, cstring(&file).as_ptr(), c"bt".as_ptr()) };
+        let rc = unsafe { luaL_loadfilex_impl(self.0, cstring(&file).as_ptr(), c"bt".as_ptr()) };
         if rc == LUA_ERRMEM {
             return Err(rc);
         }

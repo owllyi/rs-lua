@@ -90,20 +90,36 @@ unsafe fn invoke_k(
     status: c_int,
     ctx: isize,
 ) -> Result<usize, c_int> {
-    #[cfg(not(feature = "c-api"))]
-    {
-        crate::ffi::bridge::callback_result(unsafe { k(l, status, ctx) })
+    // SAFETY: the guard catches foreign transfers before this scope exits.
+    unsafe {
+        crate::core::active::scope(l, &[], || {
+            #[cfg(not(feature = "c-api"))]
+            {
+                crate::ffi::bridge::callback_result(k(l, status, ctx))
+            }
+            #[cfg(feature = "c-api")]
+            crate::ffi::bridge::callback_result(rs_invoke_k(l.cast(), k, status, ctx))
+        })
     }
-    #[cfg(feature = "c-api")]
-    crate::ffi::bridge::callback_result(unsafe { rs_invoke_k(l.cast(), k, status, ctx) })
 }
 
 pub(crate) fn yieldable(s: &lua_State) -> bool {
     !std::ptr::eq(s, s.main) && s.co.blocked == 0
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_yieldk(
+    l: *mut lua_State,
+    n: c_int,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_yieldk_impl(l, n, ctx, k) }
+}
+
+pub(crate) unsafe fn rs_yieldk_impl(
     l: *mut lua_State,
     n: c_int,
     ctx: isize,
@@ -140,8 +156,20 @@ pub(crate) unsafe extern "C" fn rs_yieldk(
     LUA_YIELD
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_call(
+    l: *mut lua_State,
+    n: c_int,
+    wanted: c_int,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_call_impl(l, n, wanted, ctx, k) }
+}
+
+pub(crate) unsafe fn rs_call_impl(
     l: *mut lua_State,
     n: c_int,
     wanted: c_int,
@@ -168,8 +196,21 @@ pub(crate) unsafe extern "C" fn rs_call(
 
 // A negative return requests a transfer to the current C guard. An
 // immediate error in a yieldable protected call also enters its continuation.
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_pcallk(
+    l: *mut lua_State,
+    n: c_int,
+    wanted: c_int,
+    errfunc: c_int,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> c_int {
+    let l = crate::core::active::resolve(l);
+    unsafe { rs_pcallk_impl(l, n, wanted, errfunc, ctx, k) }
+}
+
+pub(crate) unsafe fn rs_pcallk_impl(
     l: *mut lua_State,
     n: c_int,
     wanted: c_int,
@@ -282,7 +323,9 @@ unsafe fn unroll(l: *mut lua_State, nargs: usize) -> c_int {
                     if s.top - s.base > nargs {
                         super::ldo::copy_results(s, s.base, nargs, LUA_MULTRET);
                     }
-                    unsafe { crate::rust_api::resume_callback(l, next) }
+                    unsafe {
+                        super::active::scope(l, &[], || crate::rust_api::resume_callback(l, next))
+                    }
                 } else {
                     Err(error(s, b"missing Rust continuation"))
                 }
@@ -353,6 +396,8 @@ pub(crate) unsafe fn resume_native(
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_native_receiver(l: *mut lua_State, main: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let main = crate::core::active::resolve(main);
     let s = unsafe { &*l };
     (s.main == main && s.co.native_resume && s.co.running) as c_int
 }
@@ -478,8 +523,15 @@ unsafe fn reset(l: *mut lua_State) -> c_int {
     status
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_closethread(l: *mut lua_State, from: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let from = crate::core::active::resolve(from);
+    unsafe { rs_closethread_impl(l, from) }
+}
+
+pub(crate) unsafe fn rs_closethread_impl(l: *mut lua_State, from: *mut lua_State) -> c_int {
     unsafe { close_thread(l, from) }
 }
 
@@ -509,18 +561,22 @@ pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> c_
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_main_thread(l: *mut lua_State) -> *mut lua_State {
+    let l = crate::core::active::resolve(l);
     unsafe { (&*l).main }
 }
 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_has_protection(l: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
     unsafe { ((*l).co.protected > 0) as c_int }
 }
 
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_resumed_by(l: *mut lua_State, parent: *mut lua_State) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let parent = crate::core::active::resolve(parent);
     let s = unsafe { &*l };
     (s.co.running && s.caller == parent) as c_int
 }
@@ -532,6 +588,8 @@ unsafe extern "C" fn rs_copy_failure(
     receiver: *mut lua_State,
     relay: *mut c_int,
 ) -> c_int {
+    let l = crate::core::active::resolve(l);
+    let receiver = crate::core::active::resolve(receiver);
     // SAFETY: the C guard verified the common heap and protected target.
     // relay points to the caller's local integer until we return.
     unsafe { relay.write(FORWARD) };
