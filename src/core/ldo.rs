@@ -517,7 +517,12 @@ pub(super) unsafe fn close_protected(l: *mut lua_State, at: usize, mut status: i
             }
             let level = (*l).stack.ptr.add(at);
             let previous = (*l).tbclist();
-            match super::lfunc::close_with(l, level, false, status, false) {
+            // Like luaD_closeprotected, each close attempt has its own
+            // boundary. Process a new error while its failing frame is live.
+            match lresume::protected(l, || {
+                super::lfunc::close_with(l, level, false, status, false)
+                    .map_err(|rc| handle_error(l, rc))
+            }) {
                 Ok(()) => return status,
                 Err(rc) => {
                     if rc >= lresume::FORWARD {
