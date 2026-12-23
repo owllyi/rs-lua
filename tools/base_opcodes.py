@@ -11,19 +11,28 @@ OP = r"OP_[A-Z0-9_]+"
 
 def handlers(names):
     cases = defaultdict(list)
-    for line, source in enumerate(EXECUTE.read_text().splitlines(), 1):
-        if "== OP_EXTRAARG" in source:
+    lines = EXECUTE.read_text().splitlines()
+    dispatch = next(s for s in lines if s.strip() == "match op {")
+    indent = len(dispatch) - len(dispatch.lstrip()) + 4
+    parents = []
+    current = None
+    for line, source in enumerate(lines, 1):
+        if "code.extra()" in source:
+            parents.append(current)
             cases["OP_EXTRAARG"].append(line)
-        # Only top-level opcode arms in run. Fail if a new format hides an arm.
-        if not re.match(r"^ {16}OP_", source):
+        # Only top-level opcode arms in luaV_execute. Fail if a new format hides an arm.
+        if not source.startswith(" " * indent + "OP_"):
             continue
         pattern = source.split("=>")[0].split(" if ")[0]
         ops = re.findall(OP, pattern)
         if "..=" in pattern:
             first, last = ops
             ops = names[names.index(first):names.index(last) + 1]
+        current = ops[0]
         for name in ops:
             cases[name].append(line)
+    if parents != ["OP_LOADKX", "OP_NEWTABLE", "OP_SETLIST"]:
+        raise ValueError(f"Unexpected EXTRAARG consumers: {parents}")
     return cases
 
 
