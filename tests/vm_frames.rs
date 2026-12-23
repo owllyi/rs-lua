@@ -75,3 +75,8 @@ fn numeric_bounds_immediate_order_and_generic_close() -> Result<()> {
 fn close_errors_unwind_before_the_next_method_and_preserve_identity() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_close_boundary.lua"))
 }
+
+#[test]
+fn debug_getinfo_rereads_the_function_after_option_gc() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_debug_reread.lua"))
+}
