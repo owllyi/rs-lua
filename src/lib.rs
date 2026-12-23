@@ -40,4 +40,4 @@ pub use rust_api::{Lua, LuaFunction, LuaTable};
 // Set only by the standalone interpreter. The handler never touches a VM
 // pointer or unwinds through an interrupted native frame.
 #[doc(hidden)]
-pub static CLI_INTERRUPT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub static CLI_INTERRUPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
