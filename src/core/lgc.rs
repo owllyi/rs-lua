@@ -56,6 +56,13 @@ unsafe fn gray_link(p: *mut GCObject) -> *mut *mut GCObject {
     }
 }
 
+// A touched owner is already scheduled for both minor collections.
+// Use the same decision before a short-key insert and at the write.
+#[inline]
+pub(super) fn needs_remember(owner_age: u8, child_age: u8) -> bool {
+    owner_age >= OLD1 && owner_age != TOUCHED1 && child_age < OLD0
+}
+
 impl Allocator {
     #[inline]
     pub(super) unsafe fn remember_write(self, owner: *mut GCObject, v: TValue) {
@@ -63,7 +70,7 @@ impl Allocator {
             unsafe {
                 // Repeated writes before the next minor collection cannot
                 // extend the two visits already scheduled for this owner.
-                if (*owner).age >= OLD1 && (*owner).age != TOUCHED1 && (*child).age < OLD0 {
+                if needs_remember((*owner).age, (*child).age) {
                     (*owner).age = TOUCHED1;
                     self.remember(owner, 2);
                 }
