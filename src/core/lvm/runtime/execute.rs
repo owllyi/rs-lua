@@ -6,20 +6,10 @@ use super::*;
 use crate::core::ldo::{luaD_precall_lua, luaD_pretailcall, tryfuncTM};
 use std::sync::atomic::Ordering::Relaxed;
 
-pub(crate) unsafe fn luaV_execute(
-    l: *mut lua_State,
-    f: TValue,
-    nargs: usize,
-) -> Result<usize, c_int> {
-    let s = unsafe { &mut *l };
-    let stop = s.calls.len();
-    let ci = s.calls.frame();
-    debug_assert_eq!(s.top, ci.func() + 1 + nargs);
-    let cl = f.lua_closure().ok_or_else(|| bad(s))?;
-    // SAFETY: the function slot roots the prototype through this read.
-    let layout = FrameLayout::from(unsafe { &*(*cl).prototype });
-    luaD_precall_lua(s, ci.func(), layout, None, ci.extraargs)?;
-    unsafe { run(l, stop, false, true) }
+pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> Result<usize, c_int> {
+    // SAFETY: luaD_precall_lua installed this rooted activation. Only the
+    // depth is carried into the interpreter. No frame pointer escapes.
+    unsafe { run(l, (*l).calls.len(), false, true) }
 }
 
 #[inline]
@@ -639,7 +629,7 @@ unsafe fn run(
                     if let Some(next) = callee.lua_closure() {
                         // SAFETY: the callee is rooted at a. Copy before reserve.
                         let layout = FrameLayout::from(unsafe { &*(*next).prototype });
-                        luaD_precall_lua(s, a, layout, Some(c as u8), extra)?;
+                        luaD_precall_lua(s, a, layout, c as u8, extra)?;
                         startfunc = true;
                         continue 'frame;
                     }

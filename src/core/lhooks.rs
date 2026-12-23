@@ -237,13 +237,8 @@ impl Checkpoint {
         self.0 as usize + 1
     }
 }
-#[inline]
-pub(super) fn enter(s: &mut lua_State, func: usize, extraargs: u8) -> Option<Checkpoint> {
-    // As in luaD_precall, even the first call reserves a new CI. The
-    // permanent base_ci is a sentinel and never represents a callee.
-    let saved = Checkpoint(s.calls.len() as u32);
-    s.next_ci(CallInfo::host(func, extraargs))?;
-    Some(saved)
+pub(super) fn checkpoint(s: &lua_State) -> Checkpoint {
+    Checkpoint(s.calls.len() as u32)
 }
 
 pub(super) fn leave(s: &mut lua_State, saved: Checkpoint) {

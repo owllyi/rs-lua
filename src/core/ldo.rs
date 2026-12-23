@@ -563,31 +563,26 @@ fn entry_memory(s: &mut lua_State, func: usize) -> c_int {
     }
 }
 
-#[inline]
-fn enter_call(
-    s: &mut lua_State,
-    func: usize,
-    wanted: c_int,
-    extraargs: u8,
-    next: Next,
-) -> Option<Activation> {
-    let base = s.base;
-    let watermark = lhooks::enter(s, func, extraargs)?;
-    let activation = Activation {
-        base: base as u32,
+// Capture the host boundary without changing the VM. A failed stack or
+// frame reserve must still report the caller's PC and original argument top.
+fn host_boundary(s: &lua_State, func: usize, wanted: c_int, next: Next) -> Activation {
+    Activation {
+        base: s.base as u32,
         func: func as u32,
         wanted,
-        watermark,
+        watermark: lhooks::checkpoint(s),
         next,
-    };
-    // Commit both frames before hooks or user code can observe them.
+    }
+}
+
+fn commit_activation(s: &mut lua_State, activation: Activation) -> Option<()> {
     if s.co.active() && s.save_activation(activation).is_none() {
-        lhooks::leave(s, watermark);
+        lhooks::leave(s, activation.watermark);
+        s.base = activation.base as usize;
         return None;
     }
-    s.base = func + 1;
     s.depth += 1;
-    Some(activation)
+    Some(())
 }
 
 unsafe fn luaD_call_tm(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
@@ -604,11 +599,28 @@ unsafe fn luaD_call_tm(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int 
     if let Some(c) = f.as_c_function() {
         return unsafe { luaD_call_c(l, func, wanted, extraargs, c) };
     }
-    let Some(activation) = enter_call(s, func, wanted, extraargs, Next::Lua) else {
-        return entry_memory(s, func);
+    let Some(cl) = f.lua_closure() else {
+        let status = super::lvm::runtime::bad(s);
+        // SAFETY: the protected entry still belongs to the original caller.
+        return unsafe { entry_error(l, func, status) };
     };
-    let nargs = s.top - s.base;
-    let result = unsafe { super::lvm::runtime::luaV_execute(l, f, nargs) };
+    // SAFETY: the function slot roots the closure and prototype. Only the
+    // copied layout crosses stack growth or emergency collection.
+    let layout = super::ltm::FrameLayout::from(unsafe { &*(*cl).prototype });
+    let activation = host_boundary(s, func, wanted, Next::Lua);
+    // As in luaD_precall, reserve the stack before installing the CI. The
+    // outer activation owns the host result count, including LUA_MULTRET.
+    if let Err(status) = luaD_precall_lua(s, func, layout, 0, extraargs) {
+        // SAFETY: a failed precall cannot have installed a callee frame.
+        return unsafe { entry_error(l, func, status) };
+    }
+    if commit_activation(s, activation).is_none() {
+        s.top = top + usize::from(extraargs);
+        return entry_memory(s, func);
+    }
+    // SAFETY: the prepared CI and arguments remain rooted. No state or
+    // stack borrow survives execution or the subsequent result transfer.
+    let result = unsafe { super::lvm::runtime::luaV_execute(l) };
     unsafe { finish_call(l, activation, result) }
 }
 
@@ -631,9 +643,13 @@ pub(super) unsafe fn luaD_call_c(
         ctx: 0,
         handler: None,
     };
-    let Some(activation) = enter_call(s, func, wanted, extraargs, next) else {
+    let activation = host_boundary(s, func, wanted, next);
+    if s.next_ci(CallInfo::host(func, extraargs)).is_none()
+        || commit_activation(s, activation).is_none()
+    {
         return entry_memory(s, func);
-    };
+    }
+    s.base = func + 1;
     let nargs = s.top - s.base;
     // No &mut lua_State and no pointer to a stack slot crosses this call.
     let result = unsafe { lhooks::call_c(l, c, nargs) };
@@ -789,14 +805,13 @@ pub(crate) unsafe fn native_protected<T>(
     result.map_err(public_status)
 }
 
-// Lua 5.5.1 ldo.c, luaD_precall. A host entry has already reserved a
-// continuation and its CI. VM calls acquire their CI after stack growth.
-// No argument can be published until both allocations have succeeded.
+// Lua 5.5.1 ldo.c, luaD_precall. Both host and VM calls first grow the
+// value stack, then install a fresh frame, and finally supply missing nils.
 pub(super) fn luaD_precall_lua(
     s: &mut lua_State,
     func: usize,
     layout: super::ltm::FrameLayout,
-    results: Option<u8>,
+    results: u8,
     extraargs: u8,
 ) -> Result<(), c_int> {
     use super::lvm::runtime::{bad, memory};
@@ -809,15 +824,11 @@ pub(super) fn luaD_precall_lua(
         func: func as u32,
         base: base as u32,
         slots: layout.slots,
-        results: results.unwrap_or(0),
+        results,
         extraargs,
         ..CallInfo::default()
     };
-    if results.is_some() {
-        s.next_ci(ci).ok_or_else(|| memory(s))?;
-    } else {
-        *s.calls.ci() = ci;
-    }
+    s.next_ci(ci).ok_or_else(|| memory(s))?;
     s.base = base;
     while s.top < base + layout.params as usize {
         s.push(TValue::NIL);
