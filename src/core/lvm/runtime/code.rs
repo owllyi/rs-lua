@@ -63,6 +63,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn resume_accepts_only_complete_word_boundaries_including_the_end() {
+        let storage = [Instruction(0); 17];
+        let width = size_of::<Instruction>();
+        for start in 0..=storage.len() {
+            for end in start..=storage.len() {
+                let words = &storage[start..end];
+                for byte in 0..=size_of_val(&storage) {
+                    let pc = storage.as_ptr().wrapping_byte_add(byte);
+                    let expected =
+                        (start * width..=end * width).contains(&byte) && byte.is_multiple_of(width);
+                    assert_eq!(Code::resume(words, pc).is_some(), expected);
+                }
+                for addr in [0, 1, usize::MAX - width + 1, usize::MAX] {
+                    assert!(Code::resume(words, std::ptr::without_provenance(addr)).is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn saved_pc_must_be_aligned_and_inside_the_active_prototype() {
         let storage = [
             Instruction(0),
