@@ -65,3 +65,8 @@ fn arithmetic_pairs_and_resumed_concatenation_preserve_operands() -> Result<()> 
 fn table_forwarding_checks_the_last_target_and_preserves_self_on_yield() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_tables.lua"))
 }
+
+#[test]
+fn numeric_bounds_immediate_order_and_generic_close() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_control.lua"))
+}
