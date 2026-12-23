@@ -115,6 +115,8 @@ pub(super) unsafe fn luaV_fastget(obj: TValue, key: TValue) -> TValue {
     unsafe {
         if let Some(i) = key.as_integer() {
             (*t).luaH_getint(i)
+        } else if key.tt == (LUA_VSHRSTR | 64) {
+            (*t).luaH_getshort(key)
         } else {
             (*t).luaH_get(key)
         }
