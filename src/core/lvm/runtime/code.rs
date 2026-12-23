@@ -36,6 +36,15 @@ pub(super) struct Code<'a> {
 }
 
 impl<'a> Code<'a> {
+    /// A newly installed program has no suspended instruction to locate.
+    pub fn first(words: &'a [Instruction]) -> Option<Self> {
+        words.first()?;
+        Some(Self {
+            pc: words.as_ptr(),
+            allocation: std::marker::PhantomData,
+        })
+    }
+
     #[inline]
     pub fn restore(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
         Self::bind::<false>(words, saved)

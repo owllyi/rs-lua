@@ -11,7 +11,7 @@ use crate::defs::lopcodes::Instruction;
 use crate::ffi::lua::LUA_ERRRUN;
 
 pub(super) enum Tail {
-    Reused,
+    Reused(ldo::Installed),
     Returned(ldo::Returned),
 }
 
@@ -41,9 +41,9 @@ pub(super) unsafe fn tail(
         let delta = displacement(l, ci, i.c())?;
         match ldo::prepare_tailcall(l, func, delta)? {
             Call::Lua(active) => {
-                debug_assert_eq!(ci, active.into_ci());
+                debug_assert_eq!(ci, active.ci());
                 debug_assert_eq!(ci, (*l).ci);
-                Ok(Tail::Reused)
+                Ok(Tail::Reused(active))
             }
             Call::Host(n) => {
                 (*ci).func.ptr = (*ci).func.ptr.sub(delta);

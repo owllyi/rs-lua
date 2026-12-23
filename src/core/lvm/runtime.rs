@@ -5,7 +5,7 @@ pub(in crate::core) use code::SavedPc;
 mod execute;
 pub(in crate::core) mod numeric;
 mod window;
-pub(crate) use execute::luaV_execute;
+pub(in crate::core) use execute::luaV_execute;
 mod finish;
 pub(crate) use finish::luaV_finishOp;
 

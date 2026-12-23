@@ -51,26 +51,42 @@ unsafe fn poll(
 /// rooted, published prototype, function slot and complete register window.
 /// Only code storage stays borrowed across calls. No CI is freed while
 /// active. The caller has marked the outermost frame FRESH.
-pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
+/// Only an immediate transfer from Target::install may supply installed.
+/// Coroutine entry supplies None even if suspended on the first word.
+pub(in crate::core) unsafe fn luaV_execute(
+    l: *mut lua_State,
+    mut installed: Option<ldo::Installed>,
+) -> VmResult<()> {
     // SAFETY: accesses below are scoped to the current instruction.
     // All potentially relocating operations publish PC before entry and
     // refresh the register window before the next stack dereference.
     unsafe {
         let mut trap = (*l).hookmask;
-        let mut ci = (*l).ci;
-        check(!ci.is_null() && (*ci).is_lua())?;
+        let mut current = (*l).ci;
+        check(!current.is_null() && (*current).is_lua())?;
         'frame: loop {
-            // Host/resume check the frame kind. Returned carries a Lua caller.
-            // Ordinary CALL consumes Installed. Tail calls reuse this CI.
+            let (ci, cl, p, mut code) = if let Some(new) = installed.take() {
+                // Installation checked the rooted closure after the last
+                // possible allocation. No reentry until this token is consumed.
+                let (ci, cl) = new.into_frame();
+                let p = (*cl).prototype;
+                let code = Code::first(&(*p).code).ok_or(LUA_ERRRUN)?;
+                debug_assert_eq!((*ci).state.lua.savedpc, code.save());
+                debug_assert_eq!((*(*ci).func.ptr).get().lua_closure(), Some(cl));
+                (ci, cl, p, code)
+            } else {
+                // Return and suspension can cross arbitrary reentry. Re-read
+                // the function slot and bind the PC to the live allocation.
+                let ci = current;
+                let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
+                let p = (*cl).prototype;
+                check((*ci).state.lua.program.matches(p))?;
+                let code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+                (ci, cl, p, code)
+            };
             debug_assert_eq!((*l).ci, ci);
             debug_assert!(!ci.is_null() && (*ci).is_lua());
             let func = (*ci).func.ptr;
-            let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
-            let p = (*cl).prototype;
-            // This identity also proves that the installed frame was
-            // reserved for this program, even after a debug callback.
-            check((*ci).state.lua.program.matches(p))?;
-            let mut code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
             let slots = usize::from((*p).slots);
             let mut window = if trap == 0 {
                 Window::installed(l, func, slots)
@@ -190,8 +206,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         let Some(caller) = $completed.resume() else {
                             return Ok(());
                         };
-                        ci = caller;
-                        trap = (*ci).state.lua.trap;
+                        current = caller;
+                        trap = (*caller).state.lua.trap;
                         continue 'frame;
                     }};
                 }
@@ -473,7 +489,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         window.retire();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(active) => {
-                                ci = active.into_ci();
+                                installed = Some(active);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -483,7 +499,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     OP_TAILCALL => {
                         window.retire();
                         match boundary::tail(l, i, slots, code.save())? {
-                            boundary::Tail::Reused => {
+                            boundary::Tail::Reused(active) => {
+                                installed = Some(active);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }

@@ -219,15 +219,22 @@ pub(super) enum Call {
 
 /// Only installation can produce a successful frame transfer. This is
 /// the same CI already committed in lua_State, not another owner.
-pub(super) struct Installed(*mut CallInfo);
+pub(super) struct Installed(*mut CallInfo, *mut super::lfunc::LClosure);
 
 impl Installed {
-    pub(super) fn into_ci(self) -> *mut CallInfo {
+    pub(super) fn ci(&self) -> *mut CallInfo {
         self.0
+    }
+
+    /// Consume before the first hook. The function slot roots the closure
+    /// and the transfer never carries a pointer into the relocatable stack.
+    pub(super) fn into_frame(self) -> (*mut CallInfo, *mut super::lfunc::LClosure) {
+        (self.0, self.1)
     }
 }
 
 struct Target {
+    closure: *mut super::lfunc::LClosure,
     proto: *mut super::lfunc::RuntimeProto,
     program: super::lvm::validate::Program,
 }
@@ -239,7 +246,11 @@ impl Target {
         unsafe {
             let proto = (*cl).prototype;
             let program = super::lvm::validate::Program::published(&*proto).ok_or(LUA_ERRRUN)?;
-            Ok(Self { proto, program })
+            Ok(Self {
+                closure: cl,
+                proto,
+                program,
+            })
         }
     }
 
@@ -275,7 +286,7 @@ impl Target {
                 top = top.add(1);
             }
             (*l).top.ptr = top;
-            Call::Lua(Installed(ci))
+            Call::Lua(Installed(ci, self.closure))
         }
     }
 }
@@ -496,8 +507,8 @@ unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<(
         match prepare_call(l, top.sub(nargs + 1), wanted)? {
             Call::Host(_) => Ok(()),
             Call::Lua(active) => {
-                (*active.into_ci()).status |= CallInfo::FRESH;
-                super::lvm::runtime::luaV_execute(l)
+                (*active.ci()).status |= CallInfo::FRESH;
+                super::lvm::runtime::luaV_execute(l, Some(active))
             }
         }
     }

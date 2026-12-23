@@ -294,7 +294,7 @@ unsafe fn unroll(l: *mut lua_State) -> VmResult<()> {
             let ci = (*l).ci;
             if (*ci).is_lua() {
                 runtime::luaV_finishOp(l)?;
-                runtime::luaV_execute(l)?;
+                runtime::luaV_execute(l, None)?;
             } else {
                 let n = if (*ci).status & CallInfo::CLSRET != 0 {
                     usize::try_from((*ci).transfer.nres).map_err(|_| LUA_ERRRUN)?
@@ -328,7 +328,7 @@ unsafe fn resume_body(l: *mut lua_State, n: usize) -> VmResult<()> {
             // Only traceexec sets HOOKYIELD and does so after saving pc+1.
             (*ci).state.lua.savedpc = (*ci).state.lua.savedpc.replay_hook();
             (*l).top.ptr = (*l).top.ptr.sub(n);
-            runtime::luaV_execute(l)?;
+            runtime::luaV_execute(l, None)?;
         } else {
             #[cfg(feature = "rust-api")]
             if let Some(next) = (*l).native.next.take() {
