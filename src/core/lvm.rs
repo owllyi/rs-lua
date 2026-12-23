@@ -51,7 +51,6 @@ pub(crate) mod runtime {
             ldo::{luaD_call_c, moveresults},
             lfunc::{LClosure, RuntimeProto},
             lhooks,
-            lobject::luaO_rawarith as primitive,
             lstate::lua_State,
         },
         ffi::lua::*,

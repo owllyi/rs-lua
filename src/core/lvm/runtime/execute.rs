@@ -4,6 +4,9 @@
 // function slot roots its closure and immutable bytecode.
 use super::*;
 use crate::core::ldo::{luaD_precall_lua, luaD_pretailcall, tryfuncTM};
+use crate::core::lobject::{
+    bitwise, luaV_idiv, luaV_mod, luaV_modf, luai_numpow, shift, tointegerns,
+};
 use std::sync::atomic::Ordering::Relaxed;
 
 pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> Result<usize, c_int> {
@@ -226,6 +229,51 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     unsafe { (*slots.add(a)).set(v) }
                 }};
             }
+            // lvm.c op_arith*, op_bitwise*. Consume the companion MMBIN
+            // only on success. The fallback is an ordinary, hookable fetch.
+            macro_rules! arith_result {
+                ($v:expr) => {{
+                    let value = $v;
+                    pc += 1;
+                    s.put(a, value);
+                }};
+            }
+            macro_rules! arith_float {
+                ($x:expr, $y:expr, $op:expr) => {{
+                    if let (Some(x), Some(y)) = ($x.number(), $y.number()) {
+                        arith_result!(TValue::float(($op)(x, y)));
+                    }
+                }};
+            }
+            macro_rules! arith {
+                ($rhs:expr, $int:expr, $float:expr) => {{
+                    let (x, y) = (reg!(b), $rhs);
+                    if let (Some(m), Some(n)) = (x.as_integer(), y.as_integer()) {
+                        arith_result!(TValue::integer(($int)(m, n)));
+                    } else {
+                        arith_float!(x, y, $float);
+                    }
+                }};
+            }
+            macro_rules! divmod {
+                ($rhs:expr, $int:expr, $float:expr) => {{
+                    savestate!();
+                    let (x, y) = (reg!(b), $rhs);
+                    if let (Some(m), Some(n)) = (x.as_integer(), y.as_integer()) {
+                        let v = ($int)(m, n).map_err(|msg| error(s, msg))?;
+                        arith_result!(TValue::integer(v));
+                    } else {
+                        arith_float!(x, y, $float);
+                    }
+                }};
+            }
+            macro_rules! bits {
+                ($rhs:expr, $kind:expr) => {{
+                    if let (Some(x), Some(y)) = (tointegerns(reg!(b)), tointegerns($rhs)) {
+                        arith_result!(TValue::integer(bitwise($kind, x, y)));
+                    }
+                }};
+            }
             match op {
                 OP_MOVE => {
                     if base + b >= limit {
@@ -345,27 +393,50 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     savepc!();
                     s.set_list(a, offset as usize, count)?;
                 }
-                OP_ADDI..=OP_SHR => {
-                    savestate!();
+                OP_ADDI => {
                     let x = reg!(b);
-                    let lit = TValue::integer(c as i64 - 127);
-                    let (kind, left, right) = match op {
-                        OP_ADDI => (OP_ADD, x, lit),
-                        OP_SHLI => (OP_SHL, lit, x),
-                        OP_SHRI => (OP_SHR, x, lit),
-                        OP_ADDK..=OP_BXORK => (op - OP_ADDK + OP_ADD, x, constant!(c)),
-                        _ => (op, x, reg!(c)),
-                    };
-                    if let Some(v) = primitive(kind, left, right).map_err(|m| error(s, m))? {
-                        s.put(a, v);
-                        pc += 1;
+                    let imm = c as i64 - 127;
+                    if let Some(m) = x.as_integer() {
+                        arith_result!(TValue::integer(m.wrapping_add(imm)));
+                    } else if let Some(m) = x.as_float() {
+                        arith_result!(TValue::float(m + imm as f64));
                     }
                 }
+                OP_ADDK => arith!(constant!(c), i64::wrapping_add, |x, y| x + y),
+                OP_SUBK => arith!(constant!(c), i64::wrapping_sub, |x, y| x - y),
+                OP_MULK => arith!(constant!(c), i64::wrapping_mul, |x, y| x * y),
+                OP_MODK => divmod!(constant!(c), luaV_mod, luaV_modf),
+                OP_POWK => arith_float!(reg!(b), constant!(c), luai_numpow),
+                OP_DIVK => arith_float!(reg!(b), constant!(c), |x, y| x / y),
+                OP_IDIVK => divmod!(constant!(c), luaV_idiv, |x: f64, y: f64| (x / y).floor()),
+                OP_BANDK => bits!(constant!(c), OP_BAND),
+                OP_BORK => bits!(constant!(c), OP_BOR),
+                OP_BXORK => bits!(constant!(c), OP_BXOR),
+                OP_SHLI => {
+                    if let Some(n) = tointegerns(reg!(b)) {
+                        arith_result!(TValue::integer(shift(c as i64 - 127, n)));
+                    }
+                }
+                OP_SHRI => {
+                    if let Some(m) = tointegerns(reg!(b)) {
+                        arith_result!(TValue::integer(shift(m, 127 - c as i64)));
+                    }
+                }
+                OP_ADD => arith!(reg!(c), i64::wrapping_add, |x, y| x + y),
+                OP_SUB => arith!(reg!(c), i64::wrapping_sub, |x, y| x - y),
+                OP_MUL => arith!(reg!(c), i64::wrapping_mul, |x, y| x * y),
+                OP_MOD => divmod!(reg!(c), luaV_mod, luaV_modf),
+                OP_POW => arith_float!(reg!(b), reg!(c), luai_numpow),
+                OP_DIV => arith_float!(reg!(b), reg!(c), |x, y| x / y),
+                OP_IDIV => divmod!(reg!(c), luaV_idiv, |x: f64, y: f64| (x / y).floor()),
+                OP_BAND | OP_BOR | OP_BXOR | OP_SHL | OP_SHR => bits!(reg!(c), op),
                 OP_MMBIN | OP_MMBINI | OP_MMBINK => {
                     savestate!();
                     if pc < 2 || !(TM_ADD..TM_UNM).contains(&c) {
                         return Err(bad(s));
                     }
+                    // SAFETY: the live prototype owns both instructions.
+                    // pc >= 2 and the current instruction was in range.
                     let prev = unsafe { (&*p).code[pc - 2] };
                     let dest = base + prev.a();
                     if dest >= limit || !(OP_ADDI..=OP_SHR).contains(&prev.op()) {
@@ -382,24 +453,34 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     } else {
                         (left, right)
                     };
+                    // SAFETY: the frame roots the operands and constant pool.
+                    // Keep only the checked destination offset across the call.
                     let v = unsafe { luaT_trybinTM(l, x, y, c)? };
                     unsafe { (*l).put(dest, v) }
                 }
-                OP_UNM | OP_BNOT => {
-                    savestate!();
+                OP_UNM => {
                     let x = reg!(b);
-                    let value = match primitive(op, x, x).map_err(|m| error(s, m))? {
-                        Some(v) => v,
-                        None => unsafe {
-                            luaT_trybinTM(l, x, x, if op == OP_UNM { TM_UNM } else { TM_BNOT })?
-                        },
-                    };
-                    write!(value)
+                    if let Some(n) = x.as_integer() {
+                        s.put(a, TValue::integer(n.wrapping_neg()));
+                    } else if let Some(n) = x.as_float() {
+                        s.put(a, TValue::float(-n));
+                    } else {
+                        savestate!();
+                        // SAFETY: x is rooted in B. write! reloads the stack.
+                        write!(unsafe { luaT_trybinTM(l, x, x, TM_UNM)? });
+                    }
                 }
-                OP_NOT => {
-                    savestate!();
-                    write!(TValue::boolean(!reg!(b).truth()))
+                OP_BNOT => {
+                    let x = reg!(b);
+                    if let Some(n) = tointegerns(x) {
+                        s.put(a, TValue::integer(!n));
+                    } else {
+                        savestate!();
+                        // SAFETY: x is rooted in B. write! reloads the stack.
+                        write!(unsafe { luaT_trybinTM(l, x, x, TM_BNOT)? });
+                    }
                 }
+                OP_NOT => write!(TValue::boolean(!reg!(b).truth())),
                 OP_LEN => {
                     savestate!();
                     let x = reg!(b);
