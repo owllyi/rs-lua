@@ -11,7 +11,22 @@ CASES = [("depth", "lua")] + [(r,t) for r in ("hit","delegate","method")
                                for t in ("lua","host","pause")]
 
 
-def read(path):
+GROUPS = {
+    "factors": (NAMES, (6201, 6202), [
+        (host, "gcc2" if host in ("gcc3", "v6") else "v6")
+        for host in NAMES if host != "gcc2"
+    ]),
+    "proof": (("c", "v5", "v6", "proof"), (6401, 6402), [
+        ("proof", "v6"), ("proof", "v5"), ("proof", "c"), ("v6", "c")
+    ]),
+    "layout": (("v516", "v532", "v616", "v632", "proof16", "proof32"), (6403, 6404), [
+        ("proof" + pad, base + pad) for pad in ("16", "32") for base in ("v6", "v5")
+    ]),
+}
+
+
+def read(path, group="factors"):
+    names, seeds, _ = GROUPS[group]
     samples = {}
     with path.open(newline="") as f:
         for row in csv.DictReader(f):
@@ -20,23 +35,21 @@ def read(path):
             key = (seed, i, case, host)
             expected = 80000 if case[0] == "depth" else (120000 if case[1] == "pause" else 600000)
             seconds = float(row["cpu_s"])
-            if (key in samples or seed not in (6201,6202) or i not in range(12)
-                    or case not in CASES or host not in NAMES or int(row["n"]) != expected
+            if (key in samples or seed not in seeds or i not in range(12)
+                    or case not in CASES or host not in names or int(row["n"]) != expected
                     or not isfinite(seconds) or seconds <= 0):
                 raise ValueError(f"Invalid measurement {row}")
             samples[key] = seconds
-    if len(samples) != 2*12*len(CASES)*len(NAMES):
+    if len(samples) != 2*12*len(CASES)*len(names):
         raise ValueError("Expected two complete batches")
     return samples
 
 
-def summarize(samples):
-    for seed in (6201,6202):
+def summarize(samples, group="factors"):
+    _, seeds, pairs = GROUPS[group]
+    for seed in seeds:
         for case in CASES:
-            for host in NAMES:
-                if host == "gcc2":
-                    continue
-                base = "gcc2" if host in ("gcc3", "v6") else "v6"
+            for host, base in pairs:
                 vals = [samples[seed,i,case,host]/samples[seed,i,case,base] for i in range(12)]
                 m = median(vals)
                 yield [seed,*case,host,base,round(m,4),round(median(abs(x-m) for x in vals),4),
@@ -46,8 +59,9 @@ def summarize(samples):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("csv", type=Path)
+    ap.add_argument("--group", choices=GROUPS, default="factors")
     args = ap.parse_args()
-    data = read(args.csv)
+    data = read(args.csv, args.group)
     out = csv.writer(sys.stdout, lineterminator="\n")
     out.writerow(["seed","route","target","host","base","median","mad","wins","losses_gt5"])
-    out.writerows(summarize(data))
+    out.writerows(summarize(data, args.group))

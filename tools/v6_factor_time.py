@@ -10,6 +10,7 @@ import tempfile
 
 from base_ir import ROOT
 from v6_chain_time import CLOCK
+from v6_factor_report import CASES, GROUPS
 
 
 def run(binary, chunk, case):
@@ -36,10 +37,12 @@ def run(binary, chunk, case):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    selector.add_argument('--group', choices=GROUPS, default='factors')
+    names, seeds, _ = GROUPS[selector.parse_known_args()[0].group]
+    parser = argparse.ArgumentParser(description=__doc__, parents=[selector], allow_abbrev=False)
     parser.add_argument('luac', type=Path)
     parser.add_argument('--cpu', type=int, required=True)
-    names = ['v6', 'lookup', 'cursor', 'boundary', 'rust2', 'gcc2', 'gcc3']
     for name in names:
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
@@ -49,14 +52,12 @@ def main():
         for key, name in [('depth', 'depth8'), ('chain', 'v6_chain')]:
             chunks[key] = Path(tmp)/(name+'.lc')
             subprocess.run([args.luac, '-o', chunks[key], ROOT/'tests'/(name+'.lua')], check=True)
-        cases = [('depth','lua')] + [(r,t) for r in ('hit','delegate','method')
-                                     for t in ('lua','host','pause')]
         w = csv.writer(sys.stdout, lineterminator='\n')
         w.writerow(['seed','round','route','target','host','n','cpu_s'])
-        for seed in (6201,6202):
+        for seed in seeds:
             rng = random.Random(seed)
             for i in range(12):
-                for case in rng.sample(cases,len(cases)):
+                for case in rng.sample(CASES, len(CASES)):
                     chunk = chunks['depth' if case[0]=='depth' else 'chain']
                     for name in rng.sample(names,len(names)):
                         w.writerow([seed,i,*case,name,*run(getattr(args,name), chunk,case)])
