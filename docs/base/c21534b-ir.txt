@@ -1,0 +1,25 @@
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host C 50f4cf3d97326dbb6161c660da064b8b47d8c3d491cb9c374d9088675dafffb3
+batch 1 {(4, 1000): 1651685, (4, 11000): 12561670, (8, 1000): 2411177, (8, 11000): 20642105} Ir/layer 183.023575
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual 0.023575
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+batch 2 {(4, 1000): 1651312, (4, 11000): 12560295, (8, 1000): 2411296, (8, 11000): 20641239} Ir/layer 183.024
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual 0.024
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+host lua-c20 82678002100be65f858663510ffd03c776aa2ab8b85b9e81e4806a2b162227ae
+batch 1 {(4, 1000): 3630285, (4, 11000): 31707984, (8, 1000): 5525354, (8, 11000): 52282468} Ir/layer 466.985375
+class {'move_address': 194.0, 'other': 68.0, 'compare': 68.0, 'stack': 64.0, 'conditional': 62.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 409.0, 'rs_lua::core::ldo::luaD_precall_lua': 58.0}
+residual -0.014625
+paths including next dispatch {'MOVE': 56, 'RETURN1': 126, 'CALL': 204, 'GETUPVAL': 81}
+batch 2 {(4, 1000): 3629972, (4, 11000): 31709585, (8, 1000): 5524533, (8, 11000): 52284461} Ir/layer 467.007875
+class {'move_address': 194.0, 'other': 68.0, 'compare': 68.0, 'stack': 64.0, 'conditional': 62.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 409.0, 'rs_lua::core::ldo::luaD_precall_lua': 58.0}
+residual 0.007875
+paths including next dispatch {'MOVE': 56, 'RETURN1': 126, 'CALL': 204, 'GETUPVAL': 81}

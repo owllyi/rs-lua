@@ -214,3 +214,13 @@ The previous sweep prepended survivors and reversed their order every cycle. The
 The regression in tests/vm_tables.lua requires observable deferral before the cycle finishes, a successful ordinary write, a second insertion on the touched table and a successful write after the cycle. The exact step numbers are observations from one Linux build. See the [instruction counts](a386e42-ir.txt) and [C-only controls](a386e42-c-controls.txt). The C19 review is limited to table access and its dependencies. Cross-module equivalence remains open.
 
 [Read the C19 structural audit and control results (Chinese)](c19-review.md).
+
+## C20 · Control flow, frame result counts and numeric loops
+
+Production checkpoint c21534b0f6acbb704112aec97820990ae56c7d35, tree 0242f444727243e120b6ab07b18f5245ac79ea05. The subsequent test-only ec44b57 requires all 17 control opcodes in each trace. See the [protocol and comparison](control-protocol.md) and [raw Ir](c21534b-ir.txt).
+
+Run `make check-base-control LUA_SRC=/path/to/lua-5.5.1/src` on the reference build in addition to check-base-frames. A count hook records the same official chunk in both hosts. The second pass also yields every seventh tick. The trace covers all 17 control opcodes, 380 fetches, 37 suspensions and two returns. Before 7e32104, 42 iterator fetches and 32 comparison metamethod fetches had the wrong requested result count. The host activation preserved correct final results. The fix installs the expected count on the Lua frame as well. Both the isolated fix and the completed rewrite match all 419 records byte for byte.
+
+The new numeric matrix agrees with C on both C19 and C20 across 8,500 rows. Loop output is capped at four values and NaN payloads are ignored. The ordinary Release runs passed 26 C hosts, 15 Lua fixtures, 10,092 arithmetic rows and 26 selected upstream scripts. No interface, Rust API, C API and full passed 43, 135, 54 and 133 tests respectively. Rust API and full each passed one additional binary exchange. The 36 Release Memcheck cases and a separate trace build showed zero errors. The independent api.lua diagnostic matched stdout and 177,683 events, with 2,826 heap graph checks.
+
+Two Ir batches measured 466.985 and 467.008 per layer against C at 183.024 and 183.024. The four repeating paths exclude numeric loop instructions. Two separate paired timing samples covered five workloads with GC enabled. None met 1.10. The full same-build acceptance, including Windows, is still open.
