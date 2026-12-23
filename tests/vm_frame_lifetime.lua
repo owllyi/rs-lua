@@ -35,3 +35,49 @@ debug.sethook(hook, "cr")
 assert(identity(42) == 42)
 debug.sethook()
 assert(seen > 0)
+
+-- A return hook can grow the stack while a hidden-vararg frame temporarily
+-- exposes its original arguments. Check both sides of a suspended return.
+do
+  local token = {}
+  local function bounce(n, ...)
+    if n == 0 then
+      assert(coroutine.yield("paused", ...) == token)
+    else
+      local result = table.pack(bounce(n - 1, ...))
+      assert(result.n == 4 and result[1] == token and result[2] == nil)
+      assert(result[3] == false and result[4] == n - 1)
+    end
+    return ..., select(2, ...), select(3, ...), n
+  end
+  for _, mode in ipairs{"incremental", "generational"} do
+    collectgarbage(mode)
+    local returns = 0
+    local function observe(event)
+      if event == "return" and debug.getinfo(2, "f").func == bounce then
+        returns = returns + 1
+        if returns == 1 or returns == 9 then
+          local wide = table.pack(table.unpack({}, 1, 2048 * returns))
+          assert(wide.n == 2048 * returns)
+          collectgarbage("collect")
+        end
+      end
+    end
+    local child = coroutine.create(function()
+      debug.sethook(observe, "r")
+      local result = table.pack(bounce(16, token, nil, false))
+      debug.sethook()
+      return table.unpack(result, 1, result.n)
+    end)
+    local first = table.pack(coroutine.resume(child))
+    assert(first[1], first[2])
+    assert(first.n == 5 and first[2] == "paused" and first[3] == token)
+    assert(first[4] == nil and first[5] == false)
+    collectgarbage("collect")
+    local last = table.pack(coroutine.resume(child, token))
+    assert(last[1], last[2])
+    assert(last.n == 5 and last[2] == token and last[3] == nil)
+    assert(last[4] == false and last[5] == 16 and returns == 17)
+    assert(coroutine.status(child) == "dead")
+  end
+end
