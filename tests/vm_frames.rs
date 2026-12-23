@@ -45,3 +45,8 @@ fn hidden_and_materialized_varargs_keep_nil_holes_and_object_identity() -> Resul
 fn open_lists_preserve_hash_keys_and_extended_batch_offsets() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_lists.lua"))
 }
+
+#[test]
+fn fetch_observes_call_then_line_across_varargs_and_tail_calls() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_fetch.lua"))
+}

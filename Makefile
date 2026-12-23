@@ -3,7 +3,7 @@ HOST_FLAGS = -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include
 LDLIBS = -Wl,--export-dynamic -ldl -lm -lpthread
 RSLIB = target/release/librs_lua.a
 HOSTS = shutdown_order vararg_retry pack_retry h01 integer_boundary value_boundary upvalue_bridge string_boundary e01 m01 m02 t01 m03 meta tm_index tm_ops tm_call y02 y03 errhandler mathlib utf8lib next threads loadfile tablelib baselib stringlib y01 y_unwind resume_oom host_loop io_pressure dump_reentry register y_methods warning check userdata constdiag package package_dl corolib oslib buffer allocswitch rundiag iolib stacklimit parsediag gcweak buffer_gc gcparams gc_checkpoints generational gcopen fixed stringstorage emergency emergency_load compiler_retry emergency_pending emergency_table emergency_key emergency_intern reader_retry fieldframes api_edges hook_lookup register_retry buffer_retry parserdepth aux_retry aux_format_retry hook_returns panic error_slots hook_error debug_options concat_buffer concat_retry debug_frames checkstack_api sourceid hook_many hook_reserve hook_grants
-HOSTS += first_frame wide_frame list_retry tail_preflight upvalue_relocation ancestor_access debug_thread_retry
+HOSTS += hook_fetch first_frame wide_frame list_retry tail_preflight upvalue_relocation ancestor_access debug_thread_retry
 HOST_MODULES = target/host/callback.so target/host/pkgprobe.so target/host/pkgconsumer.so
 .PHONY: build rust full test check reference
 build:
@@ -948,14 +948,14 @@ check-api-matrix:
 .PHONY: check-base-frames
 check-base-frames: full
 	mkdir -p target/base
-	set -eu; for test in first_frame wide_frame list_retry pack_retry vararg_retry closure_storage tail_preflight ancestor_access debug_thread_retry upvalue_relocation thread_storage resume_oom hook_grants hook_reserve hook_returns hook_error y_hooks; do \
+	set -eu; for test in hook_fetch first_frame wide_frame list_retry pack_retry vararg_retry closure_storage tail_preflight ancestor_access debug_thread_retry upvalue_relocation thread_storage resume_oom hook_grants hook_reserve hook_returns hook_error y_hooks; do \
 	  $(CC) -std=c11 -Wall -Wextra -Werror -O2 -I"$(LUA_SRC)" tests/c/$$test.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/base/official; \
 	  $(CC) $(HOST_FLAGS) -DRS_LUA_FULL tests/c/$$test.c $(RSLIB) $(LDLIBS) -o target/base/rust; \
 	  target/base/official >target/base/$$test.c.out; \
 	  target/base/rust >target/base/$$test.rs.out; \
 	  cmp target/base/$$test.c.out target/base/$$test.rs.out; \
 	done
-	set -eu; for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_nested_debug vm_iteration vm_return vm_compare vm_varargs vm_lists; do \
+	set -eu; for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_nested_debug vm_iteration vm_return vm_compare vm_varargs vm_lists vm_fetch; do \
 	  "$(LUA_SRC)/lua" -E tests/$$test.lua; \
 	  target/release/lua -E tests/$$test.lua; \
 	done
