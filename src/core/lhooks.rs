@@ -986,3 +986,41 @@ impl lua_State {
         Some((kind, unsafe { CStr::from_ptr(name) }))
     }
 }
+
+// Diagnostic build only. See tests/c/control_trace.c for the C-side
+// snapshot. Keep the host's temporary LUA_MINSTACK grant out of limit.
+#[cfg(feature = "stack-probe")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rs_test_control_frame(l: *mut lua_State, out: *mut [i64; 8]) -> c_int {
+    // SAFETY: the synchronous count hook supplies its active, rooted
+    // state and eight distinct writable int64_t slots. No reentry occurs.
+    let s = unsafe { &*super::active::resolve(l) };
+    let ci = s.calls.frame();
+    if ci.limit() == 0 || ci.pc() == 0 || s.hooks.active.is_none() {
+        return 0;
+    }
+    let Some(proto) = prototype(s.slot(ci.base() - 1)) else {
+        return 0;
+    };
+    // SAFETY: the active frame owns the closure and immutable prototype.
+    let p = unsafe { &*proto };
+    let pc = ci.pc() - 1;
+    let Some(i) = p.code.get(pc) else { return 0 };
+    let depth = 1
+        + (1..s.calls.len())
+            .filter(|&n| s.calls.get(n).is_some_and(|f| f.limit() != 0))
+            .count();
+    let frame = [
+        i64::from(p.first),
+        depth as i64,
+        pc as i64,
+        i64::from(i.op()),
+        ci.base() as i64,
+        s.top as i64,
+        ci.limit() as i64,
+        i64::from(ci.wanted()),
+    ];
+    // SAFETY: copy only scalars to the test host, never VM addresses.
+    unsafe { out.write(frame) };
+    1
+}

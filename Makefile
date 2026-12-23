@@ -962,3 +962,13 @@ check-base-frames: full
 	"$(LUA_SRC)/lua" -E tests/vm_arith_matrix.lua >target/base/arith.c.out
 	target/release/lua -E tests/vm_arith_matrix.lua >target/base/arith.rs.out
 	cmp target/base/arith.c.out target/base/arith.rs.out
+
+.PHONY: check-base-control
+check-base-control:
+	$(CARGO) build --locked --lib --no-default-features --features stack-probe --target-dir target/stack-probe
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -DREFERENCE_CONTROL -I"$(LUA_SRC)" tests/c/control_trace.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/stack-probe/control-c
+	$(CC) $(HOST_FLAGS) tests/c/control_trace.c target/stack-probe/debug/librs_lua.a $(LDLIBS) -o target/stack-probe/control-rs
+	"$(LUA_SRC)/luac" -o target/stack-probe/control.luac tests/vm_control_trace.lua
+	target/stack-probe/control-c target/stack-probe/control.luac >target/stack-probe/control.c.out
+	target/stack-probe/control-rs target/stack-probe/control.luac >target/stack-probe/control.rs.out
+	cmp target/stack-probe/control.c.out target/stack-probe/control.rs.out
