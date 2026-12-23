@@ -676,3 +676,37 @@ unsafe extern "C" fn rs_test_querystr(l: *const lua_State, capacity: bool) -> us
         strings.used
     }
 }
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+    #[test]
+    fn short_lengths_use_only_the_non_graph_bits() {
+        for n in 0..=MAXSHORTLEN {
+            let mut h = StringHeader::new_string(Storage::Short, 17, n);
+            for mark in 0..=255 {
+                h.marked = mark;
+                assert_eq!(h.short_len(), n);
+                assert!(h.storage() == Storage::Short && h.hashed());
+                assert_eq!(h.string_hash(), 17);
+            }
+        }
+    }
+    #[test]
+    fn string_ownership_and_hash_survive_gc_reset() {
+        use Storage::*;
+        assert_eq!(size_of::<StringHeader>(), 16);
+        for kind in [Short, Long, Borrowed, Owned] {
+            let mut h = StringHeader::new_string(kind, u32::MAX, 39);
+            assert_eq!(h.hashed(), kind == Short);
+            if kind != Short {
+                h.cache_hash(0);
+            }
+            for mark in [0x24, 0x08, 0x10, 0] {
+                h.marked = mark;
+                assert!(h.storage() == kind && h.hashed());
+                assert_eq!(h.string_hash(), if kind == Short { u32::MAX } else { 0 });
+            }
+        }
+    }
+}

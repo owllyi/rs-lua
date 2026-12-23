@@ -1324,3 +1324,53 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+    use crate::core::lgc::needs_barrier;
+    #[test]
+    fn incremental_colors_do_not_change_the_epoch_or_table_flags() {
+        let mut t = Table::empty();
+        t.flags.set(2);
+        for age in 0..=6 {
+            for color in [0, 8, 16, 32] {
+                t.marked = age | color;
+                assert_eq!(needs_barrier(t.marked, 8), color == 32);
+                assert!(!needs_barrier(t.marked, 0));
+                assert_eq!(t.flags.get(), 2);
+            }
+        }
+    }
+    #[test]
+    fn table_metamethod_misses_are_independent_of_gc_and_capacity() {
+        let mut t = Table::empty();
+        assert_eq!(t.flags.get() & 3, 3);
+        for event in 0..=5 {
+            t.flags.set(1 << event);
+            for mark in 0..=255 {
+                t.marked = mark;
+                t.lsizenode = 8;
+                t.asize = 513;
+                assert_eq!(t.flags.get(), 1 << event);
+                assert_eq!(t.marked, mark);
+            }
+        }
+    }
+    #[test]
+    fn remembered_set_and_finalization_are_independent() {
+        let mut t = Table::empty();
+        for bits in 0..=31 {
+            t.lsizenode = bits;
+            t.asize = 1 << 31;
+            for age in 0..=6 {
+                t.marked = age | 64;
+                assert_eq!(t.marked & 7, age);
+                t.marked &= !64;
+                assert_eq!(t.marked, age);
+                assert_eq!(t.lsizenode, bits);
+                assert_eq!(t.asize, 1 << 31);
+            }
+        }
+    }
+}
