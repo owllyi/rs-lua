@@ -1,11 +1,11 @@
 mod close;
-pub(super) use close::{close,close_upvalues,mark_close};
+pub(super) use close::{close, close_upvalues, mark_close};
 mod closure;
 pub(crate) use closure::{LClosure, push_closure};
 mod cell;
-pub(crate) use cell::UpVal;
 use crate::core::string_view;
 use crate::defs::lopcodes::Instruction;
+pub(crate) use cell::UpVal;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChunkError {
@@ -74,7 +74,11 @@ use crate::{
 
 #[repr(C)]
 pub(crate) struct CClosure {
-    gc: GCObject,
+    next: *mut GCObject,
+    tt: u8,
+    marked: u8,
+    nupvalues: u8,
+    native: bool,
     pub gray: *mut GCObject,
     pub f: lua_CFunction,
     // Immediately followed by n TValue slots. The complete allocation has
@@ -119,7 +123,11 @@ impl lua_State {
             })?;
             p.write(NativeClosure {
                 header: CClosure {
-                    gc: GCObject::native_closure(),
+                    next: null_mut(),
+                    tt: LUA_VCCL,
+                    marked: 0,
+                    nupvalues: 0,
+                    native: true,
                     gray: std::ptr::null_mut(),
                     f: rs_native_unbound,
                 },
@@ -140,8 +148,7 @@ impl TValue {
         // live C closure. Copy the Rc before hooks can reenter the VM.
         unsafe {
             let p = self.value.p.cast::<CClosure>();
-            (*p).gc
-                .is_native_closure()
+            (*p).native
                 .then(|| (*p.cast::<NativeClosure>()).function.clone())
         }
     }
@@ -150,14 +157,14 @@ impl TValue {
 impl CClosure {
     pub(super) fn gc_bytes(&self) -> usize {
         #[cfg(feature = "rust-api")]
-        if self.gc.is_native_closure() {
+        if self.native {
             return size_of::<NativeClosure>();
         }
         size_of::<Self>() + usize::from(self.count()) * size_of::<TValue>()
     }
     #[inline]
     pub(super) fn count(&self) -> u8 {
-        self.gc.closure_count()
+        self.nupvalues
     }
     pub unsafe fn slot(p: *mut Self, i: usize) -> *mut TValue {
         unsafe { p.add(1).cast::<TValue>().add(i) }
@@ -165,7 +172,7 @@ impl CClosure {
     pub unsafe fn free(p: *mut Self, alloc: Allocator) {
         unsafe {
             #[cfg(feature = "rust-api")]
-            if (*p).gc.is_native_closure() {
+            if (*p).native {
                 // The collector owns this allocation exclusively. Move the
                 // callback out before returning the block to the VM allocator.
                 let p = p.cast::<NativeClosure>();
@@ -195,7 +202,11 @@ impl lua_State {
                 return None;
             }
             p.write(CClosure {
-                gc: GCObject::new_closure(LUA_VCCL, n),
+                next: null_mut(),
+                tt: LUA_VCCL,
+                marked: 0,
+                nupvalues: n,
+                native: false,
                 gray: std::ptr::null_mut(),
                 f,
             });
@@ -241,9 +252,7 @@ impl TValue {
     }
 }
 
-use super::{
-    lmem::{ProtoSlice, ProtoVector, Vector},
-};
+use super::lmem::{ProtoSlice, ProtoVector, Vector};
 
 pub(super) const PF_FIXED: u8 = 4;
 use std::ptr::null_mut;

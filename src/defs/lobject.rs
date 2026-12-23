@@ -251,3 +251,27 @@ mod tests {
         assert_eq!(slot.delta, 37);
     }
 }
+
+impl GCObject {
+    pub(crate) fn new(tt: u8) -> Self {
+        Self {
+            next: std::ptr::null_mut(),
+            tt,
+            marked: 0,
+        }
+    }
+}
+
+impl TValue {
+    /// p is a live object. Its first fields are the Lua common header.
+    pub(crate) unsafe fn object(p: *mut GCObject) -> Self {
+        Self {
+            tt: unsafe { (*p).tt } | 64,
+            value: Value { gc: p },
+        }
+    }
+    #[inline]
+    pub(crate) fn gc_object(self) -> Option<*mut GCObject> {
+        (self.tt & 64 != 0).then(|| unsafe { self.value.gc })
+    }
+}

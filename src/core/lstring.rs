@@ -1,6 +1,6 @@
 use super::{lmem::Allocator, lstate::lua_State};
 use crate::{
-    defs::lobject::{GCObject, StringStorage as Storage, TValue},
+    defs::lobject::{GCObject, TValue},
     ffi::lua::*,
 };
 use std::{
@@ -10,12 +10,75 @@ use std::{
 
 pub(crate) const MAXSHORTLEN: usize = 40;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Storage {
+    Short,
+    Long,
+    Borrowed,
+    Owned,
+}
+
+// lobject.h TString: extra is the long-string hash flag, shrlen is
+// nonnegative for short strings or an external-storage discriminator.
+#[repr(C)]
+struct StringHeader {
+    next: *mut GCObject,
+    tt: u8,
+    marked: u8,
+    extra: std::cell::Cell<u8>,
+    shrlen: i8,
+    hash: std::cell::Cell<u32>,
+}
+impl StringHeader {
+    fn new_string(kind: Storage, hash: u32, len: usize) -> Self {
+        let shrlen = match kind {
+            Storage::Short => i8::try_from(len).expect("short string length"),
+            Storage::Long => -1,
+            Storage::Borrowed => -2,
+            Storage::Owned => -3,
+        };
+        Self {
+            next: null_mut(),
+            tt: if shrlen >= 0 {
+                LUA_VSHRSTR
+            } else {
+                LUA_VLNGSTR
+            },
+            marked: 0,
+            extra: 0.into(),
+            shrlen,
+            hash: hash.into(),
+        }
+    }
+    fn storage(&self) -> Storage {
+        match self.shrlen {
+            -1 => Storage::Long,
+            -2 => Storage::Borrowed,
+            -3 => Storage::Owned,
+            _ => Storage::Short,
+        }
+    }
+    fn short_len(&self) -> usize {
+        self.shrlen as usize
+    }
+    fn hashed(&self) -> bool {
+        self.shrlen >= 0 || self.extra.get() != 0
+    }
+    fn string_hash(&self) -> u32 {
+        self.hash.get()
+    }
+    fn cache_hash(&self, hash: u32) {
+        self.hash.set(hash);
+        self.extra.set(1)
+    }
+}
+
 // Only the collector prefix is common to all string layouts. Short
 // strings store bytes immediately after their intern link. No length or
 // data pointer needs to be allocated for them.
 #[repr(C)]
 pub(crate) struct TString {
-    gc: GCObject,
+    gc: StringHeader,
 }
 #[repr(C)]
 struct ShortString {
@@ -347,7 +410,7 @@ impl lua_State {
             let data = p.cast::<u8>().add(header);
             data.add(len).write(0);
             let base = TString {
-                gc: GCObject::new_string(storage, hash, len),
+                gc: StringHeader::new_string(storage, hash, len),
             };
             if storage == Storage::Short {
                 p.cast::<ShortString>().write(ShortString {
@@ -469,7 +532,7 @@ impl lua_State {
                 return None;
             }
             let base = TString {
-                gc: GCObject::new_string(storage, self.seed, len),
+                gc: StringHeader::new_string(storage, self.seed, len),
             };
             p.cast::<LongString>().write(LongString { base, len, data });
             if let Some(release) = owner {

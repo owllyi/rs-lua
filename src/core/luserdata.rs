@@ -1,6 +1,6 @@
 //! Host-owned, stable userdata storage. Each public data pointer follows
 //! all user values in the same allocation and stays valid until collection.
-use super::{lgc::Heap, lmem::Allocator, lstate::lua_State, ltable::Table};
+use super::{lmem::Allocator, lstate::lua_State, ltable::Table};
 use crate::{
     defs::lobject::{GCObject, TValue},
     ffi::lua::*,
@@ -21,7 +21,10 @@ pub(super) enum Sweep {
 
 #[repr(C)]
 pub(crate) struct Udata {
-    gc: GCObject,
+    next: *mut GCObject,
+    tt: u8,
+    marked: u8,
+    aux: std::cell::Cell<u32>,
     len: usize,
     pub(super) metatable: *mut Table,
 }
@@ -46,16 +49,16 @@ impl Udata {
 
     #[inline]
     pub(super) fn user_slots(&self) -> usize {
-        (self.gc.userdata_aux().get() & Self::COUNT) as usize
+        (self.aux.get() & Self::COUNT) as usize
     }
     #[inline]
     pub(super) fn sweep_pending(&self) -> bool {
         debug_assert!(self.user_slots() != 0);
-        self.gc.userdata_aux().get() & Self::SWEEP == Sweep::Pending as u32
+        self.aux.get() & Self::SWEEP == Sweep::Pending as u32
     }
     #[inline]
     pub(super) fn set_sweep(&mut self, sweep: Sweep) {
-        let bits = self.gc.userdata_aux();
+        let bits = &self.aux;
         debug_assert!(self.user_slots() != 0);
         bits.set((bits.get() & !Self::SWEEP) | sweep as u32);
     }
@@ -67,17 +70,17 @@ impl Udata {
     // host allocation need not be initialized as a Rust library state.
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn mark_rng(&mut self) {
-        let bits = self.gc.userdata_aux();
+        let bits = &self.aux;
         bits.set(bits.get() | Self::RNG);
     }
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[inline]
     pub(crate) fn is_rng(&self) -> bool {
-        self.gc.userdata_aux().get() & Self::RNG != 0
+        self.aux.get() & Self::RNG != 0
     }
 
     pub(super) fn gc_bytes(&self) -> usize {
-        Self::offset(self.gc.userdata_aux().get()) + self.len
+        Self::offset(self.aux.get()) + self.len
     }
 
     // The supported x86-64 SDK's LUAI_MAXALIGN includes long double.
@@ -108,10 +111,7 @@ impl Udata {
         }
     }
     pub(crate) unsafe fn data(p: *mut Self) -> *mut c_void {
-        unsafe {
-            p.byte_add(Self::offset((*p).gc.userdata_aux().get()))
-                .cast()
-        }
+        unsafe { p.byte_add(Self::offset((*p).aux.get())).cast() }
     }
     pub(crate) unsafe fn slot(p: *mut Self, n: usize) -> *mut TValue {
         // SAFETY: callers checked n against user_slots, so the link exists.
@@ -120,33 +120,22 @@ impl Udata {
             Self::gray_link(p).add(1).cast::<TValue>().add(n)
         }
     }
-    pub(super) unsafe fn traverse(p: *mut Self, h: &mut Heap) {
-        unsafe {
-            h.mark((*p).metatable());
-            for i in 0..(*p).user_slots() {
-                h.mark(Self::slot(p, i).read());
-            }
-        }
-    }
     #[cfg(feature = "rust-api")]
     pub(crate) unsafe fn native(p: *mut Self) -> Option<Owner> {
         // SAFETY: only new_native_userdata installs the tag and along
         // with it a live Rc. The caller pins p until the clone completes.
-        unsafe {
-            ((*p).gc.userdata_aux().get() == Self::NATIVE)
-                .then(|| (*p.add(1).cast::<Owner>()).clone())
-        }
+        unsafe { ((*p).aux.get() == Self::NATIVE).then(|| (*p.add(1).cast::<Owner>()).clone()) }
     }
 
     pub(super) unsafe fn free(p: *mut Self, alloc: Allocator) {
         unsafe {
             #[cfg(feature = "rust-api")]
-            if (*p).gc.userdata_aux().get() == Self::NATIVE {
+            if (*p).aux.get() == Self::NATIVE {
                 // Exactly one owner leaves this allocation, even if the
                 // metatable was changed or __gc skipped on VM close.
                 crate::rust_api::drop_at_boundary(p.add(1).cast::<Owner>().read());
             }
-            let size = Self::offset((*p).gc.userdata_aux().get()) + Self::len(p);
+            let size = Self::offset((*p).aux.get()) + Self::len(p);
             alloc.resize(p.cast::<u8>(), size, 0);
         }
     }
@@ -207,10 +196,11 @@ impl lua_State {
             if p.is_null() {
                 return None;
             }
-            let gc = GCObject::new(LUA_TUSERDATA);
-            gc.userdata_aux().set(bits);
             p.write(Udata {
-                gc,
+                next: null_mut(),
+                tt: LUA_TUSERDATA,
+                marked: 0,
+                aux: bits.into(),
                 len,
                 metatable: null_mut(),
             });
