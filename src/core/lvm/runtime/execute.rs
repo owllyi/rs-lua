@@ -415,8 +415,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                         save!();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
-                            Call::Lua => {
-                                ci = (*l).ci;
+                            Call::Lua(next) => {
+                                ci = next;
+                                debug_assert_eq!(ci, (*l).ci);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -438,8 +439,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         check(ldo::can_replace(l, base))?;
                         let delta = displacement(l, ci, i.c())?;
                         match ldo::prepare_tailcall(l, func, delta)? {
-                            Call::Lua => {
-                                debug_assert_eq!(ci, (*l).ci);
+                            Call::Lua(next) => {
+                                debug_assert_eq!(ci, next);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
