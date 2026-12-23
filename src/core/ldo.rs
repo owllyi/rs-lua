@@ -273,7 +273,7 @@ impl Target {
                 lua: LuaFrame {
                     savedpc: SavedPc::start(&p.code),
                     program: self.program,
-                    trap: 0,
+                    trap: p.publication.trap(),
                     nextraargs: 0,
                 },
             };

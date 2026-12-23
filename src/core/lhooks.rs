@@ -89,7 +89,7 @@ pub(crate) fn install_hook(s: &mut lua_State, f: Option<Hook>, mask: i32, count:
         let mut ci = s.ci;
         while !ci.is_null() {
             if (*ci).is_lua() {
-                (*ci).state.lua.trap = 1
+                (*ci).state.lua.trap.set_hook(true)
             }
             ci = (*ci).previous;
         }
@@ -239,7 +239,7 @@ pub(super) unsafe fn return_event(l: *mut lua_State, ci: *mut CallInfo, n: usize
 pub(super) unsafe fn tracecall(l: *mut lua_State, ci: *mut CallInfo) -> VmResult<i32> {
     unsafe {
         let p = proto(ci)?;
-        (*ci).state.lua.trap = 1;
+        (*ci).state.lua.trap.set_hook(true);
         if (*ci).state.lua.savedpc.address() == (*p).code.as_ptr() {
             if (*p).flags & 3 != 0 {
                 return Ok(0);
@@ -260,7 +260,7 @@ pub(super) unsafe fn traceexec(
     unsafe {
         let mask = (*l).hookmask as u8;
         if mask & (MASKLINE | MASKCOUNT) == 0 {
-            (*ci).state.lua.trap = 0;
+            (*ci).state.lua.trap.set_hook(false);
             return Ok(0);
         }
         let p = proto(ci)?;

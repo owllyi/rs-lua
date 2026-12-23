@@ -109,7 +109,7 @@ pub(in crate::core) unsafe fn luaV_execute(
             };
             // tracecall and traceexec return a boolean trap (0 or 1).
             // The publication mask is sticky across all trap changes.
-            let mut events = (trap as u8) | (*p).publication.events();
+            let mut events = (trap as u8) | ((*ci).state.lua.trap.events() & validate::CHECKED);
             loop {
                 // The storage classification belongs to the program and
                 // cannot be cleared by a hook resetting its trap bit.
@@ -185,7 +185,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                 macro_rules! refresh {
                     () => {{
                         window = Window::restore(l, ci, cl, slots)?;
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
+                        events = (*ci).state.lua.trap.events();
                     }};
                 }
                 macro_rules! protect {
@@ -198,7 +198,18 @@ pub(in crate::core) unsafe fn luaV_execute(
                         result
                     }};
                 }
-                macro_rules! jump {
+                // Primary branches consume the proof for the exact word just
+                // dispatched. word() validated these same displacements at
+                // publication or at checked fetch. The PC is still at at+1.
+                macro_rules! primary_jump {
+                    ($n:expr) => {{
+                        code.transfer(&(*p).code, $n);
+                    }};
+                }
+                // A paired branch may be read after reentry. Arithmetic may
+                // skip a final MMBIN on a nonterminal program. Neither has
+                // a proven destination on checked input.
+                macro_rules! paired_jump {
                     ($n:expr) => {{
                         let delta = $n;
                         if events & validate::CHECKED != 0 {
@@ -220,7 +231,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                             return Ok(());
                         };
                         (ci, cl, p, code) = resume!(caller);
-                        trap = (*caller).state.lua.trap;
+                        trap = (*caller).state.lua.trap.hook();
                         continue 'frame;
                     }};
                 }
@@ -253,7 +264,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                             Ok(Some(v)) => {
                                 // word() already checked the companion for this
                                 // exact opcode. Raw arithmetic cannot reenter.
-                                jump!(1);
+                                paired_jump!(1);
                                 store!(i.a(), v);
                             }
                             Ok(None) => {}
@@ -279,7 +290,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         let a = i.a();
                         store!(a, TValue::boolean(op == OP_LOADTRUE));
                         if op == OP_LFALSESKIP {
-                            jump!(1);
+                            primary_jump!(1);
                         }
                     }
                     OP_LOADNIL => {
@@ -436,8 +447,8 @@ pub(in crate::core) unsafe fn luaV_execute(
                         protect!(lfunc::mark_close(l, slot));
                     }
                     OP_JMP => {
-                        jump!(i.sj());
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
+                        primary_jump!(i.sj());
+                        events = (*ci).state.lua.trap.events();
                     }
                     OP_EQ..=OP_TESTSET => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
@@ -483,8 +494,8 @@ pub(in crate::core) unsafe fn luaV_execute(
                         let j = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
                         check(j.op() == OP_JMP)?;
                         if cond == k {
-                            jump!(j.sj());
-                            events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
+                            paired_jump!(j.sj());
+                            events = (*ci).state.lua.trap.events();
                         }
                     }
                     OP_CALL => {
@@ -554,15 +565,15 @@ pub(in crate::core) unsafe fn luaV_execute(
                                 );
                                 store!(a, TValue::integer((remaining - 1) as i64));
                                 store!(a + 2, TValue::integer(x.wrapping_add(d)));
-                                jump!(-(i.bx() as isize));
+                                primary_jump!(-(i.bx() as isize));
                             }
                         } else if let Some(next) =
                             control!(numeric::float_loop(counter, step, index))
                         {
                             store!(a + 2, next);
-                            jump!(-(i.bx() as isize));
+                            primary_jump!(-(i.bx() as isize));
                         }
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
+                        events = (*ci).state.lua.trap.events();
                     }
                     OP_FORPREP => {
                         let a = i.a();
@@ -572,14 +583,14 @@ pub(in crate::core) unsafe fn luaV_execute(
                                     store!(a + r, v);
                                 }
                             }
-                            Ok(None) => jump!(i.bx() as isize + 1),
+                            Ok(None) => primary_jump!(i.bx() as isize + 1),
                             Err(reason) => {
                                 save!();
                                 (*l).top.ptr = (*ci).top.ptr;
                                 return Err(ldebug::for_error(l, reason));
                             }
                         }
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
+                        events = (*ci).state.lua.trap.events();
                     }
                     OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP => {
                         let a = i.a();
@@ -591,7 +602,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                             store!(a + 2, closing);
                             let slot = reg!(a + 2);
                             protect!(lfunc::mark_close(l, slot));
-                            jump!(i.bx() as isize);
+                            primary_jump!(i.bx() as isize);
                             stage = code.companion(&(*p).code).ok_or(LUA_ERRRUN)?;
                             check(stage.op() == OP_TFORCALL && stage.a() == a)?;
                         }
@@ -610,7 +621,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                             check(stage.op() == OP_TFORLOOP && stage.a() == a)?;
                         }
                         if read!(a + 3).tt != LUA_TNIL {
-                            jump!(-(stage.bx() as isize));
+                            paired_jump!(-(stage.bx() as isize));
                         }
                     }
                     OP_SETLIST => {
@@ -668,7 +679,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         save!();
                         window.retire();
                         ltm::adjust_varargs(l, ci, p)?;
-                        if (*ci).state.lua.trap != 0 {
+                        if (*ci).state.lua.trap.hook() != 0 {
                             lhooks::call_event(l, ci)?;
                             (*l).oldpc = 1;
                         }

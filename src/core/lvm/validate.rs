@@ -24,7 +24,37 @@ enum Fetch {
 
 pub(super) const CHECKED: u8 = Fetch::Checked as u8;
 
+/// The frame owns both the fetch policy and the mutable hook request.
+/// Reinstalling a frame replaces both. Changing hooks or relocating the
+/// stack must never turn a checked program into an unchecked one.
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub(in crate::core) struct Trap(std::ffi::c_int);
+
+impl Trap {
+    #[inline]
+    pub(in crate::core) fn set_hook(&mut self, on: bool) {
+        self.0 = (self.0 & !1) | i32::from(on);
+    }
+
+    #[inline]
+    pub(super) fn hook(self) -> i32 {
+        self.0 & 1
+    }
+
+    #[inline]
+    pub(super) fn events(self) -> u8 {
+        self.0 as u8
+    }
+}
+
 impl Publication {
+    #[inline]
+    pub(in crate::core) fn trap(&self) -> Trap {
+        debug_assert!(self.0.get() != Fetch::Unpublished);
+        Trap(i32::from(self.events() & CHECKED))
+    }
+
     pub(super) fn events(&self) -> u8 {
         self.0.get() as u8
     }
@@ -141,8 +171,12 @@ pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
     let n = p.slots as usize;
     let klen = p.constants.len();
     let target = |at: usize| {
-        code.get(at)
-            .is_some_and(|i| !matches!(i.op(), OP_EXTRAARG | OP_VARARGPREP | OP_MMBIN..=OP_MMBINK))
+        // A fixed buffer can change its first opcode after publication.
+        // Never allow a jump back into vararg setup, even after such edits.
+        (at != 0 || p.flags & 3 == 0)
+            && code.get(at).is_some_and(|i| {
+                !matches!(i.op(), OP_EXTRAARG | OP_VARARGPREP | OP_MMBIN..=OP_MMBINK)
+            })
     };
     let (op, a, b, c, k) = (i.op(), i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
     let next = code.get(at + 1).copied();
@@ -243,6 +277,27 @@ pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_hook_changes_preserve_the_fetch_policy() {
+        let publication = Publication::default();
+        let ret = abc(OP_RETURN0, 0, 0, 0);
+        let mov = abc(OP_MOVE, 0, 0, 0);
+        for (flags, last, policy) in [
+            (0, ret, 0),
+            (0, mov, CHECKED),
+            (crate::core::lfunc::PF_FIXED, ret, CHECKED),
+        ] {
+            publication.publish(flags, &[last]);
+            let mut trap = publication.trap();
+            assert_eq!(trap.events(), policy);
+            for on in [true, true, false, false, true, false] {
+                trap.set_hook(on);
+                assert_eq!(trap.hook(), i32::from(on));
+                assert_eq!(trap.events(), policy | u8::from(on));
+            }
+        }
+    }
 
     fn abc(op: u8, a: u8, b: u8, c: u8) -> Instruction {
         Instruction(op as u32 | (a as u32) << 7 | (b as u32) << 16 | (c as u32) << 24)
