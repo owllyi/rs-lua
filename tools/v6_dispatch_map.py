@@ -42,6 +42,10 @@ def rsp_counts(ins, path):
             continue
         if op in ("cmp", "test") or "[rsp" not in args.split(",")[0]:
             reads += 1
+        elif op in ("add", "sub", "and", "or", "xor", "inc", "dec"):
+            # The destination is RSP-relative and read before modification.
+            reads += 1
+            writes += 1
         elif op.startswith("mov"):
             writes += 1
         else:
