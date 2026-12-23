@@ -404,12 +404,15 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }
                     OP_CALL => {
                         let (a, b, c) = (i.a(), i.b(), i.c());
-                        let func = reg!(a);
+                        // B includes the function, C includes one extra slot.
+                        // Even open calls need A. All fields are bytes, so
+                        // the combined span cannot overflow usize.
+                        let span = b.max(1).max(c.saturating_sub(1));
+                        check(a + span <= slots)?;
+                        let func = base.add(a);
                         if b != 0 {
-                            check(a + b <= slots)?;
                             (*l).top.ptr = func.add(b);
                         }
-                        check(c == 0 || a + c - 1 <= slots)?;
                         save!();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(next) => {
