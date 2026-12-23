@@ -199,6 +199,7 @@ pub(crate) fn bitwise(op: u8, a: i64, b: i64) -> i64 {
 }
 
 // lvm.h tointegerns. Numeric strings belong to the metamethod path.
+#[inline(never)]
 pub(crate) fn tointegerns(v: TValue) -> Option<i64> {
     v.as_integer()
         .or_else(|| v.as_float().and_then(exact_integer))
