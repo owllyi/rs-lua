@@ -408,14 +408,11 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }
                     OP_CALL => {
                         let (a, b, c) = (i.a(), i.b(), i.c());
-                        // SAFETY: validate::executable checks A and both fixed
-                        // spans in every OP_CALL before publishing owned code.
-                        // This instruction and slots come from that same immutable
-                        // prototype. The frame window is refreshed after relocation.
-                        // Keep the runtime check for externally backed code.
-                        if cfg!(debug_assertions) || (*p).flags & lfunc::PF_FIXED != 0 {
-                            check(a + b.max(1).max(c.saturating_sub(1)) <= slots)?;
-                        }
+                        // B includes the function, C includes one extra slot.
+                        // Even open calls need A. All fields are bytes, so
+                        // the combined span cannot overflow usize.
+                        let span = b.max(1).max(c.saturating_sub(1));
+                        check(a + span <= slots)?;
                         let func = base.add(a);
                         if b != 0 {
                             (*l).top.ptr = func.add(b);
