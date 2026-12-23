@@ -1,0 +1,16 @@
+host,opcode,compare,conditional,transfer,stack,move_address,other,total
+jump,CALL_VM,1,2,2,1,13,8,27
+jump,CALL_EXTERNAL,6,6,1,12,20,10,55
+jump,RETURN1_VM,3,4,1,0,16,4,28
+jump,FRAME_TWICE,2,2,2,4,14,6,30
+jump,ALL,12,14,6,17,63,28,140
+switch,CALL_VM,1,2,2,3,11,9,28
+switch,CALL_EXTERNAL,6,6,1,12,20,10,55
+switch,RETURN1_VM,3,4,1,3,15,4,30
+switch,FRAME_TWICE,6,6,2,4,16,8,42
+switch,ALL,16,18,6,22,62,31,155
+v5,CALL_VM,6,4,2,5,14,14,45
+v5,CALL_EXTERNAL,10,10,2,22,25,11,80
+v5,RETURN1_VM,10,10,0,3,16,8,47
+v5,FRAME_TWICE,22,22,2,20,32,20,118
+v5,ALL,48,46,6,50,87,53,290
