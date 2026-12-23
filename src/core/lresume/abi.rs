@@ -52,11 +52,5 @@ unsafe extern "C" fn rs_copy_failure(
 // the error is raised by a reader or before any protected call.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_error_status(l: *const lua_State) -> i32 {
-    unsafe {
-        if (*l).stack_value(-1).and_then(TValue::string) == Some((*(*l).global).memerrmsg) {
-            LUA_ERRMEM
-        } else {
-            LUA_ERRRUN
-        }
-    }
+    unsafe { (*l).error_status() }
 }

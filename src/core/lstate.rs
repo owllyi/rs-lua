@@ -510,6 +510,14 @@ impl lua_State {
     pub(crate) fn libraries(&mut self) -> &mut crate::libs::loadlib::Libraries {
         unsafe { &mut (*self.global).libraries }
     }
+    // lua_error distinguishes the reserved memory message by identity.
+    pub(crate) fn error_status(&self) -> i32 {
+        use crate::ffi::lua::{LUA_ERRMEM, LUA_ERRRUN};
+        match self.stack_value(-1).and_then(TValue::string) {
+            Some(p) if Some(p) == self.memory_error().string() => LUA_ERRMEM,
+            _ => LUA_ERRRUN,
+        }
+    }
     pub(crate) fn memory_error(&self) -> TValue {
         unsafe {
             let msg = (*self.global).memerrmsg;

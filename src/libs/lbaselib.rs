@@ -180,7 +180,7 @@ fn raise(s: &mut lua_State, object: TValue, level: c_int) -> c_int {
             return status;
         }
     }
-    LUA_ERRRUN
+    s.error_status()
 }
 
 fn parse_base(mut bytes: &[u8], base: u32) -> Option<i64> {
