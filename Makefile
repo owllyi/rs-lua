@@ -979,3 +979,10 @@ check-base-control:
 	target/stack-probe/control-c target/stack-probe/activation.luac activation >target/stack-probe/activation.c.out
 	target/stack-probe/control-rs target/stack-probe/activation.luac activation >target/stack-probe/activation.rs.out
 	cmp target/stack-probe/activation.c.out target/stack-probe/activation.rs.out
+
+.PHONY: check-base-strings
+check-base-strings: full
+	mkdir -p target/base
+	"$(LUA_SRC)/lua" -E tests/vm_string_boundaries.lua >target/base/strings.c.out
+	target/release/lua -E tests/vm_string_boundaries.lua >target/base/strings.rs.out
+	cmp target/base/strings.c.out target/base/strings.rs.out
