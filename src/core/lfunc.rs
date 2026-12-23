@@ -1,3 +1,5 @@
+mod close;
+pub(super) use close::{close,close_upvalues,mark_close};
 mod closure;
 pub(crate) use closure::LClosure;
 mod cell;
