@@ -208,58 +208,27 @@ pub(super) unsafe fn luaV_finishget(
     }
 }
 
-/// Like luaV_fastget, this operation cannot allocate or reenter Lua.
-/// An update (including barriers) is complete on success. On a miss
-/// no slot or table borrow crosses the publication boundary.
-#[inline]
-pub(super) unsafe fn luaV_fastset(
-    l: *mut lua_State,
-    obj: TValue,
-    key: TValue,
-    value: TValue,
-) -> Result<(), Miss> {
-    let t = obj.table().ok_or(Miss::NonTable)?;
-    // SAFETY: the live table and operands are rooted by the caller.
-    // luaH_pset only uses existing storage and performs write barriers.
-    unsafe {
-        let alloc = (*(*l).global).alloc;
-        match (*t).luaH_pset(alloc, key, value) {
-            SetResult::Miss => Err(Miss::Table),
-            _ => Ok(()),
-        }
-    }
-}
-
 pub(crate) unsafe fn luaV_set(
-    l: *mut lua_State,
-    obj: TValue,
-    key: TValue,
-    value: TValue,
-) -> VmResult<()> {
-    unsafe {
-        match luaV_fastset(l, obj, key, value) {
-            Ok(()) => Ok(()),
-            Err(miss) => luaV_finishset(l, obj, key, value, miss),
-        }
-    }
-}
-
-/// Consume a failed assignment without probing its original target twice.
-/// No user code or allocation may intervene between these operations.
-#[inline(never)]
-pub(super) unsafe fn luaV_finishset(
     l: *mut lua_State,
     mut obj: TValue,
     key: TValue,
     value: TValue,
-    mut miss: Miss,
 ) -> VmResult<()> {
     unsafe {
-        for _ in 0..MAXTAGLOOP {
+        for hop in 0..=MAXTAGLOOP {
+            let table = obj.table();
+            if let Some(t) = table {
+                let alloc = (*(*l).global).alloc;
+                if !matches!((*t).luaH_pset(alloc, key, value), SetResult::Miss) {
+                    return Ok(());
+                }
+            }
+            if hop == MAXTAGLOOP {
+                break;
+            }
             let tm = by_object(l, obj, TM_NEWINDEX);
             if tm.tt == LUA_TNIL {
-                if let Miss::Table = miss {
-                    let t = obj.table().ok_or(LUA_ERRRUN)?;
+                if let Some(t) = table {
                     return super::lapi::api_raw_put(&mut *l, t, key, value);
                 }
                 return Err(ldebug::type_error(l, obj, b"index"));
@@ -269,11 +238,6 @@ pub(super) unsafe fn luaV_finishset(
                 return Ok(());
             }
             obj = tm;
-            // As in luaV_finishget, test the last delegated table too.
-            miss = match luaV_fastset(l, obj, key, value) {
-                Ok(()) => return Ok(()),
-                Err(next) => next,
-            };
         }
         Err(ldebug::run_error(
             l,
@@ -346,52 +310,31 @@ fn int_float(a: i64, b: f64) -> Option<std::cmp::Ordering> {
     }
 }
 
-// The outer Option distinguishes a non-numeric pair from an unordered
-// numeric comparison. NaN is a completed comparison, never a TM request.
-#[inline]
-pub(super) fn numeric_order(x: TValue, y: TValue, le: bool) -> Option<bool> {
-    use std::cmp::Ordering;
-    // SAFETY: only the numeric tags below authorize a union field read.
-    unsafe {
-        let cmp = match (x.tt, y.tt) {
-            (LUA_TNUMBER, LUA_TNUMBER) => Some(x.value.i.cmp(&y.value.i)),
-            (LUA_TNUMBER, LUA_VNUMFLT) => int_float(x.value.i, y.value.n),
-            (LUA_VNUMFLT, LUA_TNUMBER) => int_float(y.value.i, x.value.n).map(Ordering::reverse),
-            (LUA_VNUMFLT, LUA_VNUMFLT) => x.value.n.partial_cmp(&y.value.n),
-            _ => return None,
-        };
-        Some(cmp == Some(Ordering::Less) || le && cmp == Some(Ordering::Equal))
-    }
-}
-
-#[inline(never)]
-pub(super) unsafe fn order_others(
-    l: *mut lua_State,
-    x: TValue,
-    y: TValue,
-    le: bool,
-) -> VmResult<bool> {
-    unsafe {
-        if let (Some(a), Some(b)) = (x.string_view(), y.string_view()) {
-            let cmp = a.collate(b);
-            return Ok(cmp.is_lt() || le && cmp.is_eq());
-        }
-        let event = if le { TM_LE } else { TM_LT };
-        binary(l, x, y, event)?
-            .map(TValue::truth)
-            .ok_or_else(|| ldebug::order_error(l, x, y))
-    }
-}
-
 pub(crate) unsafe fn luaV_order(
     l: *mut lua_State,
     x: TValue,
     y: TValue,
     le: bool,
 ) -> VmResult<bool> {
-    match numeric_order(x, y, le) {
-        Some(value) => Ok(value),
-        None => unsafe { order_others(l, x, y, le) },
+    use std::cmp::Ordering;
+    unsafe {
+        let cmp = match (x.tt, y.tt) {
+            (LUA_TNUMBER, LUA_TNUMBER) => Some(x.value.i.cmp(&y.value.i)),
+            (LUA_TNUMBER, LUA_VNUMFLT) => int_float(x.value.i, y.value.n),
+            (LUA_VNUMFLT, LUA_TNUMBER) => int_float(y.value.i, x.value.n).map(Ordering::reverse),
+            (LUA_VNUMFLT, LUA_VNUMFLT) => x.value.n.partial_cmp(&y.value.n),
+            _ => {
+                if let (Some(a), Some(b)) = (x.string_view(), y.string_view()) {
+                    Some(a.collate(b))
+                } else {
+                    let event = if le { TM_LE } else { TM_LT };
+                    return binary(l, x, y, event)?
+                        .map(TValue::truth)
+                        .ok_or_else(|| ldebug::order_error(l, x, y));
+                }
+            }
+        };
+        Ok(cmp == Some(Ordering::Less) || le && cmp == Some(Ordering::Equal))
     }
 }
 

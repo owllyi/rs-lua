@@ -198,17 +198,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                         result
                     }};
                 }
-                // Numeric comparisons cannot reenter. Protect string
-                // collation, metamethod lookup and error reporting.
-                macro_rules! order {
-                    ($x:expr, $y:expr, $le:expr) => {{
-                        let (x, y, le) = ($x, $y, $le);
-                        match ltm::numeric_order(x, y, le) {
-                            Some(value) => value,
-                            None => protect!(ltm::order_others(l, x, y, le)),
-                        }
-                    }};
-                }
                 macro_rules! jump {
                     ($n:expr) => {{
                         let delta = $n;
@@ -349,9 +338,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                             _ => constant!(b),
                         };
                         let value = if k { constant!(c) } else { read!(c) };
-                        if let Err(miss) = ltm::luaV_fastset(l, object, key, value) {
-                            protect!(ltm::luaV_finishset(l, object, key, value, miss));
-                        }
+                        protect!(ltm::luaV_set(l, object, key, value));
                     }
                     OP_NEWTABLE => {
                         let extra = code.extra(&(*p).code).ok_or(LUA_ERRRUN)?;
@@ -461,7 +448,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                             }
                             OP_LT | OP_LE => {
                                 let (x, y) = (read!(a), read!(b));
-                                order!(x, y, op == OP_LE)
+                                protect!(ltm::luaV_order(l, x, y, op == OP_LE))
                             }
                             OP_EQK => read!(a).raw_equal(constant!(b)),
                             OP_EQI => read!(a).raw_equal(TValue::integer(b as i64 - 127)),
@@ -485,7 +472,12 @@ pub(in crate::core) unsafe fn luaV_execute(
                                 } else {
                                     (x, y)
                                 };
-                                order!(left, right, matches!(op, OP_LEI | OP_GEI))
+                                protect!(ltm::luaV_order(
+                                    l,
+                                    left,
+                                    right,
+                                    matches!(op, OP_LEI | OP_GEI)
+                                ))
                             }
                         };
                         let j = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
