@@ -9,6 +9,7 @@ use crate::ffi::lua::LUA_ERRRUN;
 
 pub(super) struct Window {
     base: StkId,
+    #[cfg(debug_assertions)]
     slots: usize,
 }
 
@@ -23,7 +24,11 @@ impl Window {
         unsafe {
             let base = func.add(1);
             debug_assert!((*l).stack_last.ptr.offset_from(base) >= slots as isize);
-            Self { base, slots }
+            Self {
+                base,
+                #[cfg(debug_assertions)]
+                slots,
+            }
         }
     }
 
@@ -36,7 +41,11 @@ impl Window {
             if (*l).stack_last.ptr.offset_from(base) < slots as isize {
                 return Err(LUA_ERRRUN);
             }
-            Ok(Self { base, slots })
+            Ok(Self {
+                base,
+                #[cfg(debug_assertions)]
+                slots,
+            })
         }
     }
 
@@ -65,6 +74,7 @@ impl Window {
     /// of this opcode or checked an auxiliary word's range explicitly.
     #[inline]
     pub(super) unsafe fn register(&self, index: usize) -> StkId {
+        #[cfg(debug_assertions)]
         debug_assert!(index < self.slots);
         unsafe { self.base.add(index) }
     }
@@ -72,6 +82,7 @@ impl Window {
     /// A top may be exactly at the end. Never dereference this result.
     #[inline]
     pub(super) unsafe fn limit(&self, end: usize) -> StkId {
+        #[cfg(debug_assertions)]
         debug_assert!(end <= self.slots);
         unsafe { self.base.add(end) }
     }

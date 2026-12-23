@@ -21,28 +21,43 @@ pub(super) fn check(valid: bool) -> VmResult<()> {
     if valid { Ok(()) } else { Err(LUA_ERRRUN) }
 }
 
-// A trap runs before the instruction. Keep interruption and hook work
-// outside the dispatch loop. No address from the old window is returned.
-#[cold]
+/// All checked fetches enter here, including fixed buffers and code
+/// without a guaranteed terminal return. A hook or interrupt retires
+/// the window before reentry. The only successful output is the exact
+/// checked word, the advanced cursor, the live window and its event mask.
 #[inline(never)]
-unsafe fn poll(
+unsafe fn checked_fetch<'a>(
     l: *mut lua_State,
-    ci: *mut CallInfo,
-    pc: super::SavedPc,
+    cl: *mut LClosure,
+    mut code: Code<'a>,
+    mut window: Window,
+    mut events: u8,
     pending: bool,
-    trap: i32,
-    has_next: bool,
-) -> VmResult<i32> {
+) -> VmResult<(Instruction, Code<'a>, Window, u8)> {
+    // SAFETY: entry is on the live Lua frame. The closure and its
+    // prototype remain rooted, and no hook runs after operand checking.
     unsafe {
-        if pending && crate::CLI_INTERRUPT.swap(false, Relaxed) {
-            (*ci).state.lua.savedpc = pc;
-            return Err(ldebug::run_error(l, b"interrupted!"));
+        let ci = (*l).ci;
+        let p = (*cl).prototype;
+        let checked = events & validate::CHECKED;
+        if pending || events & 1 != 0 {
+            window.retire();
+            if pending && crate::CLI_INTERRUPT.swap(false, Relaxed) {
+                (*ci).state.lua.savedpc = code.save();
+                return Err(ldebug::run_error(l, b"interrupted!"));
+            }
+            if events & 1 != 0 {
+                check(code.has_next(&(*p).code))?;
+                events = checked | lhooks::traceexec(l, ci, code.save())? as u8;
+            }
+            window = Window::restore(l, ci, cl, usize::from((*p).slots))?;
         }
-        if trap == 0 {
-            return Ok(0);
+        let i = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
+        if checked != 0 {
+            let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)? - 1;
+            check(validate::word(&*p, at, i))?;
         }
-        check(has_next)?;
-        lhooks::traceexec(l, ci, pc)
+        Ok((i, code, window, events))
     }
 }
 
@@ -72,7 +87,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                 let code = Code::first(&(*p).code).ok_or(LUA_ERRRUN)?;
                 debug_assert_eq!((*ci).state.lua.savedpc, code.save());
                 debug_assert_eq!((*(*ci).func.ptr).get().lua_closure(), Some(cl));
-                (ci, cl, p, code)
+                (ci, cl, code)
             }};
         }
         macro_rules! resume {
@@ -84,10 +99,10 @@ pub(in crate::core) unsafe fn luaV_execute(
                 let p = (*cl).prototype;
                 check((*ci).state.lua.program.matches(p))?;
                 let code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
-                (ci, cl, p, code)
+                (ci, cl, code)
             }};
         }
-        let (mut ci, mut cl, mut p, mut code) = match installed {
+        let (mut ci, mut cl, mut code) = match installed {
             Some(active) => begin!(active),
             None => {
                 let suspended = (*l).ci;
@@ -99,48 +114,35 @@ pub(in crate::core) unsafe fn luaV_execute(
             debug_assert_eq!((*l).ci, ci);
             debug_assert!(!ci.is_null() && (*ci).is_lua());
             let func = (*ci).func.ptr;
-            let slots = usize::from((*p).slots);
+            let entry = (*cl).prototype;
             let mut window = if trap == 0 {
-                Window::installed(l, func, slots)
+                Window::installed(l, func, usize::from((*entry).slots))
             } else {
                 trap = lhooks::tracecall(l, ci)?;
-                Window::restore(l, ci, cl, slots)?
+                Window::restore(l, ci, cl, usize::from((*entry).slots))?
             };
             // tracecall and traceexec return a boolean trap (0 or 1).
             // The publication mask is sticky across all trap changes.
-            let mut events = (trap as u8) | (*p).publication.events();
+            let mut events = (trap as u8) | (*entry).publication.events();
             loop {
                 // The storage classification belongs to the program and
                 // cannot be cleared by a hook resetting its trap bit.
+                // The prototype and window size are properties of the
+                // current closure, not independent loop-carried state.
+                let p = (*cl).prototype;
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
                 let i = if events | (pending as u8) != 0 {
-                    let checked = events & validate::CHECKED;
-                    if pending || events & 1 != 0 {
-                        window.retire();
-                        let trace = poll(
-                            l,
-                            ci,
-                            code.save(),
-                            pending,
-                            i32::from(events & 1),
-                            code.has_next(&(*p).code),
-                        )?;
-                        events = checked | trace as u8;
-                        window = Window::restore(l, ci, cl, slots)?;
-                    }
-                    let i = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
-                    if checked != 0 {
-                        let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)? - 1;
-                        check(validate::word(&*p, at, i))?;
-                    }
-                    i
+                    let word;
+                    (word, code, window, events) =
+                        checked_fetch(l, cl, code, window, events, pending)?;
+                    word
                 } else {
                     // SAFETY: entry and every taken jump require pc < end.
                     // With CHECKED clear, the immutable last word is RETURN,
                     // RETURN0 or RETURN1. All three leave this loop. A helper
                     // fetch uses companion() or tests for JMP/TFORLOOP.
                     // The validated MMBIN skip cannot cross a final return.
-                    // Hook polling never advances this local cursor. Every
+                    // Hook polling returns the exact checked cursor. Every
                     // resumed or replaced frame passes the entry check again.
                     code.fetch_present(&(*p).code)
                 };
@@ -183,7 +185,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                 }
                 macro_rules! refresh {
                     () => {{
-                        window = Window::restore(l, ci, cl, slots)?;
+                        window = Window::restore(l, ci, cl, usize::from((*p).slots))?;
                         events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }};
                 }
@@ -218,7 +220,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         let Some(caller) = $completed.resume() else {
                             return Ok(());
                         };
-                        (ci, cl, p, code) = resume!(caller);
+                        (ci, cl, code) = resume!(caller);
                         trap = (*caller).state.lua.trap;
                         continue 'frame;
                     }};
@@ -231,7 +233,10 @@ pub(in crate::core) unsafe fn luaV_execute(
                         let n: usize = $n;
                         debug_assert_eq!((*p).flags & 1, 0);
                         let completed = if (*l).hookmask != 0 {
-                            check(a + n <= slots && ldo::can_replace(l, (*ci).func.ptr))?;
+                            check(
+                                a + n <= usize::from((*p).slots)
+                                    && ldo::can_replace(l, (*ci).func.ptr),
+                            )?;
                             (*l).top.ptr = window.limit(a + n);
                             save!();
                             window.retire();
@@ -283,7 +288,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                     }
                     OP_LOADNIL => {
                         let (a, b) = (i.a(), i.b());
-                        debug_assert!(a + b < slots);
+                        debug_assert!(a + b < usize::from((*p).slots));
                         for r in a..=a + b {
                             (*reg!(r)).set_nil();
                         }
@@ -424,7 +429,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         // Even open calls need A. All fields are bytes, so
                         // the combined span cannot overflow usize.
                         let span = b.max(1).max(c.saturating_sub(1));
-                        debug_assert!(a + span <= slots);
+                        debug_assert!(a + span <= usize::from((*p).slots));
                         let func = reg!(a);
                         if b != 0 {
                             (*l).top.ptr = func.add(b);
@@ -433,7 +438,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         window.retire();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(active) => {
-                                (ci, cl, p, code) = begin!(active);
+                                (ci, cl, code) = begin!(active);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -442,9 +447,9 @@ pub(in crate::core) unsafe fn luaV_execute(
                     }
                     OP_TAILCALL => {
                         window.retire();
-                        match boundary::tail(l, i, slots, code.save())? {
+                        match boundary::tail(l, i, usize::from((*p).slots), code.save())? {
                             boundary::Tail::Reused(active) => {
-                                (ci, cl, p, code) = begin!(active);
+                                (ci, cl, code) = begin!(active);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -453,7 +458,12 @@ pub(in crate::core) unsafe fn luaV_execute(
                     }
                     OP_RETURN => {
                         window.retire();
-                        leave!(boundary::return_values(l, i, slots, code.save())?);
+                        leave!(boundary::return_values(
+                            l,
+                            i,
+                            usize::from((*p).slots),
+                            code.save()
+                        )?);
                     }
                     OP_RETURN0 => fixed_return!(0),
                     OP_RETURN1 => fixed_return!(1),
