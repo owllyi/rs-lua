@@ -25,3 +25,8 @@ fn nested_resume_can_edit_the_finalizing_ancestor() -> Result<()> {
 fn resumed_generic_for_fetches_the_loop_with_a_count_hook() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_iteration.lua"))
 }
+
+#[test]
+fn return_hook_sees_closed_variables_and_unpadded_results() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_return.lua"))
+}
