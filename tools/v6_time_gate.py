@@ -38,7 +38,7 @@ def assess(samples, group="proof"):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("csv", type=Path)
-    ap.add_argument("--group", choices=("proof", "layout", "layout-repeat"), default="proof")
+    ap.add_argument("--group", choices=("proof", "layout", "layout-repeat", "decoder"), default="proof")
     args = ap.parse_args()
     samples = read(args.csv, args.group)
     for host, base, passed, regressions, ok in assess(samples, args.group):

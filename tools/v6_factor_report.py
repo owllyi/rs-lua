@@ -19,6 +19,11 @@ GROUPS = {
     "proof": (("c", "v5", "v6", "proof"), (6401, 6402), [
         ("proof", "v6"), ("proof", "v5"), ("proof", "c"), ("v6", "c")
     ]),
+    # Identical opcode sets, with and without an unchecked default.
+    # Compare both in the same rounds, including the checked predecessor.
+    "decoder": (("c", "v5", "v6", "assumed", "checked"), (6601, 6602), [
+        (host, base) for host in ("assumed", "checked") for base in ("v6", "v5", "c")
+    ] + [("assumed", "checked")]),
     "layout": (("v516", "v532", "v616", "v632", "proof16", "proof32"), (6403, 6404), [
         ("proof" + pad, base + pad) for pad in ("16", "32") for base in ("v6", "v5")
     ]),

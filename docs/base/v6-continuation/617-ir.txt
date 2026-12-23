@@ -1,0 +1,14 @@
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host trial 50412793d12db189b15e334f5a94f1af89c61b49c72bdaa0c70a9006f9a759ae
+batch 1 {(4, 1000): 2670757, (4, 11000): 21069431, (8, 1000): 3799223, (8, 11000): 33156660} Ir/layer 273.969075
+class {'move_address': 104.0, 'other': 62.0, 'compare': 37.0, 'conditional': 37.0, 'stack': 23.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 274.0}
+residual -0.030925
+paths including next dispatch {'MOVE': 30, 'RETURN1': 92, 'CALL': 111, 'GETUPVAL': 41}
+batch 2 {(4, 1000): 2671032, (4, 11000): 21069928, (8, 1000): 3797351, (8, 11000): 33157156} Ir/layer 274.022725
+class {'move_address': 104.0, 'other': 62.0, 'compare': 37.0, 'conditional': 37.0, 'stack': 23.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 274.0}
+residual 0.022725
+paths including next dispatch {'MOVE': 30, 'RETURN1': 92, 'CALL': 111, 'GETUPVAL': 41}
