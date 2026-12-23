@@ -166,7 +166,7 @@ unsafe extern "C" fn rs_rawsetp(l: *mut lua_State, idx: c_int, p: *const c_void)
 #[cfg(feature = "c-api")]
 mod indexing {
     use super::*;
-    use crate::core::ltm::{luaV_get, luaV_set_mode};
+    use crate::core::ltm::{luaV_get, luaV_set};
     fn object(s: &lua_State, idx: c_int) -> TValue {
         if idx == 0 {
             // Private selector for the C wrappers of getglobal/setglobal.
@@ -195,7 +195,7 @@ mod indexing {
         }
     }
     unsafe fn set(l: *mut lua_State, obj: TValue, key: TValue, value: TValue, pop: usize) -> c_int {
-        match unsafe { luaV_set_mode::<true>(l, obj, key, value) } {
+        match unsafe { luaV_set(l, obj, key, value) } {
             Ok(()) => {
                 unsafe { (*l).top -= pop };
                 LUA_OK

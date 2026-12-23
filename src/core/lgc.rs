@@ -359,3 +359,15 @@ impl super::lmem::Allocator {
         }
     }
 }
+
+/// luaC_fix is restricted to the freshly interned initialization strings.
+pub(super) unsafe fn fix(l: *mut lua_State, p: *mut GCObject) {
+    unsafe {
+        let g = (*l).global;
+        assert_eq!((*g).allgc, p);
+        (*p).marked = ((*p).marked & !(WHITE | BLACK | AGE)) | 4;
+        (*g).allgc = (*p).next;
+        (*p).next = (*g).fixedgc;
+        (*g).fixedgc = p;
+    }
+}

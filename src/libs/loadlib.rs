@@ -17,7 +17,7 @@ use crate::{
         ldo::luaD_call,
         lmem::{Allocator, Vector},
         lstate::lua_State,
-        ltm::{luaV_get, luaV_set, luaV_set_mode},
+        ltm::{luaV_get, luaV_set},
         lvm::runtime::{concat_api, error, memory},
     },
     defs::lobject::TValue,
@@ -263,7 +263,7 @@ impl Package {
         let key = s.api_string(key);
         s.top -= 1;
         let key = key.ok_or_else(|| memory(s))?;
-        unsafe { luaV_set_mode::<true>(self.0, obj, key, value) }
+        unsafe { luaV_set(self.0, obj, key, value) }
     }
 
     fn subtable(&mut self, name: &CStr) -> Lua<TValue> {
@@ -794,7 +794,7 @@ impl Package {
         let value = self.arg(-1);
         if value.tt != LUA_TNIL {
             let key = self.module_key()?;
-            unsafe { luaV_set_mode::<true>(self.0, self.arg(2), key, value) }?;
+            unsafe { luaV_set(self.0, self.arg(2), key, value) }?;
         }
         self.state().top -= 1;
         let key = self.module_key()?;
@@ -802,7 +802,7 @@ impl Package {
         if result.tt == LUA_TNIL {
             result = TValue::boolean(true);
             let key = self.module_key()?;
-            unsafe { luaV_set_mode::<true>(self.0, self.arg(2), key, result) }?;
+            unsafe { luaV_set(self.0, self.arg(2), key, result) }?;
         }
         let s = self.state();
         let data = s.slot(at);

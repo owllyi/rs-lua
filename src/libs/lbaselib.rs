@@ -11,7 +11,7 @@ use crate::{
         ldo::protected_call,
         lresume::rs_call_impl,
         lstate::lua_State,
-        ltm::{luaT_callTM, luaV_get, luaV_set_mode},
+        ltm::{luaT_callTM, luaV_get, luaV_set},
         lvm::runtime::{concat_api, error, memory},
         lzio::ReaderBuffer,
     },
@@ -840,7 +840,7 @@ unsafe fn field(l: *mut lua_State, globals: TValue, key: &str, v: TValue) -> Res
     let k = s.api_string(key.as_bytes());
     s.top -= 1;
     let k = k.ok_or_else(|| memory(s))?;
-    unsafe { luaV_set_mode::<true>(l, globals, k, v) }
+    unsafe { luaV_set(l, globals, k, v) }
 }
 
 unsafe fn register(l: *mut lua_State) -> Results {

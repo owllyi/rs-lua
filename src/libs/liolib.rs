@@ -10,7 +10,7 @@ use crate::{
         lmem::Allocator,
         lobject::{decimal_point, luaO_str2num},
         lstate::lua_State,
-        ltm::{luaV_get, luaV_set_mode},
+        ltm::{luaV_get, luaV_set},
         lvm::runtime::{error, memory},
     },
     defs::lobject::TValue,
@@ -256,7 +256,7 @@ impl Io {
 
     fn set(&mut self, obj: TValue, name: &[u8], v: TValue) -> Lua<()> {
         let key = self.bytes(name)?;
-        unsafe { luaV_set_mode::<true>(self.0, obj, key, v) }
+        unsafe { luaV_set(self.0, obj, key, v) }
     }
 
     fn registry_value(&mut self, name: &[u8]) -> Lua<TValue> {

@@ -7,7 +7,7 @@ use crate::{
         lapi::{api_raw_put, rs_pushexternalstring_impl},
         lfunc::luaF_close,
         lstate::lua_State,
-        ltm::{luaV_get, luaV_set_mode},
+        ltm::{luaV_get, luaV_set},
         luserdata::Udata,
         lvm::runtime::{error, memory},
     },
@@ -114,7 +114,7 @@ unsafe fn box_metatable(l: *mut lua_State) -> Lua<TValue> {
     }
     // Publish only a complete metatable. Registry metamethods can move
     // the stack or run the collector, so keep MT rooted until the write.
-    unsafe { luaV_set_mode::<true>(l, registry, key, mt) }?;
+    unsafe { luaV_set(l, registry, key, mt) }?;
     unsafe { (*l).top -= 2 };
     Ok(mt)
 }

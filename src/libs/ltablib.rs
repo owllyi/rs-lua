@@ -6,7 +6,7 @@ use crate::{
         lstate::lua_State,
         ltm::{
             TM_INDEX, TM_LEN, TM_NEWINDEX, luaT_callTM, luaV_equalobj, luaV_get, luaV_objlen,
-            luaV_order, luaV_set_mode,
+            luaV_order, luaV_set,
         },
         lvm::runtime::memory,
     },
@@ -96,7 +96,7 @@ impl Call {
 
     fn put(&mut self, dest: c_int, key: i64) -> Lua<()> {
         unsafe {
-            luaV_set_mode::<true>(self.0, self.arg(dest), TValue::integer(key), self.arg(-1))
+            luaV_set(self.0, self.arg(dest), TValue::integer(key), self.arg(-1))
         }?;
         self.state().top -= 1;
         Ok(())
@@ -212,7 +212,7 @@ impl Call {
         let key = s.api_string(b"n").ok_or_else(|| memory(s))?;
         // SAFETY: both operands are rooted. No stack borrow crosses the
         // assignment, which uses the library's ordinary setfield path.
-        unsafe { luaV_set_mode::<true>(self.0, self.arg(1), key, self.arg(-1))? };
+        unsafe { luaV_set(self.0, self.arg(1), key, self.arg(-1))? };
         self.state().top -= 1;
         Ok(1)
     }

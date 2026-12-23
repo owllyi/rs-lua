@@ -2,7 +2,7 @@ use super::*;
 use crate::core::{
     lapi::api_raw_put,
     ldo::native_protected,
-    ltm::{luaV_get, luaV_objlen, luaV_set_mode},
+    ltm::{luaV_get, luaV_objlen, luaV_set},
 };
 use std::{
     collections::HashMap,
@@ -221,7 +221,7 @@ impl LuaTable {
         } else {
             // SAFETY: both operands occupy live stack slots and the table
             // is pinned by this handle, including across metamethod calls.
-            unsafe { native_protected(cx.ptr.as_ptr(), |l| luaV_set_mode::<true>(l, object, k, v)) }
+            unsafe { native_protected(cx.ptr.as_ptr(), |l| luaV_set(l, object, k, v)) }
         };
         result.map_err(|rc| cx.failure(rc, cx.state().slot(cx.state().top - 1)))
     }

@@ -14,7 +14,7 @@ pub(in crate::core) unsafe fn register(l: *mut lua_State, o: *mut GCObject, mt: 
         if (*o).marked & FINALIZED != 0
             || mt.is_null()
             || (*g).gcstp & 4 != 0
-            || (*mt).luaH_getshort((*g).tm_names[2]).tt == LUA_TNIL
+            || (*mt).luaH_getshort((*g).tm_names[ltm::TM_GC]).tt == LUA_TNIL
         {
             return;
         }

@@ -155,20 +155,26 @@ pub(crate) fn replace_at(s: &mut lua_State, to: c_int, v: TValue) {
     if let Some(i) = s.index(to) {
         s.put(i, v)
     } else if to < LUA_REGISTRYINDEX
-        && let Some(p) = s.slot(s.base - 1).c_upvalue(LUA_REGISTRYINDEX - to)
+        && let Some(p) = s.slot(s.base_index() - 1).c_upvalue(LUA_REGISTRYINDEX - to)
     {
-        s.heap.barrier(v);
         unsafe {
-            s.alloc
-                .remember_write(s.slot(s.base - 1).gc_object().unwrap(), v);
-            p.write(v)
+            let owner = s.slot(s.base_index() - 1).gc_object().unwrap();
+            p.write(v);
+            if let Some(child) = v.gc_object() {
+                super::lgc::object_barrier(s, owner, child)
+            }
         }
+    } else if to == LUA_REGISTRYINDEX {
+        unsafe { (*s.global).registry = v }
     }
 }
 
 pub(crate) fn oom(s: &mut lua_State) -> c_int {
-    s.push(s.heap.memerrmsg);
-    4
+    let msg = unsafe { (*s.global).memerrmsg };
+    if !msg.is_null() {
+        s.push(unsafe { TValue::object(msg.cast()) })
+    }
+    LUA_ERRMEM
 }
 pub(crate) fn api_raw_put(
     s: &mut lua_State,
@@ -182,20 +188,7 @@ pub(crate) fn api_raw_put(
         } else {
             b"table index is NaN"
         };
-        // Preserve the bytecode location when the assignment was a VM
-        // instruction. The failed operation will never touch the table again.
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        if s.calls.frame().limit() != 0 {
-            return Err(super::lvm::runtime::error(s, reason));
-        }
-        // A forwarded table may be reachable only through a weak reference.
-        let top = s.top;
-        s.push(unsafe { TValue::object(t.cast()) });
-        let msg = s.api_string(reason);
-        s.top = top;
-        let msg = msg.ok_or_else(|| oom(s))?;
-        s.push(msg);
-        return Err(LUA_ERRRUN);
+        return Err(unsafe { super::ldebug::run_error(s, reason) });
     }
     // A long-tagged string with a short length is external. Intern it
     // only at insertion, after __newindex has seen the original argument.
@@ -205,18 +198,17 @@ pub(crate) fn api_raw_put(
         && unsafe {
             string_view(p).len() <= super::lstring::MAXSHORTLEN && (*t).luaH_get(k).tt == LUA_TNIL
         } {
-        let top = s.top;
-        s.push(unsafe { TValue::object(t.cast()) });
-        s.push(k);
-        let interned = s.api_string(unsafe { string_view(p).as_bytes() });
-        s.top = top;
+        let l = s as *mut lua_State;
+        let interned = unsafe {
+            super::active::scope(l, &[TValue::object(t.cast()), k, v], || {
+                (*l).api_string(string_view(p).as_bytes())
+            })
+        };
         interned.ok_or_else(|| oom(s))?
     } else {
         k
     };
     unsafe { s.api_set(t, k, v) }.ok_or_else(|| oom(s))?;
-    s.heap.barrier(k);
-    s.heap.barrier(v);
     Ok(())
 }
 

@@ -4,7 +4,7 @@ use crate::{
     core::{
         ldo::luaD_call,
         lstate::lua_State,
-        ltm::{luaV_get, luaV_set_mode},
+        ltm::{luaV_get, luaV_set},
         lvm::runtime::{error, memory},
     },
     defs::lobject::TValue,
@@ -105,7 +105,7 @@ impl Register {
         let key = s.api_string(name);
         s.top = top;
         let key = key.ok_or_else(|| memory(s))?;
-        unsafe { luaV_set_mode::<true>(self.0, obj, key, value) }
+        unsafe { luaV_set(self.0, obj, key, value) }
     }
 
     fn new_table(&mut self, fields: usize) -> Lua<TValue> {
@@ -148,7 +148,7 @@ impl Register {
         let mt = self.new_table(2)?;
         let key = self.string(name)?;
         self.set_field(mt, b"__name", key)?;
-        unsafe { luaV_set_mode::<true>(self.0, registry, key, mt) }?;
+        unsafe { luaV_set(self.0, registry, key, mt) }?;
         Ok(true)
     }
 

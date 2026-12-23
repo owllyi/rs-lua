@@ -32,7 +32,7 @@ unsafe fn mode(l: *mut lua_State, mt: *mut Table) -> u8 {
         if mt.is_null() {
             return 0;
         }
-        let key = (*(*l).global).tm_names[3]; // TM_MODE
+        let key = (*(*l).global).tm_names[crate::core::ltm::TM_MODE]; // TM_MODE
         let Some(s) = (*mt).luaH_getshort(key).string_view() else {
             return 0;
         };

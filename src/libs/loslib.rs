@@ -9,7 +9,7 @@ use crate::{
     core::{
         lmem::{Allocator, Vector},
         lstate::{close_state, lua_State},
-        ltm::{luaV_get, luaV_set_mode},
+        ltm::{luaV_get, luaV_set},
         lvm::runtime::memory,
     },
     defs::lobject::TValue,
@@ -388,12 +388,12 @@ unsafe fn set_fields(l: *mut lua_State, table: TValue, tm: &Tm) -> Result<(), c_
     for (name, n) in fields {
         let s = unsafe { &mut *l };
         let key = s.api_string(name.as_bytes()).ok_or_else(|| memory(s))?;
-        unsafe { luaV_set_mode::<true>(l, table, key, TValue::integer(n)) }?;
+        unsafe { luaV_set(l, table, key, TValue::integer(n)) }?;
     }
     if tm.isdst >= 0 {
         let s = unsafe { &mut *l };
         let key = s.api_string(b"isdst").ok_or_else(|| memory(s))?;
-        unsafe { luaV_set_mode::<true>(l, table, key, TValue::boolean(tm.isdst != 0)) }?;
+        unsafe { luaV_set(l, table, key, TValue::boolean(tm.isdst != 0)) }?;
     }
     Ok(())
 }

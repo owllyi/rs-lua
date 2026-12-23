@@ -337,7 +337,7 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
 
 /// Enter from a VM helper or host boundary. A Lua-to-Lua OP_CALL
 /// instead stays in the dispatch loop and never starts a fresh chain.
-pub(super) unsafe fn call_yieldable(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
+unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
     unsafe {
         let top = (*l).top.ptr;
         let func = (*(*l).ci).func.ptr;
@@ -373,4 +373,40 @@ pub(super) unsafe fn shrink_stack(l: *mut lua_State) {
         }
         (*l).nci -= CallInfo::release_spares((*l).ci, (*g).alloc, true) as i32;
     }
+}
+
+// ldo.c ccall. Only external recursion counts against nCcalls. Lua calls
+// inside the dispatch loop continue to reuse the same interpreter entry.
+pub(super) unsafe fn ccall(
+    l: *mut lua_State,
+    nargs: usize,
+    wanted: i32,
+    yieldable: bool,
+) -> VmResult<()> {
+    unsafe {
+        let prior = (*l).ncalls;
+        let increment = if yieldable { 1 } else { 0x10001 };
+        let next = prior
+            .checked_add(increment)
+            .ok_or(crate::ffi::lua::LUA_ERRERR)?;
+        (*l).ncalls = next;
+        let result = match next & 0xffff {
+            200 => Err(super::ldebug::run_error(l, b"C stack overflow")),
+            220.. => Err(crate::ffi::lua::LUA_ERRERR),
+            _ => enter_call(l, nargs, wanted),
+        };
+        (*l).ncalls = prior;
+        result
+    }
+}
+pub(super) unsafe fn call_yieldable(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
+    unsafe { ccall(l, nargs, wanted, true) }
+}
+pub(crate) unsafe fn luaD_call(l: *mut lua_State, nargs: i32, wanted: i32) -> i32 {
+    if nargs < 0 {
+        return LUA_ERRRUN;
+    }
+    unsafe { ccall(l, nargs as usize, wanted, false) }
+        .err()
+        .unwrap_or(0)
 }
