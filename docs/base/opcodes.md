@@ -75,19 +75,19 @@ Grouped cases and guarded returns still require behavioral verification.
 |66|`OP_TEST`|1709|[361](../../src/core/lvm/runtime/execute.rs#L361)|
 |67|`OP_TESTSET`|1715|[361](../../src/core/lvm/runtime/execute.rs#L361)|
 |68|`OP_CALL`|1726|[405](../../src/core/lvm/runtime/execute.rs#L405)|
-|69|`OP_TAILCALL`|1743|[424](../../src/core/lvm/runtime/execute.rs#L424)|
-|70|`OP_RETURN`|1769|[451](../../src/core/lvm/runtime/execute.rs#L451)|
-|71|`OP_RETURN0`|1791|[480](../../src/core/lvm/runtime/execute.rs#L480)|
-|72|`OP_RETURN1`|1808|[481](../../src/core/lvm/runtime/execute.rs#L481)|
-|73|`OP_FORLOOP`|1837|[482](../../src/core/lvm/runtime/execute.rs#L482)|
-|74|`OP_FORPREP`|1855|[520](../../src/core/lvm/runtime/execute.rs#L520)|
-|75|`OP_TFORPREP`|1862|[537](../../src/core/lvm/runtime/execute.rs#L537)|
-|76|`OP_TFORCALL`|1881|[537](../../src/core/lvm/runtime/execute.rs#L537)|
-|77|`OP_TFORLOOP`|1900|[537](../../src/core/lvm/runtime/execute.rs#L537)|
-|78|`OP_SETLIST`|1907|[567](../../src/core/lvm/runtime/execute.rs#L567)|
-|79|`OP_CLOSURE`|1935|[593](../../src/core/lvm/runtime/execute.rs#L593)|
-|80|`OP_VARARG`|1942|[610](../../src/core/lvm/runtime/execute.rs#L610)|
-|81|`OP_GETVARG`|1949|[615](../../src/core/lvm/runtime/execute.rs#L615)|
-|82|`OP_ERRNNIL`|1955|[620](../../src/core/lvm/runtime/execute.rs#L620)|
-|83|`OP_VARARGPREP`|1961|[628](../../src/core/lvm/runtime/execute.rs#L628)|
-|84|`OP_EXTRAARG`|1970|[192](../../src/core/lvm/runtime/execute.rs#L192), [256](../../src/core/lvm/runtime/execute.rs#L256), [581](../../src/core/lvm/runtime/execute.rs#L581)|
+|69|`OP_TAILCALL`|1743|[427](../../src/core/lvm/runtime/execute.rs#L427)|
+|70|`OP_RETURN`|1769|[454](../../src/core/lvm/runtime/execute.rs#L454)|
+|71|`OP_RETURN0`|1791|[483](../../src/core/lvm/runtime/execute.rs#L483)|
+|72|`OP_RETURN1`|1808|[484](../../src/core/lvm/runtime/execute.rs#L484)|
+|73|`OP_FORLOOP`|1837|[485](../../src/core/lvm/runtime/execute.rs#L485)|
+|74|`OP_FORPREP`|1855|[523](../../src/core/lvm/runtime/execute.rs#L523)|
+|75|`OP_TFORPREP`|1862|[540](../../src/core/lvm/runtime/execute.rs#L540)|
+|76|`OP_TFORCALL`|1881|[540](../../src/core/lvm/runtime/execute.rs#L540)|
+|77|`OP_TFORLOOP`|1900|[540](../../src/core/lvm/runtime/execute.rs#L540)|
+|78|`OP_SETLIST`|1907|[570](../../src/core/lvm/runtime/execute.rs#L570)|
+|79|`OP_CLOSURE`|1935|[596](../../src/core/lvm/runtime/execute.rs#L596)|
+|80|`OP_VARARG`|1942|[613](../../src/core/lvm/runtime/execute.rs#L613)|
+|81|`OP_GETVARG`|1949|[618](../../src/core/lvm/runtime/execute.rs#L618)|
+|82|`OP_ERRNNIL`|1955|[623](../../src/core/lvm/runtime/execute.rs#L623)|
+|83|`OP_VARARGPREP`|1961|[631](../../src/core/lvm/runtime/execute.rs#L631)|
+|84|`OP_EXTRAARG`|1970|[192](../../src/core/lvm/runtime/execute.rs#L192), [256](../../src/core/lvm/runtime/execute.rs#L256), [584](../../src/core/lvm/runtime/execute.rs#L584)|
