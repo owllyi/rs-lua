@@ -23,6 +23,9 @@ GROUPS = {
         ("proof" + pad, base + pad) for pad in ("16", "32") for base in ("v6", "v5")
     ]),
 }
+# Reserve a separate pair for replication. Keep the original samples and
+# gate intact, even when the replication goes the other way.
+GROUPS["layout-repeat"] = (GROUPS["layout"][0], (6405, 6406), GROUPS["layout"][2])
 
 
 def read(path, group="factors"):
