@@ -89,13 +89,13 @@ def breakdown(costs, instructions):
     print("residual", (costs.total() - classes.total()) / 40000, flush=True)
 
 
-def trace_paths(valgrind, host, chunk, instructions, load_bias):
-    """Trace this exact depth8 fixture, Linux x86-64 PIE, Valgrind 3.24."""
+def trace_segments(valgrind, host, chunk, instructions, load_bias, expected):
+    """Trace interpreter dispatch segments, Linux x86-64 PIE, Valgrind 3.24."""
     proc = subprocess.run([valgrind, "--tool=lackey", "--vex-guest-max-insns=1",
                            "--basic-counts=no", "--trace-mem=yes", "--log-fd=2",
                            host, "-E", chunk, "24"], capture_output=True,
                           check=True, timeout=120)
-    if int(proc.stdout.split()[-1]) != 24 * 25:
+    if int(proc.stdout.split()[-1]) != expected:
         raise ValueError("Unexpected trace result")
     dispatches = {addr for addr, (fn, op, args) in instructions.items()
                   if fn in ("luaV_execute", "rs_lua::core::lvm::runtime::execute::run",
@@ -116,6 +116,11 @@ def trace_paths(valgrind, host, chunk, instructions, load_bias):
         elif len(current) >= 2000:
             current.clear()
             active = False
+    return segments
+
+
+def trace_paths(valgrind, host, chunk, instructions, load_bias):
+    segments = trace_segments(valgrind, host, chunk, instructions, load_bias, 24 * 25)
     # At 24 iterations the eight wrappers execute 192 GETUPVALs,
     # nine Lua functions execute 216 RETURN1s, the caller supplies
     # extra MOVEs and some of the 216 CALLs take cold growth paths.
