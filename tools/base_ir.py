@@ -98,7 +98,8 @@ def trace_paths(valgrind, host, chunk, instructions, load_bias):
     if int(proc.stdout.split()[-1]) != 24 * 25:
         raise ValueError("Unexpected trace result")
     dispatches = {addr for addr, (fn, op, args) in instructions.items()
-                  if fn in ("luaV_execute", "rs_lua::core::lvm::runtime::execute::run")
+                  if fn in ("luaV_execute", "rs_lua::core::lvm::runtime::execute::run",
+                            "rs_lua::core::lvm::runtime::execute::luaV_execute")
                   and op == "jmp" and re.match(r" *(r|QWORD PTR)", args)}
     segments = Counter()
     current = []
