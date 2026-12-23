@@ -2,7 +2,7 @@
 //! With the native feature a thread may also retain one owned Rust step.
 //! C jumps land in the innermost C guard. No native stack is suspended.
 use super::{
-    ldo::{MAX_C_CALLS, finish_call, luaD_ccall, luaD_pcall, public_status},
+    ldo::{MAX_C_CALLS, finish_call, luaD_ccall, public_status},
     lhooks::{self, Checkpoint},
     lstate::lua_State,
     lvm::runtime::{error, luaV_resume},
@@ -103,6 +103,7 @@ unsafe fn invoke_k(
     }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) fn yieldable(s: &lua_State) -> bool {
     !std::ptr::eq(s, s.main) && s.co.blocked == 0
 }
@@ -169,6 +170,7 @@ pub(crate) unsafe extern "C" fn rs_call(
     unsafe { rs_call_impl(l, n, wanted, ctx, k) }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn rs_call_impl(
     l: *mut lua_State,
     n: c_int,
@@ -210,6 +212,7 @@ pub(crate) unsafe extern "C" fn rs_pcallk(
     unsafe { rs_pcallk_impl(l, n, wanted, errfunc, ctx, k) }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn rs_pcallk_impl(
     l: *mut lua_State,
     n: c_int,
@@ -220,7 +223,7 @@ pub(crate) unsafe fn rs_pcallk_impl(
 ) -> c_int {
     let s = unsafe { &mut *l };
     if k.is_none() || !s.co.active() || !s.calls.has_activation() {
-        let status = unsafe { luaD_pcall(l, n, wanted, errfunc) };
+        let status = unsafe { super::ldo::luaD_pcall(l, n, wanted, errfunc) };
         // Self-close transfers to the outer resume/reset boundary. An
         // intervening protected call must not turn it into (false, msg).
         return if matches!(status, SELF_CLOSE | FORWARD) {
@@ -531,10 +534,12 @@ pub(crate) unsafe extern "C" fn rs_closethread(l: *mut lua_State, from: *mut lua
     unsafe { rs_closethread_impl(l, from) }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn rs_closethread_impl(l: *mut lua_State, from: *mut lua_State) -> c_int {
     unsafe { close_thread(l, from) }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> c_int {
     let inherited = unsafe { from.as_ref() }.map_or(0, |parent| parent.co.ncalls);
     let s = unsafe { &mut *l };

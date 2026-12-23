@@ -3,11 +3,12 @@
 use super::{
     ldebug::luaG_getfuncline,
     ldo::CallInfo,
-    lfunc::{CClosure, RuntimeProto},
+    lfunc::RuntimeProto,
     lstate::lua_State,
     ltm::{PF_VAHID, PF_VATAB},
-    lvm::runtime::memory,
 };
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
+use super::{lfunc::CClosure, lvm::runtime::memory};
 use crate::core::string_view;
 use crate::{
     defs::{lobject::TValue, lopcodes::*},
@@ -65,11 +66,13 @@ impl lua_Debug {
         unsafe { std::mem::zeroed() }
     }
 
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn at(s: &mut lua_State, level: c_int) -> Option<Self> {
         let mut ar = Self::blank();
         (unsafe { stack_level(s, level, &mut ar) } != 0).then_some(ar)
     }
 
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn function(&self, s: &lua_State) -> Option<TValue> {
         let frame = frame_at(s, self.i_ci.addr().checked_sub(1)?)?;
         Some(s.slot(frame.base() - 1))
@@ -77,6 +80,7 @@ impl lua_Debug {
 
     /// Use the status-returning implementation directly. The C wrapper
     /// can raise a Lua error when allocating the table for option 'L'.
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn info(&mut self, s: &mut lua_State, options: &CStr) -> Result<bool, c_int> {
         let mut ok = 0;
         let rc = unsafe { rs_getinfo_impl(s, options.as_ptr(), self, &mut ok) };
@@ -111,9 +115,11 @@ impl Transfer {
     fn frame(self) -> usize {
         ((self.0.get() >> 42) & Self::MASK) as usize
     }
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     fn first(self) -> c_int {
         ((self.0.get() >> 21) & Self::MASK) as c_int
     }
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     fn count(self) -> c_int {
         (self.0.get() & Self::MASK) as c_int
     }
@@ -174,6 +180,7 @@ impl Hooks {
             }
         }
     }
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn child(&self) -> Self {
         Self {
             hook: self.hook,
@@ -209,14 +216,17 @@ pub(crate) fn install_hook(hooks: &mut Hooks, f: Option<Hook>, mask: c_int, coun
     hooks.oldline = -1;
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) fn current_hook(hooks: &Hooks) -> Option<Hook> {
     hooks.hook
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) fn hook_mask(hooks: &Hooks) -> c_int {
     hooks.mask.into()
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) fn hook_period(hooks: &Hooks) -> c_int {
     hooks.period
 }
@@ -519,6 +529,7 @@ fn frame_at(s: &lua_State, index: usize) -> Option<CallInfo> {
     }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn stack_level(s: &lua_State, level: c_int, ar: *mut lua_Debug) -> c_int {
     let Some(index) = s.calls.len().checked_sub(level as usize) else {
         return 0;
@@ -550,6 +561,7 @@ fn local_name(p: &RuntimeProto, pc: usize, n: usize) -> Option<Str> {
     string_ptr(local.name.value())
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 fn local_slot(s: &lua_State, index: usize, n: c_int) -> Option<(Str, usize)> {
     let ci = frame_at(s, index)?;
     let p = prototype(s.slot(ci.base() - 1)).map(|p| unsafe { &*p });
@@ -573,6 +585,7 @@ fn local_slot(s: &lua_State, index: usize, n: c_int) -> Option<(Str, usize)> {
     Some((name, pos))
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn get_local(s: &mut lua_State, ar: *const lua_Debug, n: c_int) -> Str {
     if ar.is_null() {
         return s
@@ -589,6 +602,7 @@ pub(crate) unsafe fn get_local(s: &mut lua_State, ar: *const lua_Debug, n: c_int
     name
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn set_local(s: &mut lua_State, ar: *const lua_Debug, n: c_int) -> Str {
     let index = unsafe { (*ar).i_ci.addr().wrapping_sub(1) };
     let Some((name, pos)) = local_slot(s, index, n) else {
@@ -704,6 +718,7 @@ fn object_name(p: &RuntimeProto, pc: usize, reg: usize) -> Option<Name> {
     ))
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 fn call_name(s: &lua_State, index: usize, ci: CallInfo) -> Option<Name> {
     if ci.tail {
         return None;
@@ -838,6 +853,7 @@ pub(super) fn chunk_id(source: &[u8]) -> [u8; IDSIZE] {
     out
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 unsafe fn source_info(ar: *mut lua_Debug, p: Option<&RuntimeProto>) {
     let (kind, source, len, first, last) = if let Some(p) = p {
         let (source, len) = p
@@ -861,6 +877,7 @@ unsafe fn source_info(ar: *mut lua_Debug, p: Option<&RuntimeProto>) {
     }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 fn valid_lines(s: &mut lua_State, f: TValue) -> Option<TValue> {
     let Some(proto) = prototype(f) else {
         return Some(TValue::NIL);
@@ -904,6 +921,7 @@ unsafe extern "C" fn rs_getinfo(
     unsafe { rs_getinfo_impl(l, what, ar, ok) }
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 unsafe fn rs_getinfo_impl(
     l: *mut lua_State,
     what: Str,
@@ -1017,6 +1035,7 @@ impl lua_State {
         Some((chunk_id(source), line))
     }
 
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn active_name(&self) -> Option<(&'static CStr, &CStr)> {
         let (kind, name) = call_name(self, self.calls.len(), self.calls.frame())?;
         Some((kind, unsafe { CStr::from_ptr(name) }))

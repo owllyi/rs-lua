@@ -494,8 +494,7 @@ impl RuntimeProto {
             a.resize(p, 1, 0);
         }
     }
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+    #[cfg(feature = "c-api")]
     pub fn snapshot(&self, strip: bool) -> Proto {
         // An unstripped host dump writes one name per descriptor, even
         // after loading stripped code. Missing names encode as null strings.
@@ -762,7 +761,6 @@ impl lua_State {
         }
         Some(())
     }
-    #[cfg(any(test, feature = "c-api", feature = "rust-api"))]
     pub fn luaF_newLclosure(
         &mut self,
         prototype: TValue,
@@ -1287,7 +1285,6 @@ mod captures {
         }
     }
 }
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 mod closing {
     use super::*;
     use crate::core::{
@@ -1391,5 +1388,4 @@ mod closing {
         }
     }
 }
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) use closing::luaF_close;

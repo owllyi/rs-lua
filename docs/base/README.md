@@ -12,9 +12,9 @@ Run `python3 tools/base_ir.py /path/to/official/luac /path/to/official/lua targe
 |---|---|---|---|
 |Register certificate|lopcodes.h operands, lvm.c CALL|Remove private certificate at both loaders and VM skip|Removed. Loader and bytecode tests passed|
 |Complete dispatch|lvm.c vmfetch and luaV_execute|One production interpreter. No prefix or leaf executor|Pending|
-|Integer-only Proto executor|Public tracing compatibility|Audit public entry and use of stand-alone mode|Pending|
-|Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Pending|
-|Thread reentry|GC and API lifetimes|Retain safety properties of ea3823c without bringing back the previous VM|Pending|
+|Integer-only Proto executor|Public tracing compatibility|Audit public entry and use of stand-alone mode|Removed, see C7|
+|Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Controls pass. Return audit remains|
+|Thread reentry|GC and API lifetimes|Retain safety properties of ea3823c without bringing back the previous VM|Ported. Safety review remains|
 |Other historical shortcuts|Tables, strings, allocator, GC, standard libraries and host calls|Audit by source and feature, record disposition for each|Pending|
 |Build and interface|C ABI, Rust API, binary exchange|Review release flags and specializations. Test all modes|Pending|
 
@@ -66,3 +66,9 @@ Release checkpoint ac70534 passed check-base-frames and 26 reviewed upstream scr
 Removed the full-only function address table and direct builtin invocation. Coroutine yield now takes the registered callback path in each mode. String repetition uses the upstream n−1 copies plus a final string. Pattern matching tries every required position. Literal find still uses the upstream literal search. UTF-8 length uses the decoder for both whole and partial strings.
 
 The Rust API, C API and full test runs passed 119, 47 and 117 tests respectively. Explicit upstream bytecode exchange passed on full. The full release passed the eleven host comparisons, five frame scripts and the same 26 reviewed scripts. The other two modes still require separate release checks.
+
+### C7 single executor
+
+Removed the separate integer interpreter, register array and Decoded representation. The legacy Dispatch selectors remain source-compatible aliases. All modes materialize a private closure and enter the real VM. Tracing uses normal count-hook suspension. Observers run after resume returns so they can panic or start nested traces without crossing the C guard. A non-integer constant still requires an executed LOADK to trigger the legacy error. The compiler-only configuration now includes the internal interpreter while host libraries remain feature-gated.
+
+The test counts are 40 core, 122 Rust, 50 C and 120 full, plus one explicit upstream exchange each for Rust and full. The eight bytecode fixtures passed the upstream trace and round-trip comparisons. Added loop, nested trace, unwind and error cases. Two archived pre-removal traces matched byte for byte.

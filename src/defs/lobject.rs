@@ -134,7 +134,6 @@ impl GCObject {
     }
 
     const VISITS: u8 = 3;
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     const REGISTERED: u8 = 4;
     const STORAGE_SHIFT: u8 = 3;
     const HASHED: u8 = 1 << 5;
@@ -148,17 +147,14 @@ impl GCObject {
             .set((self.flags.get() & !Self::VISITS) | (n & Self::VISITS));
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub fn registered(&self) -> bool {
         self.tt != LUA_VSHRSTR && self.flags.get() & Self::REGISTERED != 0
     }
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub fn set_registered(&mut self, b: bool) {
         debug_assert_ne!(self.tt, LUA_VSHRSTR);
         let bit = if b { Self::REGISTERED } else { 0 };
         self.flags.set((self.flags.get() & !Self::REGISTERED) | bit);
     }
-
 
     pub fn new_closure(tt: u8, n: u8) -> Self {
         debug_assert!(matches!(tt, LUA_VLCL | LUA_VCCL));
@@ -300,7 +296,6 @@ mod tests {
             assert_eq!(gc.short_len(), n);
             assert_eq!(gc.storage(), StringStorage::Short);
             assert!(gc.hashed());
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             assert!(!gc.registered());
         }
     }
@@ -327,7 +322,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     fn remembered_set_and_finalization_are_independent() {
         let mut gc = GCObject::new(LUA_TTABLE);
         for bits in 0..=31 {

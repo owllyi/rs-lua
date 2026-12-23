@@ -233,7 +233,6 @@ impl Table {
     // An empty array and exactly one hash slot have already been
     // allocated. A retry while interning the name may have promoted the
     // table, so keep both barriers even during initialization.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn init_varargs(&mut self, s: &mut lua_State, first: usize, key: TValue) {
         assert_eq!(self.capacity(), 1);
         assert!(!self.node(0).live());
@@ -537,7 +536,6 @@ impl Table {
     }
     // In-place array writes cannot allocate. Missing keys on a table
     // with a metatable still need the normal __newindex lookup.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub fn update_array(&mut self, alloc: Allocator, k: i64, value: TValue) -> bool {
         let i = (k as usize).wrapping_sub(1);
         if i >= self.asize() || (self.has_metatable() && self.array_get(i).tt == LUA_TNIL) {
@@ -578,7 +576,6 @@ impl Table {
         true
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub fn update_short(&mut self, alloc: Allocator, key: TValue, value: TValue) -> bool {
         let Some(p) = self.findshort(key) else {
             return false;
@@ -598,8 +595,8 @@ impl Table {
     /// Read the current occupant of a hash slot. Callers must compare the
     /// key before using its value, as the table may have been resized or
     /// swept since the index was recorded.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[inline]
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn luaH_hint(&self, slot: usize) -> Option<(TValue, TValue)> {
         if slot >= self.capacity() {
             return None;
@@ -956,8 +953,8 @@ impl Table {
 
     // Only the index survives between calls. Revalidate against the current
     // table after resize, deletion, GC, or an intervening nested loop.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[inline]
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn next_with_hint(
         &self,
         key: TValue,
@@ -980,8 +977,8 @@ impl Table {
 
     // Index in the combined array/hash traversal order. Scan just the
     // packed tags until a live array value needs to be copied.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[inline]
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn next_from_slot(&self, i: usize, hint: &mut usize) -> Option<(TValue, TValue)> {
         if i < self.asize()
             && let Some(skip) = self.array_tags()[i..]
@@ -994,8 +991,8 @@ impl Table {
         self.next_hash_slot(i.saturating_sub(self.asize()), hint)
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[inline]
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     fn next_hash_slot(&self, start: usize, hint: &mut usize) -> Option<(TValue, TValue)> {
         for pos in start..self.capacity() {
             let node = self.node(pos);
@@ -1094,7 +1091,6 @@ impl Table {
     // A weak table temporarily reuses its gray link after propagation.
     // During the atomic phase no mutator can change the mode or the list.
     fn weak_mode(&self, _heap: &Heap) -> (bool, bool) {
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         if let Some(mt) = self.metatable().table()
             && let Some(mode) = unsafe { (*mt).luaH_getshort(_heap.tm_names[3]) }.string()
         {
@@ -1291,7 +1287,6 @@ impl lua_State {
             }
         }
         self.heap.barrier(mt);
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         if (v.table().is_some() || v.userdata().is_some()) && self.luaT_gettmbyobj(v, 2).is_some() {
             self.heap.register_finalizer(v);
         }
@@ -1448,7 +1443,6 @@ impl Table {
         }
         false
     }
-    #[cfg(any(test, feature = "c-api", feature = "rust-api"))]
     pub fn luaH_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> Option<()> {
         if self.try_setint(alloc, k, v) {
             return Some(());

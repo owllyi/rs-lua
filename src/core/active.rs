@@ -17,9 +17,7 @@ thread_local! {
     static HEAD: Cell<*const Scope> = const { Cell::new(ptr::null()) };
 }
 
-#[cfg(any(feature = "rust-api", feature = "c-api"))]
 struct Restore(*const Scope);
-#[cfg(any(feature = "rust-api", feature = "c-api"))]
 impl Drop for Restore {
     fn drop(&mut self) {
         HEAD.set(self.0);
@@ -30,7 +28,6 @@ impl Drop for Restore {
 /// for the duration of body. Foreign transfers must be caught inside body.
 /// No reference to the state's fields is held while executing body.
 #[inline]
-#[cfg(any(feature = "rust-api", feature = "c-api"))]
 pub(crate) unsafe fn scope<R>(
     state: *mut lua_State,
     roots: &[TValue],

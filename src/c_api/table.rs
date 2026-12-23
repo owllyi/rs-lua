@@ -219,7 +219,7 @@ mod indexing {
         name: *const c_char,
         ty: *mut c_int,
     ) -> c_int {
-    let l = crate::core::active::resolve(l);
+        let l = crate::core::active::resolve(l);
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
             return oom(s);
@@ -232,7 +232,7 @@ mod indexing {
     }
     #[unsafe(no_mangle)]
     unsafe extern "C" fn rs_setfield(l: *mut lua_State, idx: c_int, name: *const c_char) -> c_int {
-    let l = crate::core::active::resolve(l);
+        let l = crate::core::active::resolve(l);
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
             return oom(s);
@@ -251,7 +251,7 @@ mod indexing {
         stack: bool,
         ty: *mut c_int,
     ) -> c_int {
-    let l = crate::core::active::resolve(l);
+        let l = crate::core::active::resolve(l);
         let s = unsafe { &*l };
         let key = if stack {
             s.slot(s.top - 1)
@@ -267,7 +267,7 @@ mod indexing {
         n: lua_Integer,
         stack: bool,
     ) -> c_int {
-    let l = crate::core::active::resolve(l);
+        let l = crate::core::active::resolve(l);
         let s = unsafe { &*l };
         let key = if stack {
             s.slot(s.top - 2)

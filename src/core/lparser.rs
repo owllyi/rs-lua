@@ -8,10 +8,7 @@ use crate::defs::{lobject::TValue, lopcodes::*};
 use std::{borrow::Cow, sync::Arc};
 
 const MAXVARS: usize = 200;
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 use super::ldo::MAX_C_CALLS;
-#[cfg(not(any(feature = "c-api", feature = "rust-api")))]
-const MAX_C_CALLS: u16 = 200;
 
 // Only short-circuit expressions need patch lists. A single allocation
 // keeps other expressions as small as their largest ordinary operand.

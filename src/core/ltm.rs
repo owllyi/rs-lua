@@ -339,6 +339,7 @@ pub(crate) fn raw_put(
 }
 
 #[inline]
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub unsafe fn luaV_set(
     l: *mut lua_State,
     obj: TValue,

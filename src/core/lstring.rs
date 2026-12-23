@@ -121,7 +121,6 @@ impl TString {
     }
 }
 
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 impl StringView<'_> {
     pub(super) fn collate(self, rhs: Self) -> std::cmp::Ordering {
         use std::{cmp::Ordering, ffi::CStr, ffi::c_char};
@@ -382,7 +381,6 @@ impl lua_State {
 
     // Literal bytes have a known length, so the compiler can unroll
     // the short hash. Hits neither allocate nor invalidate stack roots.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn interned_literal<const N: usize>(&mut self, bytes: &[u8; N]) -> Option<TValue> {
         const {
             assert!(N <= MAXSHORTLEN);
@@ -390,7 +388,6 @@ impl lua_State {
         self.lookup_short(luaS_hash(bytes, self.seed), bytes)
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn cached_string(&mut self, bytes: &[u8]) -> Option<TValue> {
         if bytes.len() > MAXSHORTLEN || self.gc_due() {
             return None;
@@ -445,7 +442,6 @@ impl lua_State {
     /// All source strings are rooted stack values. A long result is
     /// assembled directly into its final host allocation. Reload the
     /// rooted strings after a possible emergency collection on retry.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn luaS_join(&mut self, start: usize, end: usize, len: usize) -> Option<TValue> {
         let mut short = [0u8; MAXSHORTLEN];
         let (p, dst) = if len <= MAXSHORTLEN {

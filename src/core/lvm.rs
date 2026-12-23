@@ -1,15 +1,8 @@
-use super::lfunc::{
-    ChunkError::{self, *},
-    Proto,
-};
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
+use super::lfunc::{ChunkError, Proto};
 use crate::core::string_view;
-use crate::defs::{
-    lobject::{StackValue, TValue},
-    lopcodes::*,
-};
+use crate::defs::{lobject::TValue, lopcodes::*};
 
-/// Dispatch experiments all share the same opcode bodies and PC numbering.
+/// Legacy selectors retained for source compatibility. All use luaV_execute.
 #[derive(Debug, Clone, Copy)]
 pub enum Dispatch {
     Compact,
@@ -25,7 +18,8 @@ impl Proto {
         self.execute_with(Dispatch::Compact)
     }
     pub fn execute_with(&self, mode: Dispatch) -> Result<i64, ChunkError> {
-        self.trace_with(mode, |_, _, _| {})
+        let _ = mode;
+        offline::execute(self, None)
     }
     pub fn trace_integer(
         &self,
@@ -39,102 +33,16 @@ impl Proto {
         mode: Dispatch,
         hook: impl FnMut(usize, u32, Option<i64>),
     ) -> Result<i64, ChunkError> {
-        // Keep the public selector for source compatibility. All modes
-        // now trace the same unmodified bytecode.
         let _ = mode;
         let mut hook = hook;
-        let fetch = |pc| self.code.get(pc).copied().map(Decoded::from);
-        let mut regs = [StackValue::EMPTY; 256];
-        let mut pc = 0;
-        loop {
-            let d = fetch(pc).ok_or(MissingReturn)?;
-            let i = d.word;
-            if pc > 0 {
-                hook(pc, i.0, regs[0].get().as_integer())
-            }
-            pc += 1;
-            match d.op {
-                OP_VARARGPREP => (),
-                OP_LOADI => regs[d.a as usize].set(TValue::integer(i.sbx())),
-                OP_LOADK => {
-                    regs[d.a as usize].set(TValue::integer(self.constants[i.bx()].integer()?))
-                }
-                OP_ADD => {
-                    let x = regs[d.b as usize].get().as_integer();
-                    let y = regs[d.c as usize].get().as_integer();
-                    if let (Some(x), Some(y)) = (x, y) {
-                        regs[d.a as usize].set(TValue::integer(x.wrapping_add(y)));
-                        pc += 1; // paired MMBIN is only executed on fallback
-                    }
-                }
-                OP_MMBIN => return Err(Unsupported("__add metamethod")),
-                OP_FORPREP => {
-                    if forprep(&mut regs, d.a as usize)? {
-                        pc += i.bx() + 1
-                    }
-                }
-                OP_FORLOOP => forloop(&mut regs, d, &mut pc)?,
-                OP_RETURN if d.b as usize == 2 => {
-                    return regs[d.a as usize]
-                        .get()
-                        .as_integer()
-                        .ok_or(Unsupported("expected an integer result"));
-                }
-                OP_RETURN => return Err(Unsupported("expected one result")),
-                op => return Err(Opcode { pc: pc - 1, op }),
-            }
-        }
+        offline::execute(self, Some(&mut hook))
     }
 }
 
-#[inline]
-fn integer(regs: &[StackValue; 256], a: usize) -> Result<i64, ChunkError> {
-    regs[a]
-        .get()
-        .as_integer()
-        .ok_or(Unsupported("non-integer loop operand"))
-}
-
-fn forprep(regs: &mut [StackValue; 256], a: usize) -> Result<bool, ChunkError> {
-    let init = integer(regs, a)?;
-    let limit = integer(regs, a + 1)?;
-    let step = integer(regs, a + 2)?;
-    if step == 0 {
-        return Err(Unsupported("zero for step"));
-    }
-    if (step > 0 && init > limit) || (step < 0 && init < limit) {
-        return Ok(true);
-    }
-    // abs_diff and unsigned_abs cover [MIN,MAX] and the MIN step.
-    let count = init.abs_diff(limit) / step.unsigned_abs();
-    regs[a].set(TValue::integer(count as i64));
-    regs[a + 1].set(TValue::integer(step));
-    regs[a + 2].set(TValue::integer(init));
-    Ok(false)
-}
-
-fn forloop(regs: &mut [StackValue; 256], d: Decoded, pc: &mut usize) -> Result<(), ChunkError> {
-    let [counter, step, index] = regs
-        .as_mut_slice()
-        .get_disjoint_mut([d.a as usize, d.a as usize + 1, d.a as usize + 2])
-        .map_err(|_| InvalidOperand(*pc - 1))?;
-    let count = counter
-        .get()
-        .as_integer()
-        .ok_or(Unsupported("loop count"))? as u64;
-    if count != 0 {
-        let step = step.get().as_integer().ok_or(Unsupported("loop step"))?;
-        let n = index.get().as_integer().ok_or(Unsupported("loop index"))?;
-        counter.set(TValue::integer((count - 1) as i64));
-        index.set(TValue::integer(n.wrapping_add(step)));
-        *pc -= d.word.bx();
-    }
-    Ok(())
-}
+mod offline;
 
 /// Host-state execution. No stack pointer or state reference is kept across
 /// callbacks. The frame's function slot roots its closure and prototype.
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) mod runtime {
     use super::*;
     use crate::core::ltm::*;

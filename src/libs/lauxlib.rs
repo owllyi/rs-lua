@@ -161,7 +161,7 @@ unsafe extern "C" fn luaL_loadstring(l: *mut lua_State, data: *const c_char) -> 
     unsafe { luaL_loadbufferx_impl(l, data, len, data, std::ptr::null()) }
 }
 
-#[cfg(all(feature = "rust-api", not(feature = "c-api")))]
+#[cfg(not(feature = "c-api"))]
 pub(crate) unsafe fn emit_warning(l: *mut lua_State, msg: *const c_char, more: c_int) {
     // Only the Rust warning handlers installed by this module are available.
     let heap = unsafe { &(*l).heap };

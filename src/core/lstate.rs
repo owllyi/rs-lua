@@ -96,19 +96,14 @@ pub(crate) struct lua_State {
     growth_base: usize,
     pub base: usize,
     pub top: usize,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) tbclist: u32,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub errfunc: Option<std::num::NonZeroU32>,
     pub depth: u32,
     pub status: c_int,
     identity_ptr: *mut c_void,
     pub caller: *mut lua_State,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub calls: super::ldo::CallStack,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub hooks: super::lhooks::Hooks,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub co: super::lresume::Coroutine,
     pub heap: SharedHeap,
 }
@@ -136,7 +131,6 @@ impl lua_State {
             size_of::<ThreadBlock>()
         };
         let bytes = header + (self.capacity() + EXTRA_STACK) * size_of::<StackValue>();
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         let bytes = bytes + self.calls.storage_bytes();
         bytes
     }
@@ -168,7 +162,6 @@ impl lua_State {
         }
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn error_slot(&self, index: c_int) -> Option<std::num::NonZeroU32> {
         if index == 0 {
             return None;
@@ -188,19 +181,14 @@ impl lua_State {
             growth_base: 0,
             base: 1,
             top: 0,
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             tbclist: 0,
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             errfunc: None,
             identity_ptr,
             status: 0,
             caller: null_mut(),
             depth: 0,
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             calls: Default::default(),
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             hooks: Default::default(),
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             co: Default::default(),
         }
     }
@@ -223,7 +211,6 @@ impl lua_State {
         self.top.saturating_add(extra) <= LUAI_MAXSTACK && self.reserve(extra)
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn finalizer_space(&mut self) -> bool {
         let alloc = self.alloc;
         self.co.ncalls < super::ldo::MAX_C_CALLS - 2
@@ -246,7 +233,6 @@ impl lua_State {
     pub(crate) fn note_reservation(&mut self, extra: usize) {
         debug_assert!(self.top + extra <= self.capacity());
         let top = self.top + extra;
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         {
             if self.co.hook_yield {
                 // A host inspecting a suspended hook extends this Lua
@@ -267,7 +253,6 @@ impl lua_State {
     }
 
     /// VM callers need the exact error status and a rooted error object.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[inline]
     pub(crate) fn check_stack(&mut self, extra: usize) -> Result<(), c_int> {
         let needed = self.top.saturating_add(extra);
@@ -277,7 +262,6 @@ impl lua_State {
         self.grow_stack(needed).map_err(|why| self.stack_error(why))
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[cold]
     fn stack_error(&mut self, why: StackFailure) -> c_int {
         use super::lvm::runtime::{error, memory};
@@ -328,7 +312,6 @@ impl lua_State {
 
     /// Leave emergency mode only after the protected call has unwound.
     /// Preserve room previously granted to native callers by lua_checkstack.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn restore_stack_limit(&mut self) {
         // A protected error can abandon both a million-slot stack and a
         // long chain of calls. Size the remaining stack from live frames,
@@ -337,7 +320,6 @@ impl lua_State {
         self.shrink_stack();
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn trim_after_collection(&mut self) {
         // Do not leave emergency mode mid-handler during a collection.
         if self.capacity() <= LUAI_MAXSTACK {
@@ -345,7 +327,6 @@ impl lua_State {
         }
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     fn shrink_stack(&mut self) {
         if self.capacity() <= 3 * LUA_MINSTACK {
             return;
@@ -443,7 +424,6 @@ impl lua_State {
     }
     /// A rooted window of the stack. The borrow prevents reallocation
     /// or a collection through this state while the slice is in use.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[inline]
     pub(crate) fn live_slots(&self, start: usize, end: usize) -> &[StackValue] {
         assert!(start < end && end <= self.top && end <= self.capacity() + EXTRA_STACK);
@@ -462,7 +442,6 @@ impl lua_State {
         }
     }
 
-    #[cfg(any(feature = "rust-api", feature = "c-api"))]
     #[inline]
     pub(super) fn registers(&mut self, limit: usize) -> *mut StackValue {
         assert!(limit <= self.capacity());
@@ -572,7 +551,6 @@ pub(crate) unsafe fn new_state(
     thread.heap.fix_string(msg);
     unsafe {
         l.write(thread);
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         if (*l).luaT_init().is_none() {
             close_state(l);
             return null_mut();
@@ -591,7 +569,6 @@ pub(crate) unsafe fn close_state(l: *mut lua_State) {
         let main = l
             .byte_sub(std::mem::offset_of!(MainBlock, thread))
             .cast::<MainBlock>();
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         {
             (*(*l).heap.raw()).closing = true;
             if (*l).tbclist() != 0 {
@@ -600,7 +577,6 @@ pub(crate) unsafe fn close_state(l: *mut lua_State) {
             (*l).luaC_closefinalizers();
         }
         let alloc = (&*l).alloc;
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         {
             (*l).calls.release(alloc);
             (*l).co.release();
@@ -610,7 +586,6 @@ pub(crate) unsafe fn close_state(l: *mut lua_State) {
         alloc.resize(main, 1, 0);
     }
 }
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 impl lua_State {
     #[inline]
     pub(crate) fn tbclist(&self) -> usize {
@@ -648,7 +623,6 @@ impl ThreadBlock {
     pub(super) unsafe fn free(block: *mut Self, alloc: Allocator) {
         unsafe {
             let state = &mut (*block).thread;
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             {
                 state.calls.release(alloc);
                 state.co.release();

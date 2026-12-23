@@ -154,11 +154,8 @@ pub(crate) struct Heap {
     weak: *mut Table,
     open: *mut UpVal,
     pub(super) blocked: bool,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) closing: bool,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     finalizables: *mut GCObject,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     to_finalize: *mut GCObject,
     objects: *mut GCObject,
     fixed: *mut GCObject,
@@ -182,10 +179,8 @@ pub(crate) struct Heap {
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) loaded_slot: u32,
     pub memerrmsg: TValue,
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub literal_names: [TValue; 3],
     pub metatables: [TValue; 9],
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub tm_names: [TValue; super::ltm::TM_NAMES.len()],
     pub running: bool,
 }
@@ -207,11 +202,8 @@ impl Heap {
             weak: null_mut(),
             open: null_mut(),
             blocked: false,
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             closing: false,
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             finalizables: null_mut(),
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             to_finalize: null_mut(),
             objects: null_mut(),
             fixed: null_mut(),
@@ -230,10 +222,8 @@ impl Heap {
             #[cfg(any(feature = "c-api", feature = "rust-api"))]
             loaded_slot: 0,
             memerrmsg: TValue::NIL,
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             literal_names: [TValue::NIL; 3],
             metatables: [TValue::NIL; 9],
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             tm_names: [TValue::NIL; super::ltm::TM_NAMES.len()],
             running: true,
         }
@@ -433,7 +423,6 @@ impl Heap {
             }
         }
         self.converge(s);
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         if !self.finalizables.is_null() {
             // Weak values disappear before resurrection. A finalizable
             // key, in contrast, survives until at least the next cycle.
@@ -481,7 +470,6 @@ impl Heap {
     // Objects belong to exactly one allocation list. Keeping finalizable
     // objects in their own lists, as in Lua, costs no per-object side link
     // and does not require allocation when setting a metatable.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(super) fn register_finalizer(&mut self, obj: TValue) {
         let p = obj.gc_object().unwrap();
         // SAFETY: set_metatable supplies a rooted table or userdata. No
@@ -514,7 +502,6 @@ impl Heap {
         }
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     unsafe fn unlink(head: &mut *mut GCObject, p: *mut GCObject) -> bool {
         let mut link = std::ptr::from_mut(head);
         // SAFETY: exclusive access to this ownership list. No node is
@@ -532,7 +519,6 @@ impl Heap {
         false
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     unsafe fn needs_opaque_visit(p: *mut GCObject) -> bool {
         // SAFETY: p is a live graph object. Inspect slots only after tag.
         unsafe {
@@ -540,7 +526,6 @@ impl Heap {
         }
     }
 
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     fn pop_finalizer(&mut self) -> TValue {
         let p = self.to_finalize;
         // SAFETY: restore ordinary ownership before __gc can re-register
@@ -563,20 +548,12 @@ impl Heap {
 
     #[inline]
     fn final_lists(&self) -> [*mut GCObject; 2] {
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        {
-            [self.finalizables, self.to_finalize]
-        }
-        #[cfg(not(any(feature = "c-api", feature = "rust-api")))]
-        {
-            [null_mut(); 2]
-        }
+        { [self.finalizables, self.to_finalize] }
     }
 
     // Registration order is independent of both creation and sweep order.
     // Detach the complete batch before marking even one of its objects:
     // finalizers can hold references to one another.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     fn select_finalizers(&mut self, all: bool) {
         let mut link = addr_of_mut!(self.finalizables);
         let mut tail = addr_of_mut!(self.to_finalize);
@@ -608,10 +585,7 @@ impl Heap {
                     self.gray = *Udata::gray_link(p);
                     // Registered objects are not part of the incremental
                     // sweep list. Their writes cannot need a sweep revisit.
-                    #[cfg(any(feature = "c-api", feature = "rust-api"))]
                     let pending = !(*head).registered();
-                    #[cfg(not(any(feature = "c-api", feature = "rust-api")))]
-                    let pending = true;
                     if pending {
                         (*p).set_sweep(Sweep::Pending);
                     }
@@ -788,7 +762,6 @@ impl Heap {
         // An emergency sweep may leave objects waiting for a later, normal
         // finalizer run. Keep them and their descendants even when there are
         // no newly registered finalizers in this cycle.
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         {
             let mut p = self.to_finalize;
             while !p.is_null() {
@@ -833,7 +806,6 @@ unsafe extern "C" {
     fn rs_gc_warn(l: *mut lua_State) -> std::ffi::c_int;
 }
 
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 impl lua_State {
     pub(super) fn luaC_closefinalizers(&mut self) {
         self.heap.closing = true;
@@ -952,10 +924,7 @@ impl Heap {
             while !p.is_null() {
                 unsafe {
                     let next = (*p).next;
-                    #[cfg(any(feature = "c-api", feature = "rust-api"))]
                     let ordinary = !(*p).registered();
-                    #[cfg(not(any(feature = "c-api", feature = "rust-api")))]
-                    let ordinary = true;
                     if ordinary {
                         (*p).next = self.objects;
                         self.objects = p;
@@ -1003,7 +972,6 @@ impl Heap {
                 (*p).age = OLD;
                 self.mark((*p.cast::<Udata>()).metatable());
             }
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             for mut p in self.final_lists() {
                 while !p.is_null() {
                     if Self::needs_opaque_visit(p) {
@@ -1167,7 +1135,6 @@ impl lua_State {
         count_vm!(GcStep);
         if self.heap.mode == Mode::Minor {
             unsafe { (*self.heap.raw()).young_collection(self) };
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             if self.heap.mode == Mode::Minor {
                 self.run_finalizers();
             }
@@ -1260,7 +1227,6 @@ impl lua_State {
                     if heap.pending.is_null() {
                         heap.phase = Phase::Pause;
                         heap.end_incremental(self.alloc);
-                        #[cfg(any(feature = "c-api", feature = "rust-api"))]
                         self.run_finalizers();
                         return true;
                     }
@@ -1274,7 +1240,6 @@ impl lua_State {
             self.full_collection(false);
             let alloc = self.alloc;
             self.heap.strings.trim(alloc);
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
             {
                 self.calls.trim(self.alloc);
                 self.trim_after_collection();

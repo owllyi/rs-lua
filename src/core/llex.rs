@@ -567,7 +567,6 @@ const fn alpha(c: u8) -> bool {
 // strings. Lua also interns "global" when the parser treats it as a name.
 macro_rules! reserved_words {
     ($($word:literal => $token:ident),+ $(,)?) => {
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
         pub(super) const RESERVED_WORDS: &[&[u8]] = &[$($word),+];
         fn reserved(s: &[u8]) -> Option<Symbol> {
             Some(match s {

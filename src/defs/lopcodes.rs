@@ -203,26 +203,3 @@ impl Instruction {
         ((self.0 >> 16) & 255) as usize
     }
 }
-
-/// Scratch representation only. The persisted instruction remains 4 bytes.
-#[derive(Clone, Copy)]
-#[repr(C)]
-pub(crate) struct Decoded {
-    pub word: Instruction,
-    pub op: u8,
-    pub a: u8,
-    pub b: u8,
-    pub c: u8,
-}
-impl From<Instruction> for Decoded {
-    fn from(word: Instruction) -> Self {
-        Self {
-            word,
-            op: word.op(),
-            a: word.a() as u8,
-            b: word.b() as u8,
-            c: word.c() as u8,
-        }
-    }
-}
-const _: () = assert!(size_of::<Decoded>() == 8);
