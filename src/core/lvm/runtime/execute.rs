@@ -77,14 +77,22 @@ pub(in crate::core) unsafe fn luaV_execute(
             }};
         }
         macro_rules! resume {
-            ($ci:expr) => {{
+            ($ci:expr, $returned:literal) => {{
                 // Return or suspension can cross arbitrary reentry. Bind
                 // the saved PC only after verifying the live program.
                 let ci = $ci;
                 let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
                 let p = (*cl).prototype;
                 check((*ci).state.lua.program.matches(p))?;
-                let code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+                let saved = (*ci).state.lua.savedpc;
+                let code = if $returned {
+                    // Only leave! consumes a committed child return. Helpers
+                    // have FRESH and cannot supply this continuation.
+                    Code::after_call(&(*p).code, saved, &(*p).publication)
+                } else {
+                    Code::enter(&(*p).code, saved)
+                }
+                .ok_or(LUA_ERRRUN)?;
                 (ci, cl, p, code)
             }};
         }
@@ -93,7 +101,7 @@ pub(in crate::core) unsafe fn luaV_execute(
             None => {
                 let suspended = (*l).ci;
                 check(!suspended.is_null() && (*suspended).is_lua())?;
-                resume!(suspended)
+                resume!(suspended, false)
             }
         };
         'frame: loop {
@@ -145,7 +153,10 @@ pub(in crate::core) unsafe fn luaV_execute(
                     // resumed or replaced frame passes the entry check again.
                     code.fetch_present(&(*p).code)
                 };
-                let op = i.op();
+                // SAFETY: both immutable publication and the checked
+                // fetch path validate this exact word. Hooks run before
+                // fetch. EXTRAARG is in-domain but still traps below.
+                let op = validate::dispatch_opcode(i);
                 // SAFETY: use only fields/spans proved by validate::word for
                 // this opcode. CLOSE admits the one-past index, MMBIN uses
                 // another word and TFOR can consume a second stage. Each has
@@ -219,7 +230,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         let Some(caller) = $completed.resume() else {
                             return Ok(());
                         };
-                        (ci, cl, p, code) = resume!(caller);
+                        (ci, cl, p, code) = resume!(caller, true);
                         trap = (*caller).state.lua.trap;
                         continue 'frame;
                     }};

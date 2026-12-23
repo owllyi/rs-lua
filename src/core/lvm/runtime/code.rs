@@ -57,6 +57,36 @@ impl<'a> Code<'a> {
         Self::bind::<true>(words, saved)
     }
 
+    /// Resume an active OP_CALL only. The caller has re-read the rooted
+    /// function and checked its program identity. Until the child commits
+    /// its return, no code may overwrite this caller's saved PC. Tail
+    /// replacement preserves this relationship and the child's FRESH bit.
+    ///
+    /// In a verified terminal program CALL cannot occupy the last word.
+    /// Other storage, including fixed buffers, needs an exact end test.
+    #[inline]
+    pub(super) unsafe fn after_call(
+        words: &'a [Instruction],
+        saved: SavedPc,
+        publication: &super::super::validate::Publication,
+    ) -> Option<Self> {
+        if publication.events() != 0 {
+            return Self::enter(words, saved);
+        }
+        let pc = words.as_ptr().with_addr(saved.0.addr());
+        debug_assert!(words.as_ptr_range().contains(&pc));
+        debug_assert_eq!(
+            Self::enter(words, saved)
+                .and_then(|c| c.previous(words, 1))
+                .map(Instruction::op),
+            Some(crate::defs::lopcodes::OP_CALL)
+        );
+        Some(Self {
+            pc,
+            allocation: std::marker::PhantomData,
+        })
+    }
+
     #[inline]
     fn bind<const EXEC: bool>(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
         let start = words.as_ptr();
