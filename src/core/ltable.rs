@@ -232,7 +232,7 @@ impl Table {
     }
 
     #[inline]
-    pub(super) fn resize_array(&mut self, alloc: Allocator, n: usize) -> Option<()> {
+    fn resize_array(&mut self, alloc: Allocator, n: usize) -> Option<()> {
         if n <= self.asize() {
             return Some(());
         }
@@ -1174,6 +1174,15 @@ impl lua_State {
     pub(crate) fn push_table(&mut self, array: usize, records: usize) -> Option<()> {
         let v = self.create_table::<true>(0, 0)?;
         self.push(v);
+        self.resize_new_table(self.top - 1, array, records)
+    }
+
+    pub(super) fn resize_new_table(
+        &mut self,
+        at: usize,
+        array: usize,
+        records: usize,
+    ) -> Option<()> {
         if array == 0 && records == 0 {
             return Some(());
         }
@@ -1182,19 +1191,66 @@ impl lua_State {
         } else {
             records.checked_next_power_of_two()?
         };
-        let plan = Growth { array, hash };
+        let table = self.slot(at).table()?;
+        // SAFETY: this is the rooted, still empty result of luaH_new.
+        if unsafe { (*table).asize() != 0 || (*table).capacity() != 0 } {
+            return None;
+        }
+        self.resize_constructor(at, Growth { array, hash })
+    }
+
+    // luaH_resize stages a replacement hash before growing the array,
+    // even if SETLIST keeps the same hash capacity. Only the failed
+    // allocation is retried. A failed array request frees the staged hash.
+    fn resize_constructor(&mut self, at: usize, plan: Growth) -> Option<()> {
         let mut staged = Table::empty();
         let resized = self.try_alloc(|s| {
-            let table = s.slot(s.top - 1).table()?;
-            // SAFETY: the just-pushed table is live and not yet exposed.
-            // grow borrows it only for this attempt. Emergency collection
-            // between attempts leaves the empty staging hash privately owned.
+            let table = s.slot(at).table()?;
+            // SAFETY: at is live below top and the table is rooted for the
+            // entire attempt. No table borrow crosses an emergency collection.
             unsafe { (*table).grow(s.alloc, plan, &mut staged) }
         });
         if resized.is_none() {
             staged.release_hash(self.alloc);
         }
         resized
+    }
+
+    // lvm.c OP_SETLIST. Fixed batches must fit the declared array.
+    // An open final batch may grow it, preserving the existing hash part.
+    pub(super) fn set_list(
+        &mut self,
+        at: usize,
+        offset: usize,
+        count: usize,
+        open: bool,
+    ) -> Result<(), std::ffi::c_int> {
+        use super::lvm::runtime::{bad, memory};
+        let last = offset.checked_add(count).ok_or_else(|| bad(self))?;
+        let t = self.slot(at).table().ok_or_else(|| bad(self))?;
+        // SAFETY: the VM checked the table register and live source range.
+        // Read lengths by value before a possibly collecting resize.
+        let (size, hash) = unsafe { ((*t).asize(), (*t).capacity()) };
+        if last > size {
+            if !open {
+                return Err(bad(self));
+            }
+            self.resize_constructor(at, Growth { array: last, hash })
+                .ok_or_else(|| memory(self))?;
+        }
+        let t = self.slot(at).table().ok_or_else(|| bad(self))?;
+        // SAFETY: the source slots and table are live. The check above or
+        // a successful resize establishes offset + count <= asize. Neither
+        // writing an element nor either write barrier can reenter Lua.
+        for i in (1..=count).rev() {
+            let value = self.slot(at + i);
+            unsafe {
+                (*t).array_put(offset + i - 1, value);
+                self.alloc.remember_write(t.cast(), value);
+            }
+            self.heap.barrier(value);
+        }
+        Ok(())
     }
 
     // Before the final link, this table is detached and contains no live

@@ -305,61 +305,56 @@ unsafe fn run(
                     let value = if k { constant!(c) } else { reg!(c) };
                     unsafe { luaV_set_mode::<true>(l, object, key, value)? }
                 }
-                OP_NEWTABLE | OP_SETLIST => {
-                    savepc!();
-                    if !lhooks::uses_top(i) {
-                        s.top = limit;
+                OP_NEWTABLE => {
+                    let log = b & 63;
+                    if log > 31 {
+                        return Err(badpc(s));
                     }
+                    let hash = if log == 0 { 0 } else { 1usize << (log - 1) };
+                    // SAFETY: the active function roots the immutable code.
+                    // NEWTABLE consumes EXTRAARG even for a zero high part.
+                    let extra = unsafe { (&*p).code.get(pc) }
+                        .filter(|e| e.op() == OP_EXTRAARG)
+                        .ok_or_else(|| badpc(s))?;
+                    let high = if k { u64::from(extra.0 >> 7) << 10 } else { 0 };
+                    let array = high + u64::from(i.0 >> 22);
+                    if array > i32::MAX as u64 {
+                        return Err(badpc(s));
+                    }
+                    pc += 1;
+                    savepc!();
+                    s.top = a + 1;
+                    let t = s.create_table::<true>(0, 0).ok_or_else(|| memory(s))?;
+                    s.put(a, t);
+                    s.resize_new_table(a, array as usize, hash)
+                        .ok_or_else(|| memory(s))?;
+                    s.luaC_checkGC()
+                }
+                OP_SETLIST => {
                     let n = b & 63;
-                    let mut size = (i.0 >> 22) as usize;
-                    if k || op == OP_NEWTABLE {
+                    let count = if n == 0 {
+                        s.top.checked_sub(a + 1).ok_or_else(|| badpc(s))?
+                    } else if a + n < limit {
+                        s.top = limit;
+                        n
+                    } else {
+                        return Err(badpc(s));
+                    };
+                    let mut offset = u64::from(i.0 >> 22);
+                    if k {
+                        // SAFETY: only a flagged SETLIST has a paired word.
+                        // The rooted prototype remains live during the read.
                         let extra = unsafe { (&*p).code.get(pc) }
                             .filter(|e| e.op() == OP_EXTRAARG)
-                            .ok_or_else(|| bad(s))?;
-                        if k {
-                            size += ((extra.0 >> 7) as usize) << 10
-                        }
+                            .ok_or_else(|| badpc(s))?;
+                        offset += u64::from(extra.0 >> 7) << 10;
                         pc += 1;
                     }
-                    if size > i32::MAX as usize {
-                        return Err(bad(s));
+                    if offset > i32::MAX as u64 {
+                        return Err(invalid(s, pc));
                     }
-                    if op == OP_NEWTABLE {
-                        if n > 31 {
-                            return Err(bad(s));
-                        }
-                        s.top = a + 1;
-                        let hash = if n == 0 { 0 } else { 1usize << (n - 1) };
-                        let t = s
-                            .create_table::<true>(size, hash)
-                            .ok_or_else(|| memory(s))?;
-                        s.put(a, t);
-                        s.luaC_checkGC()
-                    } else {
-                        let count = if n == 0 {
-                            s.top.checked_sub(a + 1).ok_or_else(|| bad(s))?
-                        } else if a + n < limit {
-                            n
-                        } else {
-                            return Err(bad(s));
-                        };
-                        let t = s.slot(a).table().ok_or_else(|| bad(s))?;
-                        if n == 0
-                            && s.try_alloc(|s| unsafe { (*t).resize_array(s.alloc, size + count) })
-                                .is_none()
-                        {
-                            return Err(memory(s));
-                        }
-                        for j in (1..=count).rev() {
-                            let v = s.slot(a + j);
-                            let key = (size + j) as i64;
-                            if !unsafe { (*t).try_setint(s.alloc, key, v) } {
-                                unsafe { s.api_set(t, TValue::integer(key), v) }
-                                    .ok_or_else(|| memory(s))?;
-                            }
-                            s.heap.barrier(v)
-                        }
-                    }
+                    savepc!();
+                    s.set_list(a, offset as usize, count, n == 0)?;
                 }
                 OP_ADDI..=OP_SHR => {
                     savestate!();

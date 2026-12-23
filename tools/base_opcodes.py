@@ -44,8 +44,8 @@ def main():
     rs = handlers(names)
     if set(names) != set(c) or set(names) != set(rs):
         raise ValueError(f"Missing or extra arms: {set(names) ^ set(c)}, {set(names) ^ set(rs)}")
-    if len(rs["OP_EXTRAARG"]) != 2:
-        raise ValueError("Expected two paired EXTRAARG reads")
+    if len(rs["OP_EXTRAARG"]) != 3:
+        raise ValueError("Expected LOADKX, NEWTABLE and SETLIST paired EXTRAARG reads")
     print("# Lua 5.5.1 opcode index\n")
     print("Regenerate with `python3 tools/base_opcodes.py /path/to/lua/src`.")
     print("Numbers and source locations only. EXTRAARG is consumed by its parent.")
