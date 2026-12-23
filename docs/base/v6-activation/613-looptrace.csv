@@ -1,0 +1,13 @@
+build,case,path,ir,compare,conditional,transfer,rsp_reads,rsp_writes,pc_blocks64,floating_ops
+c,p01,ADD,36,3,3,2,0,0,5,
+c,p01,FORLOOP,29,3,3,2,0,0,5,
+c,p04,ADD,41,5,5,2,0,0,6,movsd pxor cvtsi2sd addsd movsd
+c,p04,FORLOOP,29,3,3,2,0,0,5,
+611,p01,ADD,49,6,6,4,1,0,8,
+611,p01,FORLOOP,56,7,7,3,1,0,8,
+611,p04,ADD,56,6,6,5,1,0,12,movq xorps cvtsi2sd addsd movq
+611,p04,FORLOOP,56,7,7,3,1,0,8,
+613,p01,ADD,47,6,6,3,3,1,7,
+613,p01,FORLOOP,56,7,7,3,2,1,7,
+613,p04,ADD,54,6,6,4,4,1,9,movq xorps cvtsi2sd addsd movq
+613,p04,FORLOOP,56,7,7,3,2,1,7,
