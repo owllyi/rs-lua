@@ -167,11 +167,11 @@ fn check(s: &lua_State) -> bool {
             .filter_map(|i| t.calls.get(i))
             .chain(std::iter::once(t.calls.frame()))
         {
-            if frame.limit != 0 {
-                if frame.base == 0 || frame.base > t.top {
+            if frame.limit() != 0 {
+                if frame.base() == 0 || frame.base() > t.top {
                     return false;
                 }
-                let function = t.slot(frame.base - 1);
+                let function = t.slot(frame.base() - 1);
                 if !valid(function) {
                     return false;
                 }
@@ -182,7 +182,7 @@ fn check(s: &lua_State) -> bool {
                 if !valid(proto)
                     || !proto
                         .proto()
-                        .is_some_and(|p| frame.pc <= unsafe { &*p }.code.len())
+                        .is_some_and(|p| frame.pc() <= unsafe { &*p }.code.len())
                 {
                     return false;
                 }
