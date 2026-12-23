@@ -334,3 +334,22 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
         Ok(())
     }
 }
+
+/// Enter from a VM helper or host boundary. A Lua-to-Lua OP_CALL
+/// instead stays in the dispatch loop and never starts a fresh chain.
+pub(super) unsafe fn call_yieldable(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
+    unsafe {
+        let top = (*l).top.ptr;
+        let func = (*(*l).ci).func.ptr;
+        if top <= func || nargs >= top.offset_from_unsigned(func) - 1 {
+            return Err(LUA_ERRRUN);
+        }
+        match prepare_call(l, top.sub(nargs + 1), wanted, None)? {
+            Call::Host(_) => Ok(()),
+            Call::Lua(ci) => {
+                (*ci).status |= CallInfo::FRESH;
+                super::lvm::runtime::luaV_execute(l)
+            }
+        }
+    }
+}

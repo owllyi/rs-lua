@@ -3,3 +3,5 @@ mod code;
 mod execute;
 pub(in crate::core) mod numeric;
 pub(crate) use execute::luaV_execute;
+mod finish;
+pub(crate) use finish::luaV_finishOp;
