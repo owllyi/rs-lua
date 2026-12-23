@@ -158,3 +158,21 @@ impl UpVal {
         unsafe { (*p).storage.open.next }
     }
 }
+
+#[cfg(feature = "stack-probe")]
+impl UpVal {
+    pub(in crate::core) unsafe fn inspect_open(
+        p: *mut Self,
+        link: *const *mut Self,
+    ) -> Option<StkId> {
+        unsafe {
+            if !Self::is_open(p) || !std::ptr::eq((*p).storage.open.previous, link) {
+                return None;
+            }
+            Some((*p).location.ptr)
+        }
+    }
+    pub(in crate::core) unsafe fn next_link(p: *mut Self) -> *const *mut Self {
+        unsafe { &raw const (*p).storage.open.next }
+    }
+}

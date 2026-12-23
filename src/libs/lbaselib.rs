@@ -498,11 +498,11 @@ fn load_result(s: &mut lua_State, rc: c_int, env: Option<TValue>) -> c_int {
         s.push(result);
         return 2;
     }
-    if let Some(env) = env
-        && let Some(closure) = result.lua_closure()
-        && let Some(up) = unsafe { crate::core::lfunc::LClosure::captures(closure).get(0) }
-    {
-        s.write_upval(up, env);
+    if let Some(env) = env {
+        s.push(env);
+        if crate::core::upvalue::set(s, -2, 1).is_null() {
+            s.pop_slots(1);
+        }
     }
     1
 }

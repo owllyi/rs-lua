@@ -397,3 +397,7 @@ pub(super) unsafe fn shutdown(l: *mut lua_State) {
         }
     }
 }
+
+#[cfg(feature = "stack-probe")]
+#[path = "lcheckmemory.rs"]
+mod diagnostics;
