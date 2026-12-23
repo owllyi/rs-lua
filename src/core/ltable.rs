@@ -1216,14 +1216,13 @@ impl lua_State {
         resized
     }
 
-    // lvm.c OP_SETLIST. Fixed batches must fit the declared array.
-    // An open final batch may grow it, preserving the existing hash part.
+    // lvm.c OP_SETLIST checks actual capacity. A hook can replace even
+    // a preallocated fixed-size constructor before this instruction.
     pub(super) fn set_list(
         &mut self,
         at: usize,
         offset: usize,
         count: usize,
-        open: bool,
     ) -> Result<(), std::ffi::c_int> {
         use super::lvm::runtime::{bad, memory};
         let last = offset.checked_add(count).ok_or_else(|| bad(self))?;
@@ -1232,9 +1231,6 @@ impl lua_State {
         // Read lengths by value before a possibly collecting resize.
         let (size, hash) = unsafe { ((*t).asize(), (*t).capacity()) };
         if last > size {
-            if !open {
-                return Err(bad(self));
-            }
             self.resize_constructor(at, Growth { array: last, hash })
                 .ok_or_else(|| memory(self))?;
         }

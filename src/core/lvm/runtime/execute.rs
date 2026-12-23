@@ -354,7 +354,7 @@ unsafe fn run(
                         return Err(invalid(s, pc));
                     }
                     savepc!();
-                    s.set_list(a, offset as usize, count, n == 0)?;
+                    s.set_list(a, offset as usize, count)?;
                 }
                 OP_ADDI..=OP_SHR => {
                     savestate!();

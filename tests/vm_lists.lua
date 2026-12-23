@@ -26,3 +26,20 @@ for _, mode in ipairs{"incremental", "generational"} do
     end
   end
 end
+
+-- A hook may replace the constructor register before a fixed SETLIST.
+local function pair() return {11, 22} end
+local other = {label = "keep", [12]=7}
+local calls = 0
+debug.sethook(function()
+  if debug.getinfo(2, "f").func == pair then
+    calls = calls + 1
+    if calls == 4 then
+      assert(debug.setlocal(2, 1, other))
+    end
+  end
+end, "", 1)
+local result = pair()
+debug.sethook()
+assert(result == other and result[1] == 11 and result[2] == 22)
+assert(result.label == "keep" and result[12] == 7)
