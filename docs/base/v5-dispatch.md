@@ -117,3 +117,36 @@ paths including next dispatch {'MOVE': 39, 'RETURN1': 117, 'CALL': 204, 'GETUPVA
 |gc_inc|12|1.008|0.091|5|1.366|0.216|12|
 |gc_gen|12|1.011|0.091|4|1.417|0.125|12|
 |coroutine|12|0.945|0.075|2|2.435|0.225|12|
+
+## 数值循环后续实验 7fcf68a
+
+对齐 lvm.c 中 FORPREP 和 FORLOOP 的写入范围。初始化仍按三个槽位写入，迭代时整数仅更新计数和索引，浮点仅更新索引。保留 Hook 修改槽位后的类型检查。下列耗时以 a2e2308 为上一版，CPU 2、种子 510，五轮只作初筛。原始数据见 v5-time-510.csv。
+
+|用例|轮次|当前/上一版|MAD|慢超 5%|当前/C|MAD|慢超 5%|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|p01|5|0.808|0.093|0|2.640|0.416|5|
+|p04|5|0.772|0.047|0|2.759|0.177|5|
+|p05|5|1.006|0.065|2|1.780|0.062|5|
+|p06|5|0.910|0.268|1|3.794|0.791|5|
+|p07|5|1.021|0.045|2|1.843|0.096|5|
+
+历史 while 差分不执行数值 for。其 404 → 399 的变化只能说明编译布局也发生变化，不能作为数值循环本身的直接收益。数组访问离散度高，函数调用两个场景也未表现出稳定提升。仍需单独测试通用表访问和调用帧切换。
+
+```text
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host v5-lua10 c1e63bd59b4ef8dd1da60dd0f74bccddd38bac0c57dcf6aae0efcaa3717e8196
+batch 1 {(4, 1000): 3497694, (4, 11000): 30297350, (8, 1000): 5124103, (8, 11000): 47882635} Ir/layer 398.9719
+class {'move_address': 127.0, 'conditional': 70.0, 'compare': 69.0, 'other': 63.0, 'stack': 56.0, 'transfer': 14.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 314.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual -0.0281
+paths including next dispatch {'MOVE': 38, 'RETURN1': 115, 'CALL': 203, 'GETUPVAL': 43}
+batch 2 {(4, 1000): 3497677, (4, 11000): 30294684, (8, 1000): 5122570, (8, 11000): 47883116} Ir/layer 399.088475
+class {'move_address': 127.0, 'conditional': 70.0, 'compare': 69.0, 'other': 63.0, 'stack': 56.0, 'transfer': 14.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 314.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual 0.088475
+paths including next dispatch {'MOVE': 38, 'RETURN1': 115, 'CALL': 203, 'GETUPVAL': 43}
+```
+
+7fcf68a 验证记录：普通双接口运行边界样例与 C 一致。双接口加 stack-probe 的调试构建通过 49 个单元测试和 18 个 vm_frames 测试。相同特性的 release 通过 26 个官方脚本、两个辅助脚本及一个项目用例，gc.lua 与 gengc.lua 未运行私有 testC 检查。五组对照均一致，包含 vm_control_matrix.lua 的 8500 行输出。堆检查通过 2826 次。此前的 Memcheck 结论仅适用于首版，未转用于当前二进制。
