@@ -165,15 +165,14 @@ pub(super) unsafe fn event(
                 hook(l, &ar)
             }
         });
-        if status >= super::lresume::FORWARD {
+        // An error exits luaD_hook before its normal epilogue. Leave the
+        // failing frame visible to getinfo and the protected error handler.
+        if status != LUA_OK {
             return Err(status);
         }
         (*l).allowhook = 1;
         (*ci).status &= !CallInfo::HOOKED;
         (*ci).top.ptr = (*l).stack.ptr.add(limit);
-        if status != LUA_OK {
-            return Err(status);
-        }
         (*l).top.ptr = (*l).stack.ptr.add(top);
         Ok(())
     }

@@ -483,7 +483,7 @@ pub(super) unsafe fn reset(l: *mut lua_State, status: i32) -> i32 {
         };
         (*ci).status = CallInfo::C;
         (*l).status = 0;
-        (*l).allowhook = 1;
+        // Preserve hook permission across reset, as in luaE_resetthread.
         (*l).errfunc = 0;
         #[cfg(feature = "rust-api")]
         if let Some(next) = (*l).native.next.take() {
