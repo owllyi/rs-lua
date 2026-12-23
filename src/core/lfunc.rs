@@ -1,5 +1,5 @@
 mod close;
-pub(super) use close::{close, close_upvalues, mark_close};
+pub(super) use close::{close, close_upvalues, close_with, mark_close};
 mod closure;
 pub(crate) use closure::{LClosure, push_closure};
 mod cell;
@@ -1006,6 +1006,42 @@ mod captures {
             assert_eq!(s.read_upval(a).unwrap().as_integer(), Some(42));
             close_state(l);
             assert_eq!(bytes, 0);
+        }
+    }
+}
+
+pub(crate) enum CloseMode {
+    KeepTop,
+}
+pub(crate) unsafe fn luaF_close(
+    l: *mut lua_State,
+    index: usize,
+    _mode: CloseMode,
+) -> super::ldo::VmResult<()> {
+    unsafe {
+        if index > (*l).top_index() {
+            return Err(LUA_ERRRUN);
+        }
+        close_with(l, (*l).stack.ptr.add(index), true, LUA_OK, false)
+    }
+}
+impl lua_State {
+    pub(crate) fn tbclist(&self) -> usize {
+        unsafe { self.tbclist.ptr.offset_from_unsigned(self.stack.ptr) }
+    }
+    pub(crate) fn luaF_newtbcupval(
+        &mut self,
+        index: usize,
+        _name: Option<&[u8]>,
+    ) -> super::ldo::VmResult<()> {
+        unsafe {
+            if index >= self.top_index() {
+                return Err(LUA_ERRRUN);
+            }
+            let slot = self.stack.ptr.add(index);
+            mark_close(self, slot)?;
+            (*self.ci).status |= super::lstate::CallInfo::TBC;
+            Ok(())
         }
     }
 }

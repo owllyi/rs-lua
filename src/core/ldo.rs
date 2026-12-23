@@ -313,6 +313,12 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
         if (*l).ci != ci || (*ci).previous.is_null() {
             return Err(LUA_ERRRUN);
         }
+        if (*ci).status & CallInfo::TBC != 0 {
+            (*ci).transfer.nres = i32::try_from(n).map_err(|_| LUA_ERRRUN)?;
+            (*ci).status |= CallInfo::CLSRET;
+            super::lfunc::close(l, (*ci).func.ptr, true)?;
+            (*ci).status &= !CallInfo::CLSRET;
+        }
         if (*l).hookmask != 0 {
             lhooks::return_event(l, ci, n)?;
         }
@@ -416,4 +422,112 @@ pub(crate) unsafe fn luaD_call(l: *mut lua_State, nargs: i32, wanted: i32) -> i3
     unsafe { ccall(l, nargs as usize, wanted, false) }
         .err()
         .unwrap_or(0)
+}
+
+pub(crate) use luaD_call as luaD_callnoyield;
+
+pub(super) unsafe fn set_error(l: *mut lua_State, status: i32, at: usize) {
+    unsafe {
+        let base = (*l).stack.ptr;
+        let end = (*l).stack_last.ptr.add(EXTRA_STACK);
+        assert!(at < end.offset_from_unsigned(base));
+        let msg = if status == LUA_ERRMEM {
+            let p = (*(*l).global).memerrmsg;
+            if p.is_null() {
+                TValue::NIL
+            } else {
+                TValue::object(p.cast())
+            }
+        } else if (*l).top.ptr > base {
+            (*(*l).top.ptr.sub(1)).get()
+        } else {
+            TValue::NIL
+        };
+        (*base.add(at)).set(msg);
+        (*l).top.ptr = base.add(at + 1);
+    }
+}
+
+/// Pop each close node before invocation. A subsequent failure substitutes
+/// its error and restarts at the next node, including nested close slots.
+pub(super) unsafe fn close_protected(l: *mut lua_State, at: usize, mut status: i32) -> i32 {
+    unsafe {
+        let ci = (*l).ci;
+        let allow = (*l).allowhook;
+        loop {
+            if at == 0 || at > (*l).top_index() {
+                return LUA_ERRRUN;
+            }
+            let level = (*l).stack.ptr.add(at);
+            let previous = (*l).tbclist();
+            match super::lfunc::close_with(l, level, false, status, false) {
+                Ok(()) => return status,
+                Err(rc) => {
+                    let progress = (*l).ci != ci || (*l).tbclist() != previous;
+                    (*l).ci = ci;
+                    (*l).allowhook = allow;
+                    if !progress || rc == lresume::FORWARD {
+                        return rc;
+                    }
+                    status = rc;
+                }
+            }
+        }
+    }
+}
+
+pub(super) unsafe fn protected_noyield(l: *mut lua_State, n: usize, wanted: i32) -> VmResult<()> {
+    unsafe { pcall(l, n, wanted, 0) }
+}
+pub(super) unsafe fn pcall(
+    l: *mut lua_State,
+    n: usize,
+    wanted: i32,
+    handler: isize,
+) -> VmResult<()> {
+    unsafe {
+        let top = (*l).top_index();
+        let at = top
+            .checked_sub(n + 1)
+            .filter(|&i| i >= (*l).base_index())
+            .ok_or(LUA_ERRRUN)?;
+        let ci = (*l).ci;
+        let allow = (*l).allowhook;
+        let previous = (*l).errfunc;
+        (*l).errfunc = handler;
+        let mut result = lresume::protected(l, || ccall(l, n, wanted, false));
+        if let Err(rc) = result
+            && rc != lresume::FORWARD
+        {
+            (*l).ci = ci;
+            (*l).allowhook = allow;
+            let status = close_protected(l, at, rc);
+            if status != lresume::FORWARD {
+                set_error(l, status, at);
+                shrink_stack(l);
+            }
+            result = Err(status);
+        }
+        (*l).errfunc = previous;
+        result
+    }
+}
+pub(crate) unsafe fn luaD_pcall(l: *mut lua_State, n: i32, wanted: i32, handler: i32) -> i32 {
+    unsafe {
+        if n < 0 {
+            return LUA_ERRRUN;
+        }
+        let offset = if handler == 0 {
+            0
+        } else {
+            let Some(index) = (*l).index(handler) else {
+                return LUA_ERRRUN;
+            };
+            (index * size_of::<StackValue>()) as isize
+        };
+        pcall(l, n as usize, wanted, offset).err().unwrap_or(0)
+    }
+}
+pub(crate) unsafe fn protected_call(l: *mut lua_State, n: i32, wanted: i32) -> i32 {
+    unsafe { luaD_pcall(l, n, wanted, 0) }
 }

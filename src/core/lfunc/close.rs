@@ -50,6 +50,16 @@ pub(crate) unsafe fn close_upvalues(l: *mut lua_State, level: StkId) {
 /// level is a non-sentinel slot on this thread. CLOSE may discard temporaries,
 /// RETURN must preserve them. Error unwinding uses a separate error argument.
 pub(crate) unsafe fn close(l: *mut lua_State, level: StkId, preserve: bool) -> VmResult<()> {
+    unsafe { close_with(l, level, preserve, 0, true) }
+}
+
+pub(crate) unsafe fn close_with(
+    l: *mut lua_State,
+    level: StkId,
+    preserve: bool,
+    status: i32,
+    yieldable: bool,
+) -> VmResult<()> {
     unsafe {
         if level <= (*l).stack.ptr || level > (*l).top.ptr {
             return Err(LUA_ERRRUN);
@@ -79,7 +89,10 @@ pub(crate) unsafe fn close(l: *mut lua_State, level: StkId, preserve: bool) -> V
             // Pop before entering user code. A yield repeats the opcode
             // with the next pending slot, never this one.
             (*l).tbclist.ptr = prev;
-            if !preserve {
+            if status != 0 {
+                let index = node.offset_from_unsigned(stack) + 1;
+                ldo::set_error(l, status, index);
+            } else if !preserve {
                 (*l).top.ptr = node.add(1)
             }
             let node = ldo::reserve(l, node, 3)?;
@@ -88,9 +101,14 @@ pub(crate) unsafe fn close(l: *mut lua_State, level: StkId, preserve: bool) -> V
             let top = (*l).top.ptr;
             (*top).set(method);
             (*top.add(1)).set(obj);
-            (*top.add(2)).set(TValue::NIL);
+            let err = if status == 0 {
+                TValue::NIL
+            } else {
+                (*node.add(1)).get()
+            };
+            (*top.add(2)).set(err);
             (*l).top.ptr = top.add(3);
-            ldo::call_yieldable(l, 2, 0)?;
+            ldo::ccall(l, 2, 0, yieldable)?;
         }
     }
 }
