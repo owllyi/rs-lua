@@ -1,7 +1,7 @@
 //! Table operands stay rooted in the caller until lookup or assignment finishes.
 use crate::core::{
     Table,
-    lapi::{api_raw_put, oom},
+    lapi::api_raw_put,
     lstate::lua_State,
 };
 use crate::defs::lobject::{TValue, Value};
@@ -14,7 +14,7 @@ use std::ffi::{c_int, c_void};
 unsafe extern "C" fn rs_createtable(l: *mut lua_State, narr: c_int, nrec: c_int) -> c_int {
     let s = unsafe { &mut *l };
     if s.push_table(narr as usize, nrec as usize).is_none() {
-        return oom(s);
+        return LUA_ERRMEM;
     }
     s.luaC_checkGC();
     0
@@ -192,7 +192,7 @@ mod indexing {
     ) -> c_int {
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
-            return oom(s);
+            return LUA_ERRMEM;
         };
         // Resolve relative indices first. During __index the key must be
         // rooted and visible in the caller's last slot (lua_getlocal).
@@ -204,7 +204,7 @@ mod indexing {
     unsafe extern "C" fn rs_setfield(l: *mut lua_State, idx: c_int, name: *const c_char) -> c_int {
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
-            return oom(s);
+            return LUA_ERRMEM;
         };
         let obj = object(s, idx);
         let value = s.slot(s.top_index() - 1);

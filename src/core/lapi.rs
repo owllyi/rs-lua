@@ -17,8 +17,7 @@ unsafe extern "C" fn rs_pushcclosure(l: *mut lua_State, f: lua_CFunction, n: c_i
         }
         0
     } else {
-        oom(s);
-        4
+        LUA_ERRMEM
     }
 }
 
@@ -35,14 +34,17 @@ pub(crate) fn push_string_result(s: &mut lua_State, v: TValue) -> *const c_char 
 }
 
 #[cold]
+// A throwing C API operation reports OOM without pushing a value.
+// The protected boundary installs the reserved message exactly once.
 fn finish_string_gc(s: &mut lua_State) -> *const c_char {
     s.luaC_checkGC();
     s.string_at(-1).expect("pushed string").as_ptr().cast()
 }
 
+// A throwing C API operation reports OOM without pushing a value.
+// The protected boundary installs the reserved message exactly once.
 fn finish_string(s: &mut lua_State, value: Option<TValue>) -> *const c_char {
     let Some(v) = value else {
-        oom(s);
         return std::ptr::null();
     };
     push_string_result(s, v)
@@ -130,7 +132,7 @@ pub(crate) unsafe fn rs_tolstring_impl(
         Some((value, _)) if matches!(value.tt, LUA_TNUMBER | LUA_VNUMFLT) => {
             if number_string(s, idx, value).is_none() {
                 // SAFETY: the shim always supplies a writable status slot.
-                unsafe { status.write(oom(s)) };
+                unsafe { status.write(LUA_ERRMEM) };
                 return std::ptr::null();
             }
             // Conversion can collect and relocate the stack.

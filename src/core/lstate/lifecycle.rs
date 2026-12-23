@@ -90,7 +90,6 @@ pub(crate) unsafe fn new_thread(l: *mut lua_State) -> *mut lua_State {
             let p = s.allocator().new_block::<ThreadBlock>(LUA_TTHREAD);
             (!p.is_null()).then_some(p)
         }) else {
-            crate::core::lapi::oom(&mut *l);
             return null_mut();
         };
         let t = &raw mut (*block).thread;
@@ -108,7 +107,6 @@ pub(crate) unsafe fn new_thread(l: *mut lua_State) -> *mut lua_State {
         (*l).push(v);
         if (*l).try_alloc(|_| lua_State::init_stack(t).ok()).is_none() {
             (*l).top.ptr = (*l).top.ptr.sub(1);
-            crate::core::lapi::oom(&mut *l);
             return null_mut();
         }
         t

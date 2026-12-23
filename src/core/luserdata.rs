@@ -226,8 +226,7 @@ unsafe extern "C" fn rs_newuserdatauv(
         return LUA_ERRRUN;
     }
     let Some(v) = s.try_alloc(|s| s.luaS_newudata(len, n as usize)) else {
-        super::lapi::oom(s);
-        return 4;
+        return LUA_ERRMEM;
     };
     s.push(v);
     s.luaC_checkGC();

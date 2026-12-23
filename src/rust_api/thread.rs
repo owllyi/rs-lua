@@ -31,8 +31,8 @@ impl Context<'_> {
         let _frame = self.frame();
         let f = function.0.get(self)?;
         self.reserve(1)?;
-        // SAFETY: new_thread appends the new child on success or an error
-        // on failure. The new child's initialized stack has room for f.
+        // SAFETY: new_thread appends the new child on success only.
+        // The new child's initialized stack has room for f.
         let child = unsafe { new_thread(self.ptr.as_ptr()) };
         if child.is_null() {
             return Err(Error::memory());
