@@ -83,7 +83,7 @@ pub(super) unsafe fn luaD_reallocstack(
 
 use super::lstate::{FrameState, LuaFrame, Transfer};
 use super::{lhooks, lresume, ltm};
-use crate::defs::{lobject::TValue, lopcodes::Instruction};
+use crate::defs::lobject::TValue;
 use crate::ffi::lua::{LUA_ERRMEM, LUA_ERRRUN, LUA_MULTRET};
 
 pub(super) type VmResult<T> = Result<T, i32>;
@@ -217,9 +217,8 @@ pub(super) enum Call {
 
 #[derive(Clone, Copy)]
 struct Target {
-    pc: *const Instruction,
+    proto: *const super::lfunc::RuntimeProto,
     slots: usize,
-    fixed: usize,
 }
 impl Target {
     /// A rooted Lua closure owns its immutable prototype.
@@ -237,9 +236,8 @@ impl Target {
                         && p.code[0].op() == crate::defs::lopcodes::OP_VARARGPREP)
             );
             Some(Self {
-                pc: p.code.as_ptr(),
+                proto: (*cl).prototype,
                 slots: p.slots as usize,
-                fixed: p.params as usize,
             })
         }
     }
@@ -248,12 +246,17 @@ impl Target {
     /// maxstacksize and verified closure identity after the last safepoint.
     unsafe fn install(self, l: *mut lua_State, ci: *mut CallInfo, func: StkId, status: u32) {
         unsafe {
+            // The live function slot roots its non-moving prototype across
+            // stack growth. Read immutable metadata only after the last
+            // allocation, without retaining a borrow across relocation.
+            let pc = (*self.proto).code.as_ptr();
+            let fixed = (*self.proto).params as usize;
             let base = func.add(1);
             (*ci).func.ptr = func;
             (*ci).top.ptr = base.add(self.slots);
             (*ci).state = FrameState {
                 lua: LuaFrame {
-                    savedpc: self.pc,
+                    savedpc: pc,
                     trap: 0,
                     nextraargs: 0,
                 },
@@ -262,7 +265,7 @@ impl Target {
             (*ci).status = status;
             (*l).ci = ci;
             let mut top = (*l).top.ptr;
-            while top < base.add(self.fixed) {
+            while top < base.add(fixed) {
                 (*top).set_nil();
                 top = top.add(1);
             }
