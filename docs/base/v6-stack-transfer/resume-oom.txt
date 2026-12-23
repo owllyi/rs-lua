@@ -1,0 +1,9 @@
+first activation failures OK
+callback allocation failures and error slots OK
+child allocation failure and parent rethrow levels OK
+pressure=0 inc 38 failures in 38 prefixes OK
+pressure=0 gen 38 failures in 38 prefixes OK
+pressure=1 inc 38 failures in 38 prefixes OK
+pressure=1 gen 38 failures in 38 prefixes OK
+pressure=2 inc 38 failures in 38 prefixes OK
+pressure=2 gen 38 failures in 38 prefixes OK
