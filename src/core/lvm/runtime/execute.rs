@@ -21,6 +21,31 @@ fn check(valid: bool) -> VmResult<()> {
     if valid { Ok(()) } else { Err(LUA_ERRRUN) }
 }
 
+// A trap runs before the instruction. Keep interruption and hook work
+// outside the dispatch loop. No address from the old window is returned.
+#[cold]
+#[inline(never)]
+unsafe fn poll(
+    l: *mut lua_State,
+    ci: *mut CallInfo,
+    pc: *const Instruction,
+    pending: bool,
+    trap: i32,
+    has_next: bool,
+) -> VmResult<i32> {
+    unsafe {
+        if pending && crate::CLI_INTERRUPT.swap(false, Relaxed) {
+            (*ci).state.lua.savedpc = pc;
+            return Err(ldebug::run_error(l, b"interrupted!"));
+        }
+        if trap == 0 {
+            return Ok(0);
+        }
+        check(has_next)?;
+        lhooks::traceexec(l, ci, pc)
+    }
+}
+
 /// Preconditions: l is the active thread. Its current Lua frame owns a
 /// rooted, published prototype, function slot and complete register window.
 /// Only code storage stays borrowed across calls. No CI is freed while
@@ -31,8 +56,10 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
     // refresh the register window before the next stack dereference.
     unsafe {
         let mut trap = (*l).hookmask;
-        let mut ci = (*l).ci;
         'frame: loop {
+            // A call or return has already installed its frame. Neither a
+            // previous stack base nor a second CI is carried around this edge.
+            let ci = (*l).ci;
             check(!ci.is_null() && (*ci).is_lua())?;
             let func = (*ci).func.ptr;
             let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
@@ -55,15 +82,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 // before tracing, even if both events arrived together.
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
                 if (trap | i32::from(pending)) != 0 {
-                    if pending && crate::CLI_INTERRUPT.swap(false, Relaxed) {
-                        (*ci).state.lua.savedpc = code.next_address();
-                        return Err(ldebug::run_error(l, b"interrupted!"));
-                    }
-                    if trap != 0 {
-                        check(code.at() < (&(*p).code).len())?;
-                        trap = lhooks::traceexec(l, ci, code.next_address())?;
-                        base = (*ci).func.ptr.add(1);
-                    }
+                    trap = poll(l, ci, code.next_address(), pending, trap, code.has_next())?;
+                    debug_assert_eq!((*l).ci, ci);
+                    base = (*ci).func.ptr.add(1);
                 }
                 let i = code.fetch().ok_or(LUA_ERRRUN)?;
                 let op = i.op();
@@ -95,6 +116,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         LClosure::capture(cl, $idx).ok_or(LUA_ERRRUN)?
                     };
                 }
+                // Publication never implicitly sets top. Dynamic calls and
+                // result windows own their top, protected operations use ci.top.
                 macro_rules! save {
                     () => {
                         (*ci).state.lua.savedpc = code.next_address()
@@ -102,6 +125,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 }
                 macro_rules! refresh {
                     () => {{
+                        debug_assert_eq!((*l).ci, ci);
                         trap = (*ci).state.lua.trap;
                         base = (*ci).func.ptr.add(1);
                     }};
@@ -117,8 +141,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 }
                 macro_rules! jump {
                     ($n:expr) => {{
-                        code.jump($n).ok_or(LUA_ERRRUN)?;
-                        check(code.at() != 0 || (*p).flags & 3 == 0)?;
+                        let at = code.jump(&(*p).code, $n).ok_or(LUA_ERRRUN)?;
+                        check(at != 0 || (*p).flags & 3 == 0)?;
                     }};
                 }
                 macro_rules! leave {
@@ -129,8 +153,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         // Both poscall and the fixed return commit the caller
                         // before we resume. Never keep its stack base across hooks.
                         debug_assert_eq!((*ci).previous, (*l).ci);
-                        ci = (*l).ci;
-                        trap = (*ci).state.lua.trap;
+                        trap = (*(*l).ci).state.lua.trap;
                         continue 'frame;
                     }};
                 }
@@ -235,10 +258,17 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         if op == OP_SELF {
                             store!(a + 1, object);
                         }
-                        let mut value = ltm::luaV_fastget(object, key);
-                        if value.tt == LUA_TNIL {
-                            value = protect!(ltm::luaV_finishget(l, object, key));
-                        }
+                        // Consume the probe before reentry. A suspended
+                        // lookup commits via finishOp, never by replaying it.
+                        let result = match op {
+                            OP_GETI => ltm::integer(object, c as i64),
+                            OP_GETTABLE => ltm::luaV_fastget(object, key),
+                            _ => ltm::field(object, key),
+                        };
+                        let value = match result {
+                            Ok(value) => value,
+                            Err(miss) => protect!(ltm::luaV_finishget(l, object, key, miss)),
+                        };
                         store!(a, value);
                     }
                     OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => {
@@ -302,7 +332,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     OP_SHR => arith!(OP_SHR, read!(i.b()), read!(i.c())),
                     OP_MMBIN..=OP_MMBINK => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
-                        let prev = code.previous(2).ok_or(LUA_ERRRUN)?;
+                        let prev = code.previous(&(*p).code, 2).ok_or(LUA_ERRRUN)?;
                         check(
                             matches!(prev.op(), OP_ADDI..=OP_SHR)
                                 && prev.a() < slots
@@ -421,9 +451,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                         save!();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
-                            Call::Lua(next) => {
-                                debug_assert_eq!(next, (*l).ci);
-                                ci = (*l).ci;
+                            Call::Lua => {
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -445,8 +473,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         check(ldo::can_replace(l, base))?;
                         let delta = displacement(l, ci, i.c())?;
                         match ldo::prepare_tailcall(l, func, delta)? {
-                            Call::Lua(next) => {
-                                debug_assert_eq!(ci, next);
+                            Call::Lua => {
+                                debug_assert_eq!(ci, (*l).ci);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -635,7 +663,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                     }
                     OP_VARARGPREP => {
-                        check(code.at() == 1)?;
+                        check(code.position(&(*p).code) == Some(1))?;
                         save!();
                         ltm::adjust_varargs(l, ci, p)?;
                         if (*ci).state.lua.trap != 0 {

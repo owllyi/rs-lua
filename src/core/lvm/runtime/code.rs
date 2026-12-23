@@ -1,58 +1,56 @@
-// Single PC. Only the immutable instruction allocation is borrowed.
-// None of the accessors borrows a frame, a prototype header or a stack.
+// The ordinary loop owns only the unconsumed suffix. No pointer to the
+// prototype header or to the stack is borrowed. Relative transfers and
+// resumption recover the bounds from the currently rooted prototype.
 use crate::defs::lopcodes::{Instruction, OP_EXTRAARG};
-pub(super) struct Code<'a> {
-    words: &'a [Instruction],
-    pc: *const Instruction,
-}
+
+pub(super) struct Code<'a>(&'a [Instruction]);
 
 impl<'a> Code<'a> {
+    #[inline]
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
-        let range = words.as_ptr_range();
-        if pc < range.start || pc > range.end || !pc.is_aligned() {
+        let bytes = pc.addr().checked_sub(words.as_ptr().addr())?;
+        if !bytes.is_multiple_of(size_of::<Instruction>()) {
             return None;
         }
-        Some(Self {
-            words,
-            pc: range.start.with_addr(pc.addr()),
-        })
+        words.get(bytes / size_of::<Instruction>()..).map(Self)
     }
+
     #[inline]
     pub fn next_address(&self) -> *const Instruction {
-        self.pc
+        self.0.as_ptr()
     }
+
     #[inline]
-    pub fn at(&self) -> usize {
-        (self.pc.addr() - self.words.as_ptr().addr()) / size_of::<Instruction>()
+    pub fn has_next(&self) -> bool {
+        !self.0.is_empty()
     }
+
     #[inline]
     pub fn fetch(&mut self) -> Option<Instruction> {
-        if self.pc == self.words.as_ptr_range().end {
-            return None;
-        }
-        // SAFETY: resume and jump always produce an aligned in-range
-        // pointer or the exclusive end. Only fetch increments it.
-        unsafe {
-            let i = self.pc.read();
-            self.pc = self.pc.add(1);
-            Some(i)
-        }
+        let (&i, rest) = self.0.split_first()?;
+        self.0 = rest;
+        Some(i)
     }
-    pub fn jump(&mut self, delta: isize) -> Option<()> {
-        // Apply the relative displacement directly to the current PC.
-        // Reject address wrap before accepting the inclusive end sentinel.
-        let bytes = delta.checked_mul(size_of::<Instruction>() as isize)?;
-        let addr = self.pc.addr().checked_add_signed(bytes)?;
-        let range = self.words.as_ptr_range();
-        if addr < range.start.addr() || addr > range.end.addr() {
-            return None;
-        }
-        self.pc = self.pc.with_addr(addr);
-        Some(())
+
+    #[inline]
+    pub fn position(&self, words: &[Instruction]) -> Option<usize> {
+        let at = words.len().checked_sub(self.0.len())?;
+        (words[at..].as_ptr() == self.next_address()).then_some(at)
     }
-    pub fn previous(&self, distance: usize) -> Option<Instruction> {
-        self.words.get(self.at().checked_sub(distance)?).copied()
+
+    #[inline]
+    pub fn jump(&mut self, words: &'a [Instruction], delta: isize) -> Option<usize> {
+        let target = self.position(words)?.checked_add_signed(delta)?;
+        self.0 = words.get(target..)?;
+        Some(target)
     }
+
+    pub fn previous(&self, words: &[Instruction], distance: usize) -> Option<Instruction> {
+        words
+            .get(self.position(words)?.checked_sub(distance)?)
+            .copied()
+    }
+
     pub fn extra(&mut self) -> Option<usize> {
         let i = self.fetch()?;
         (i.op() == OP_EXTRAARG).then_some((i.0 >> 7) as usize)
@@ -74,7 +72,10 @@ mod tests {
                     let mut code = Code::resume(words, pc).unwrap();
                     for distance in (0..=10).chain([usize::MAX]) {
                         let expected = pos.checked_sub(distance).and_then(|i| words.get(i));
-                        assert_eq!(code.previous(distance).map(|i| i.0), expected.map(|i| i.0));
+                        assert_eq!(
+                            code.previous(words, distance).map(|i| i.0),
+                            expected.map(|i| i.0)
+                        );
                         assert_eq!(code.next_address(), pc);
                     }
                     assert_eq!(code.fetch().map(|i| i.0), words.get(pos).map(|i| i.0));
@@ -93,8 +94,8 @@ mod tests {
                 let dest = start
                     .checked_add_signed(delta)
                     .filter(|&i| i <= words.len());
-                assert_eq!(code.jump(delta).is_some(), dest.is_some());
-                assert_eq!(code.at(), dest.unwrap_or(start));
+                assert_eq!(code.jump(&words, delta), dest);
+                assert_eq!(code.position(&words), Some(dest.unwrap_or(start)));
                 assert_eq!(code.fetch().is_some(), dest.unwrap_or(start) < words.len());
             }
         }

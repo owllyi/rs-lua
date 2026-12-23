@@ -17,7 +17,7 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
         let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
         let p = (*cl).prototype;
         let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
-        let inst = code.previous(1).ok_or(LUA_ERRRUN)?;
+        let inst = code.previous(&(*p).code, 1).ok_or(LUA_ERRRUN)?;
         let base = func.add(1);
         let top = (*l).top.ptr;
         let end = (*l).stack_last.ptr;
@@ -31,7 +31,7 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
             OP_MMBIN | OP_MMBINI | OP_MMBINK | OP_UNM | OP_BNOT | OP_LEN | OP_GETTABUP
             | OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF => {
                 let dst = if matches!(inst.op(), OP_MMBIN | OP_MMBINI | OP_MMBINK) {
-                    code.previous(2).ok_or(LUA_ERRRUN)?.a()
+                    code.previous(&(*p).code, 2).ok_or(LUA_ERRRUN)?.a()
                 } else {
                     a
                 };
@@ -69,7 +69,7 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
                     }
                     (*l).top.ptr = base.add(a + n);
                 }
-                code.jump(-1).ok_or(LUA_ERRRUN)?;
+                code.jump(&(*p).code, -1).ok_or(LUA_ERRRUN)?;
                 (*ci).state.lua.savedpc = code.next_address();
             }
             OP_TFORCALL | OP_CALL | OP_TAILCALL | OP_SETTABUP | OP_SETTABLE | OP_SETI

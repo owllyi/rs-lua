@@ -105,56 +105,97 @@ pub(crate) unsafe fn luaT_callTM(
     }
 }
 
-// luaV_fastget / luaV_fastgeti. Both operands must be live. This probe
-// copies the value and never allocates, calls Lua or retains a slot.
-#[inline]
-pub(super) unsafe fn luaV_fastget(obj: TValue, key: TValue) -> TValue {
-    let Some(t) = obj.table() else {
-        return TValue::NIL;
-    };
-    unsafe {
-        if let Some(i) = key.as_integer() {
-            (*t).luaH_getint(i)
-        } else {
-            (*t).luaH_get(key)
-        }
+// Like LUA_VNOTABLE versus an absent table key in lvm.h. This token
+// expires before any callback. It never points into the node array.
+pub(super) enum Miss {
+    NonTable,
+    Table(*mut super::ltable::Table),
+}
+
+// The opcode chooses the key representation. The caller supplies live
+// values. The probe cannot allocate or retain a borrow into a stack slot.
+#[inline(always)]
+unsafe fn probe(
+    obj: TValue,
+    get: impl FnOnce(&super::ltable::Table) -> TValue,
+) -> Result<TValue, Miss> {
+    let table = obj.table().ok_or(Miss::NonTable)?;
+    // SAFETY: private callers perform only a non-reentrant lookup.
+    let v = get(unsafe { &*table });
+    if v.tt == LUA_TNIL {
+        Err(Miss::Table(table))
+    } else {
+        Ok(v)
     }
+}
+
+#[inline]
+pub(super) unsafe fn luaV_fastget(obj: TValue, key: TValue) -> Result<TValue, Miss> {
+    unsafe { probe(obj, |t| t.luaH_get(key)) }
+}
+
+#[inline]
+pub(super) unsafe fn field(obj: TValue, key: TValue) -> Result<TValue, Miss> {
+    // The loader validates the index, not the constant's dynamic tag.
+    if key.tt == (LUA_VSHRSTR | 64) {
+        unsafe { probe(obj, |t| t.luaH_getshort(key)) }
+    } else {
+        unsafe { luaV_fastget(obj, key) }
+    }
+}
+
+#[inline]
+pub(super) unsafe fn integer(obj: TValue, key: i64) -> Result<TValue, Miss> {
+    unsafe { probe(obj, |t| t.luaH_getint(key)) }
 }
 
 pub(crate) unsafe fn luaV_get(l: *mut lua_State, obj: TValue, key: TValue) -> VmResult<TValue> {
     unsafe {
-        let value = luaV_fastget(obj, key);
-        if value.tt != LUA_TNIL {
-            Ok(value)
-        } else {
-            luaV_finishget(l, obj, key)
+        match luaV_fastget(obj, key) {
+            Ok(v) => Ok(v),
+            Err(miss) => luaV_finishget(l, obj, key, miss),
         }
     }
 }
 
-// The initial probe has already missed. Probe each delegated table once,
-// including the last target before reporting a chain that is too long.
+// No allocation or reentry may separate the probe from consuming its
+// miss. Each delegated object gets its own probe, including the last hop.
+#[inline(never)]
 pub(super) unsafe fn luaV_finishget(
     l: *mut lua_State,
     mut obj: TValue,
     key: TValue,
+    mut miss: Miss,
 ) -> VmResult<TValue> {
     unsafe {
         for _ in 0..MAXTAGLOOP {
-            let tm = by_object(l, obj, TM_INDEX);
-            if tm.tt == LUA_TNIL {
-                if obj.table().is_some() {
-                    return Ok(TValue::NIL);
+            let tm = match miss {
+                Miss::NonTable => {
+                    let method = by_object(l, obj, TM_INDEX);
+                    if method.tt == LUA_TNIL {
+                        return Err(ldebug::type_error(l, obj, b"index"));
+                    }
+                    method
                 }
-                return Err(ldebug::type_error(l, obj, b"index"));
-            }
+                Miss::Table(t) => {
+                    let mt = (*t).metatable;
+                    if mt.is_null() {
+                        return Ok(TValue::NIL);
+                    }
+                    let name = (*(*l).global).tm_names[TM_INDEX];
+                    let Some(method) = (*mt).index_method(TM_INDEX, name) else {
+                        return Ok(TValue::NIL);
+                    };
+                    method
+                }
+            };
             if tm.tt & 15 == LUA_TFUNCTION {
                 return luaT_callTM(l, tm, &[obj, key], true);
             }
             obj = tm;
-            let value = luaV_fastget(obj, key);
-            if value.tt != LUA_TNIL {
-                return Ok(value);
+            match luaV_fastget(obj, key) {
+                Ok(v) => return Ok(v),
+                Err(next) => miss = next,
             }
         }
         Err(ldebug::run_error(
