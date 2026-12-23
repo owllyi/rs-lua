@@ -685,7 +685,7 @@ unsafe fn finish_c(l: *mut lua_State, func: usize, count: usize) -> Result<usize
         if s.co.active() {
             s.set_next(Next::Closing(Ok(count)));
         }
-        unsafe { super::lfunc::luaF_close(l, func + 1, LUA_OK)? };
+        unsafe { super::lfunc::luaF_close(l, func + 1, crate::core::lfunc::CloseMode::KeepTop)? };
     }
     let s = unsafe { &*l };
     if s.hooks.returns() && count <= s.top - s.base {
@@ -737,9 +737,16 @@ pub(super) unsafe fn finish_call(
         if s.co.active() {
             s.set_next(Next::Closing(result));
         }
-        if let Err(status) =
-            unsafe { super::lfunc::luaF_close(l, func + 1, result.err().unwrap_or(LUA_OK)) }
-        {
+        if let Err(status) = unsafe {
+            super::lfunc::luaF_close(
+                l,
+                func + 1,
+                result.err().map_or(
+                    crate::core::lfunc::CloseMode::KeepTop,
+                    crate::core::lfunc::CloseMode::Protected,
+                ),
+            )
+        } {
             if matches!(status, LUA_YIELD | SELF_CLOSE | FORWARD)
                 || unsafe { (*l).co.unprotected() }
             {

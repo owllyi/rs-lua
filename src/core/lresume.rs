@@ -497,7 +497,7 @@ unsafe fn close_level(l: *mut lua_State) -> Result<(), c_int> {
     if status == LUA_ERRMEM && (s.top == 1 || !s.slot(s.top - 1).raw_equal(s.heap.memerrmsg)) {
         s.push(s.heap.memerrmsg);
     }
-    unsafe { super::lfunc::luaF_close(l, 1, status) }
+    unsafe { super::lfunc::luaF_close(l, 1, crate::core::lfunc::CloseMode::Protected(status)) }
 }
 
 unsafe fn reset(l: *mut lua_State) -> c_int {

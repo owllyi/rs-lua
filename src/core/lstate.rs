@@ -638,7 +638,11 @@ pub(crate) unsafe fn close_state(l: *mut lua_State) {
         {
             (*(*l).heap.raw()).closing = true;
             if (*l).tbclist() != 0 {
-                let _ = super::lfunc::luaF_close(l, 1, LUA_OK);
+                let _ = super::lfunc::luaF_close(
+                    l,
+                    1,
+                    crate::core::lfunc::CloseMode::Protected(LUA_OK),
+                );
             }
             (*l).luaC_closefinalizers();
         }

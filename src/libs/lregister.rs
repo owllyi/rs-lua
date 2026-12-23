@@ -251,7 +251,7 @@ impl Register {
             list = unsafe { list.add(1) };
         }
         if first <= self.state().tbclist() {
-            unsafe { luaF_close(self.0, first, LUA_OK) }?;
+            unsafe { luaF_close(self.0, first, crate::core::lfunc::CloseMode::KeepTop) }?;
         }
         self.state().set_top(first);
         Ok(())

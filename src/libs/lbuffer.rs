@@ -351,7 +351,7 @@ impl Buffer {
                 if rs_pushexternalstring_impl(l, dst.cast(), n, Some(owner), ud).is_null() {
                     return Err(LUA_ERRMEM); // the API already pushed the error
                 }
-                luaF_close(l, slot, LUA_OK)?;
+                luaF_close(l, slot, crate::core::lfunc::CloseMode::KeepTop)?;
                 (*l).put(slot, TValue::NIL);
                 (*l).gc_control(GcRequest::Step(n));
             }

@@ -588,7 +588,8 @@ unsafe extern "C" fn rs_settop(l: *mut lua_State, idx: c_int) -> c_int {
 unsafe fn finish_settop(l: *mut lua_State, new: usize) -> c_int {
     let s = unsafe { &mut *l };
     if new <= s.tbclist()
-        && let Err(status) = unsafe { super::lfunc::luaF_close(l, new, LUA_OK) }
+        && let Err(status) =
+            unsafe { super::lfunc::luaF_close(l, new, crate::core::lfunc::CloseMode::KeepTop) }
     {
         return status;
     }
@@ -612,7 +613,9 @@ unsafe extern "C" fn rs_closeslot(l: *mut lua_State, idx: c_int) -> c_int {
     let s = unsafe { &mut *l };
     let slot = s.index(idx).expect("valid stack slot");
     assert_eq!(slot, s.tbclist());
-    if let Err(rc) = unsafe { super::lfunc::luaF_close(l, slot, LUA_OK) } {
+    if let Err(rc) =
+        unsafe { super::lfunc::luaF_close(l, slot, crate::core::lfunc::CloseMode::KeepTop) }
+    {
         return rc;
     }
     unsafe { (*l).put(slot, TValue::NIL) };

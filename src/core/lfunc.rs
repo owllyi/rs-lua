@@ -1429,26 +1429,46 @@ mod closing {
         }
     }
 
-    /// Preserve all live results across normal close. On failure keep one
-    /// rooted error slot and pass its newest value to each remaining closer.
-    /// Unlink first so that a throwing or reentrant method is never repeated.
+    /// lfunc.c prepcallclosemth. Return values and API temporaries need
+    /// CLOSEKTOP. A scope exit can discard the slots above each variable.
+    /// Only an unwind boundary may recover and run another failing closer.
+    #[derive(Clone, Copy)]
+    pub(crate) enum CloseMode {
+        Scope,
+        KeepTop,
+        Protected(c_int),
+    }
+
     pub(crate) unsafe fn luaF_close(
         l: *mut lua_State,
         level: usize,
-        mut status: c_int,
+        mode: CloseMode,
     ) -> Result<(), c_int> {
         let s = unsafe { &mut *l };
         s.luaF_closeupval(level);
-        let error_at = s.top - usize::from(status != LUA_OK);
+        let mut status = match mode {
+            CloseMode::Protected(code) => code,
+            _ => LUA_OK,
+        };
         while unsafe { (*l).tbclist() >= level } {
             let s = unsafe { &mut *l };
+            // Unlink before any reentry. No stack address crosses the call.
             let at = s.pop_close();
             let object = s.slot(at);
             let method = s.luaT_gettmbyobj(object, TM_CLOSE).unwrap_or(TValue::NIL);
             let rc = if status == LUA_OK {
+                if !matches!(mode, CloseMode::KeepTop) {
+                    s.top = at + 1;
+                }
+                // SAFETY: the variable and its method remain rooted.
                 unsafe { luaT_callTM(l, method, &[object], false) }
             } else {
-                let previous = s.slot(error_at);
+                // luaD_seterrorobj leaves a root beside the closing slot.
+                // It survives a yield even if the original frame was popped.
+                let previous = s.slot(s.top - 1);
+                s.put(at + 1, previous);
+                s.top = at + 2;
+                // SAFETY: both arguments remain rooted through stack growth.
                 unsafe { luaT_callTM(l, method, &[object, previous], false) }
             };
             if let Err(code) = rc {
@@ -1467,9 +1487,12 @@ mod closing {
                 if s.co.unprotected() {
                     return Err(code);
                 }
-                let error = s.slot(s.top - 1);
-                s.put(error_at, error);
-                s.top = error_at + 1;
+                // Ordinary errors first unwind the abandoned activation.
+                // finish_call resumes at the protected boundary with the
+                // newest error object still at the top of the stack.
+                if !matches!(mode, CloseMode::Protected(_)) {
+                    return Err(code);
+                }
                 status = code;
             }
         }
@@ -1480,4 +1503,4 @@ mod closing {
         }
     }
 }
-pub(crate) use closing::luaF_close;
+pub(crate) use closing::{CloseMode, luaF_close};

@@ -522,7 +522,9 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 }
                 OP_CLOSE => {
                     savestate!();
-                    unsafe { crate::core::lfunc::luaF_close(l, a, LUA_OK)? }
+                    unsafe {
+                        crate::core::lfunc::luaF_close(l, a, crate::core::lfunc::CloseMode::Scope)?
+                    }
                 }
                 OP_TBC => {
                     savestate!();
@@ -801,10 +803,16 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                         // lvm.c OP_RETURN. A suspended close reexecutes
                         // this opcode with top restored from ci.nres.
                         s.calls.ci().nres = n as u32;
-                        s.top = s.top.max(limit);
+                        s.top = s.top.max(ci.reserved_top());
                         // SAFETY: results stay rooted through the close.
                         // Only offsets survive a callback or relocation.
-                        unsafe { crate::core::lfunc::luaF_close(l, base, LUA_OK)? }
+                        unsafe {
+                            crate::core::lfunc::luaF_close(
+                                l,
+                                base,
+                                crate::core::lfunc::CloseMode::KeepTop,
+                            )?
+                        }
                     } else if pending_close(s, base) {
                         return Err(bad(s));
                     }
