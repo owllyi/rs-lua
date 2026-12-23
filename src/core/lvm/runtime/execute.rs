@@ -34,13 +34,17 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
         let mut ci = (*l).ci;
         'frame: loop {
             check(!ci.is_null() && (*ci).is_lua())?;
-            let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
+            let func = (*ci).func.ptr;
+            let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
             let p = (*cl).prototype;
             let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
-            if trap != 0 {
+            let mut base = if trap == 0 {
+                func.add(1)
+            } else {
                 trap = lhooks::tracecall(l, ci)?;
-            }
-            let mut base = (*ci).func.ptr.add(1);
+                // A hook can relocate the stack. Reload only after reentry.
+                (*ci).func.ptr.add(1)
+            };
             let slots = usize::from((*p).slots);
             // The active function slot and stack_last belong to the same
             // stack allocation, refreshed after tracecall. A negative gap
