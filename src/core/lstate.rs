@@ -32,6 +32,7 @@ pub(super) struct LuaFrame {
     pub savedpc: SavedPc,
     pub trap: c_int,
     pub nextraargs: c_int,
+    pub program: super::lvm::validate::Program,
 }
 
 #[repr(C)]

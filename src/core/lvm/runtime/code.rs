@@ -60,15 +60,10 @@ impl<'a> Code<'a> {
 
     #[cfg(test)]
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
-        let range = words.as_ptr_range();
-        if pc < range.start || pc > range.end || !pc.is_aligned() {
+        if !pc.is_aligned() {
             return None;
         }
-        Some(Self {
-            pc: range.start.with_addr(pc.addr()),
-            end: range.end,
-            allocation: std::marker::PhantomData,
-        })
+        Self::restore(words, SavedPc(pc))
     }
 
     #[cfg(test)]
@@ -87,7 +82,7 @@ impl<'a> Code<'a> {
         if !self.has_next() {
             return None;
         }
-        // SAFETY: resume and jump derive both pointers from one live
+        // SAFETY: restore and jump derive both pointers from one live
         // immutable slice. Only a non-end PC can be read and incremented.
         unsafe {
             let i = self.pc.read();
@@ -208,5 +203,32 @@ mod tests {
         assert_eq!(code.fetch().unwrap().0, 22);
         assert_eq!(code.next_address(), range.end);
         assert!(Code::resume(words, range.end).unwrap().fetch().is_none());
+    }
+
+    #[test]
+    fn saved_hook_pc_preserves_boundaries_but_cannot_authorize_a_read() {
+        let words = [Instruction(12), Instruction(37), Instruction(44)];
+        let stream = &words[1..];
+        let start = SavedPc::start(stream);
+        assert!(Code::restore(stream, start.replay_hook()).is_none());
+        let mut cursor = Code::restore(stream, start).unwrap();
+        for expected in stream {
+            let at = cursor.save();
+            assert_eq!(cursor.fetch().unwrap().0, expected.0);
+            assert_eq!(at.after_hook(), cursor.save());
+            let replay = cursor.save().replay_hook();
+            assert_eq!(
+                Code::restore(stream, replay).unwrap().fetch().unwrap().0,
+                expected.0
+            );
+        }
+        assert!(
+            Code::restore(stream, cursor.save())
+                .unwrap()
+                .fetch()
+                .is_none()
+        );
+        assert!(Code::restore(stream, cursor.save().after_hook()).is_none());
+        assert!(Code::restore(&stream[..1], cursor.save()).is_none());
     }
 }

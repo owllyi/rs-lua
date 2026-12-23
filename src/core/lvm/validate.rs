@@ -8,18 +8,23 @@ use ChunkError::InvalidOperand;
 /// Only this module can publish a program. A failed load never makes its
 /// root executable. Storage is immutable from publication until GC.
 #[derive(Default)]
-pub(in crate::core) struct Publication(std::cell::Cell<Option<Storage>>);
+pub(in crate::core) struct Publication(std::cell::Cell<bool>);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Storage {
-    Owned,
-    External,
-}
+/// Proof of publication, stored in the unused third word of the Lua arm
+/// of FrameState. Never dereference it: the live closure is the GC root.
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub(in crate::core) struct Program(*const RuntimeProto);
 
-impl Publication {
+impl Program {
     #[inline]
-    pub(super) fn storage(&self) -> Option<Storage> {
-        self.0.get()
+    pub(in crate::core) fn published(proto: &RuntimeProto) -> Option<Self> {
+        proto.publication.0.get().then_some(Self(proto))
+    }
+
+    #[inline]
+    pub(super) fn matches(self, live: *const RuntimeProto) -> bool {
+        self.0 == live
     }
 }
 
@@ -92,13 +97,7 @@ fn validate(
             validate(&*ptr, Some(p), depth + 1)?;
         }
     }
-    p.publication
-        .0
-        .set(Some(if p.flags & crate::core::lfunc::PF_FIXED == 0 {
-            Storage::Owned
-        } else {
-            Storage::External
-        }));
+    p.publication.0.set(true);
     Ok(())
 }
 
@@ -202,5 +201,62 @@ pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
             matches!(x.op(), OP_NEWTABLE | OP_LOADKX) || x.op() == OP_SETLIST && x.0 & 0x8000 != 0
         }),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn abc(op: u8, a: u8, b: u8, c: u8) -> Instruction {
+        Instruction(op as u32 | (a as u32) << 7 | (b as u32) << 16 | (c as u32) << 24)
+    }
+
+    #[test]
+    fn publication_checks_all_static_spans_even_after_a_return() {
+        let ret = abc(OP_RETURN0, 0, 0, 0);
+        for bad in [
+            abc(OP_MOVE, 4, 0, 0),
+            abc(OP_MOVE, 1, 4, 0),
+            abc(OP_RETURN1, 4, 0, 0),
+            abc(OP_LOADNIL, 1, 3, 0),
+            abc(OP_CALL, 3, 2, 0),
+            abc(OP_CALL, 3, 0, 3),
+            abc(OP_CALL, 4, 0, 0),
+            abc(OP_CONCAT, 3, 2, 0),
+            abc(OP_SETLIST, 2, 2, 0),
+            abc(OP_VARARG, 3, 0, 3),
+            abc(OP_FORPREP, 2, 0, 0),
+            abc(OP_TFORLOOP, 1, 0, 0),
+        ] {
+            let p = Proto {
+                slots: 4,
+                code: vec![ret, bad, ret],
+                ..Default::default()
+            };
+            assert_eq!(
+                p.execute_integer(),
+                Err(InvalidOperand(1)),
+                "word {:08x}",
+                bad.0
+            );
+        }
+    }
+
+    #[test]
+    fn child_must_be_valid_before_parent_is_executable() {
+        let ret = abc(OP_RETURN0, 0, 0, 0);
+        let nested = Proto {
+            slots: 2,
+            code: vec![abc(OP_MOVE, 2, 0, 0), ret],
+            ..Default::default()
+        };
+        let root = Proto {
+            slots: 2,
+            code: vec![ret],
+            children: vec![nested],
+            ..Default::default()
+        };
+        assert_eq!(root.execute_integer(), Err(InvalidOperand(0)));
     }
 }

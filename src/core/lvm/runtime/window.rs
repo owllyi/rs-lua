@@ -13,6 +13,20 @@ pub(super) struct Window {
 }
 
 impl Window {
+    /// Only for a committed Lua frame whose live prototype matches the
+    /// installed program. Target::install reserves [base, base+slots).
+    /// adjust_varargs reserves a new window before moving func. A shrink
+    /// cannot truncate ci.top (luaD_reallocstack). After a callback the
+    /// caller must use restore, including when the slot moved in place.
+    #[inline]
+    pub(super) unsafe fn installed(l: *mut lua_State, func: StkId, slots: usize) -> Self {
+        unsafe {
+            let base = func.add(1);
+            debug_assert!((*l).stack_last.ptr.offset_from(base) >= slots as isize);
+            Self { base, slots }
+        }
+    }
+
     /// The caller owns the current live Lua CI and the function belongs
     /// to this stack. A negative gap rejects the emergency reserve.
     #[inline]

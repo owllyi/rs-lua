@@ -16,6 +16,9 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
         let func = (*ci).func.ptr;
         let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
         let p = (*cl).prototype;
+        if !(*ci).state.lua.program.matches(p) {
+            return Err(LUA_ERRRUN);
+        }
         let mut code = Code::restore(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
         let inst = code.previous(&(*p).code, 1).ok_or(LUA_ERRRUN)?;
         let base = func.add(1);

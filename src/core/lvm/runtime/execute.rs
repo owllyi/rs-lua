@@ -1,4 +1,4 @@
-use super::super::validate::{self, Storage};
+use super::super::validate;
 use super::{boundary, code::Code, numeric, window::Window};
 use crate::core::{
     ldebug,
@@ -65,27 +65,34 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             let func = (*ci).func.ptr;
             let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
             let p = (*cl).prototype;
+            // This identity also proves that the installed frame was
+            // reserved for this program, even after a debug callback.
+            check((*ci).state.lua.program.matches(p))?;
             let mut code = Code::restore(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
-            let storage = (*p).publication.storage().ok_or(LUA_ERRRUN)?;
+            let external = i32::from((*p).flags & lfunc::PF_FIXED);
             let slots = usize::from((*p).slots);
             let mut window = if trap == 0 {
-                Window::enter(l, func, slots)?
+                Window::installed(l, func, slots)
             } else {
                 trap = lhooks::tracecall(l, ci)?;
                 Window::restore(l, ci, cl, slots)?
             };
+            // tracecall and traceexec return a boolean trap (0 or 1).
+            // PF_FIXED occupies bit 2 only in this local event mask.
+            trap |= external;
             loop {
                 // The storage classification belongs to the program and
                 // cannot be cleared by a hook resetting its trap bit.
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
-                let i = if pending | (trap != 0) | (storage == Storage::External) {
-                    if pending || trap != 0 {
+                let i = if pending | (trap != 0) {
+                    if pending || trap & 1 != 0 {
                         window.retire();
-                        trap = poll(l, ci, code.save(), pending, trap, code.has_next())?;
+                        trap = poll(l, ci, code.save(), pending, trap & 1, code.has_next())?
+                            | external;
                         window = Window::restore(l, ci, cl, slots)?;
                     }
                     let i = code.fetch().ok_or(LUA_ERRRUN)?;
-                    if storage == Storage::External {
+                    if external != 0 {
                         let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)? - 1;
                         check(validate::word(&*p, at, i))?;
                     }
@@ -133,7 +140,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 macro_rules! refresh {
                     () => {{
                         window = Window::restore(l, ci, cl, slots)?;
-                        trap = (*ci).state.lua.trap;
+                        trap = (*ci).state.lua.trap | external;
                     }};
                 }
                 macro_rules! protect {
@@ -391,7 +398,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }
                     OP_JMP => {
                         jump!(i.sj());
-                        trap = (*ci).state.lua.trap;
+                        trap = (*ci).state.lua.trap | external;
                     }
                     OP_EQ..=OP_TESTSET => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
@@ -438,7 +445,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         check(j.op() == OP_JMP)?;
                         if cond == k {
                             jump!(j.sj());
-                            trap = (*ci).state.lua.trap;
+                            trap = (*ci).state.lua.trap | external;
                         }
                     }
                     OP_CALL => {
@@ -515,7 +522,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             store!(a + 2, next);
                             jump!(-(i.bx() as isize));
                         }
-                        trap = (*ci).state.lua.trap;
+                        trap = (*ci).state.lua.trap | external;
                     }
                     OP_FORPREP => {
                         let a = i.a();
@@ -532,7 +539,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                                 return Err(ldebug::for_error(l, reason));
                             }
                         }
-                        trap = (*ci).state.lua.trap;
+                        trap = (*ci).state.lua.trap | external;
                     }
                     OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP => {
                         let a = i.a();

@@ -217,32 +217,19 @@ pub(super) enum Call {
     Host(usize),
 }
 
-#[derive(Clone, Copy)]
 struct Target {
-    pc: SavedPc,
-    slots: usize,
-    fixed: usize,
+    proto: *mut super::lfunc::RuntimeProto,
+    program: super::lvm::validate::Program,
 }
+
 impl Target {
-    /// A rooted Lua closure owns its immutable prototype.
-    unsafe fn get(v: TValue) -> Option<Self> {
+    // The live closure is rooted by its function slot. Growth cannot run
+    // arbitrary callbacks. Successor allocation rechecks the slot below.
+    unsafe fn get(cl: *mut super::lfunc::LClosure) -> VmResult<Self> {
         unsafe {
-            let cl = v.lua_closure()?;
-            let p = &*(*cl).prototype;
-            // validate::executable checks every child before publication.
-            // Header fields remain immutable, including for fixed streams.
-            debug_assert!(p.params <= p.slots && p.slots >= 2 && !p.code.is_empty());
-            debug_assert!(p.flags & 3 != 3);
-            debug_assert!(
-                p.flags & 3 == 0
-                    || (p.params < p.slots
-                        && p.code[0].op() == crate::defs::lopcodes::OP_VARARGPREP)
-            );
-            Some(Self {
-                pc: SavedPc::start(&p.code),
-                slots: p.slots as usize,
-                fixed: p.params as usize,
-            })
+            let proto = (*cl).prototype;
+            let program = super::lvm::validate::Program::published(&*proto).ok_or(LUA_ERRRUN)?;
+            Ok(Self { proto, program })
         }
     }
 
@@ -250,12 +237,14 @@ impl Target {
     /// maxstacksize and verified closure identity after the last safepoint.
     unsafe fn install(self, l: *mut lua_State, ci: *mut CallInfo, func: StkId, status: u32) {
         unsafe {
+            let p = &*self.proto;
             let base = func.add(1);
             (*ci).func.ptr = func;
-            (*ci).top.ptr = base.add(self.slots);
+            (*ci).top.ptr = base.add(p.slots as usize);
             (*ci).state = FrameState {
                 lua: LuaFrame {
-                    savedpc: self.pc,
+                    savedpc: SavedPc::start(&p.code),
+                    program: self.program,
                     trap: 0,
                     nextraargs: 0,
                 },
@@ -264,7 +253,7 @@ impl Target {
             (*ci).status = status;
             (*l).ci = ci;
             let mut top = (*l).top.ptr;
-            while top < base.add(self.fixed) {
+            while top < base.add(p.params as usize) {
                 (*top).set_nil();
                 top = top.add(1);
             }
@@ -327,8 +316,13 @@ unsafe fn prepare<const TAIL: bool>(
                 return Err(LUA_ERRRUN);
             }
             let v = (*func).get();
-            if let Some(target) = Target::get(v) {
-                func = reserve(l, func, target.slots.saturating_sub(delta))?;
+            if let Some(cl) = v.lua_closure() {
+                let target = Target::get(cl)?;
+                func = reserve(
+                    l,
+                    func,
+                    ((*target.proto).slots as usize).saturating_sub(delta),
+                )?;
                 if TAIL {
                     let ci = (*l).ci;
                     let orig = (*ci).func.ptr;
