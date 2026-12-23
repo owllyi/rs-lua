@@ -85,34 +85,14 @@ fn set(s: &mut lua_State, table: TValue, key: TValue, value: TValue) -> Option<(
 
 // Keep an unpublished debug value alive while its key is interned.
 // api_raw_put roots all three operands before retrying a failed resize.
-fn field<const N: usize>(
-    s: &mut lua_State,
-    table: TValue,
-    key: &[u8; N],
-    value: TValue,
-) -> Option<()> {
-    let key = if let Some(key) = s.interned_literal(key) {
-        key
-    } else {
-        field_name(s, key, value)?
-    };
-    api_raw_put(s, table.table()?, key, value).ok()
-}
-
-#[inline(never)]
-fn field_name(s: &mut lua_State, key: &[u8], value: TValue) -> Option<TValue> {
+fn field(s: &mut lua_State, table: TValue, key: &[u8], value: TValue) -> Option<()> {
     s.push(value);
     let name = s.api_string(key);
     s.top -= 1;
-    name
+    api_raw_put(s, table.table()?, name?, value).ok()
 }
 
-fn string_field<const N: usize>(
-    s: &mut lua_State,
-    table: TValue,
-    key: &[u8; N],
-    bytes: &[u8],
-) -> Option<()> {
+fn string_field(s: &mut lua_State, table: TValue, key: &[u8], bytes: &[u8]) -> Option<()> {
     let value = s.api_string(bytes)?;
     field(s, table, key, value)
 }
@@ -409,7 +389,6 @@ fn getinfo(s: &mut lua_State) -> Results {
 fn getinfo_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let arg = target.arg;
-    let func = s.stack_value(arg).filter(|v| v.tt & 15 == LUA_TFUNCTION);
     let option = if s.stack_value(arg + 1).is_none_or(|v| v.tt == LUA_TNIL) {
         None
     } else {
@@ -420,7 +399,10 @@ fn getinfo_inner(s: &mut lua_State) -> Results {
     if requested.first() == Some(&b'>') {
         return Err(argument_error(s, arg + 1, b"invalid option '>'"));
     }
-    let mut ar = if func.is_some() {
+    let by_function = s
+        .stack_value(arg)
+        .is_some_and(|v| v.tt & 15 == LUA_TFUNCTION);
+    let ar = if by_function {
         lua_Debug::blank()
     } else {
         let level = integer(s, arg)?;
@@ -433,7 +415,7 @@ fn getinfo_inner(s: &mut lua_State) -> Results {
     // Options are idempotent. Deduplicating bounds scratch space even for
     // a very long option string, leaving room for '>' and a trailing NUL.
     let mut options = [0u8; 10];
-    let mut len = usize::from(func.is_some());
+    let mut len = usize::from(by_function);
     if len != 0 {
         options[0] = b'>';
     }
@@ -451,7 +433,7 @@ fn getinfo_inner(s: &mut lua_State) -> Results {
     let what = CStr::from_bytes_with_nul(&options[..=len]).unwrap();
     // The function form always pushes the original option string with a
     // leading '>'. Hooks, error handlers and the allocator can observe it.
-    if func.is_some() {
+    if by_function {
         if requested.len() < MAXSHORTLEN {
             if !s.reserve(1) {
                 return Err(lcheck::fail_memory(s));
@@ -474,7 +456,37 @@ fn getinfo_inner(s: &mut lua_State) -> Results {
     }
     // Materializing the option string may have run finalizers.
     target.check(s, 3)?;
-    let options = &options[..len];
+    // db_getinfo reads the argument again after lua_pushfstring. Its
+    // replacement may not be in rooted_debug's original snapshot.
+    let func = if by_function {
+        let Some(f) = s.stack_value(arg).filter(|v| v.tt & 15 == LUA_TFUNCTION) else {
+            return Err(argument_error(s, arg, b"function expected"));
+        };
+        Some(f)
+    } else {
+        None
+    };
+    let l = ptr::from_mut(s);
+    // SAFETY: protect the new closure (including source and name strings)
+    // until the result is published, even if another callback mutates arg.
+    // The outer borrow is suspended until the synchronous scope returns.
+    unsafe {
+        crate::core::active::scope(l, func.as_slice(), || {
+            collect_info(&mut *l, target, func, ar, what, valid)
+        })
+    }
+}
+
+fn collect_info(
+    s: &mut lua_State,
+    target: Target,
+    func: Option<TValue>,
+    mut ar: lua_Debug,
+    what: &CStr,
+    valid: bool,
+) -> Results {
+    let arg = target.arg;
+    let options = what.to_bytes();
     let result = target.with(s, |source| {
         let top = source.top;
         if let Some(f) = func {

@@ -467,6 +467,20 @@ impl Heap {
                 }
             }
         }
+        // luaS_clearcache runs after resurrection, before either sweep.
+        // SAFETY: all entries are live allocations at this point. Only
+        // strings that cannot survive this collection lose their slot.
+        let fallback = self.memerrmsg.string().unwrap_or(null_mut());
+        for row in &mut self.strings.cache {
+            for slot in row {
+                if !slot.is_null() {
+                    let gc = unsafe { &*slot.cast::<GCObject>() };
+                    if gc.age < OLD1 && gc.marked() != self.epoch {
+                        *slot = fallback;
+                    }
+                }
+            }
+        }
         // Lua 5.5 traversethread: invalidate unused stack tags only
         // after the last resurrection pass, before unmarked objects die.
         // SAFETY: atomic is non-reentrant and the revisit list contains
@@ -1018,7 +1032,6 @@ impl Heap {
         }
         self.mark_roots(s);
         self.atomic(s);
-        self.strings.cache.fill([null_mut(); 2]);
         let mut p = std::mem::replace(&mut self.objects, null_mut());
         unsafe {
             while !p.is_null() {
@@ -1247,7 +1260,6 @@ impl lua_State {
                         heap.mark_roots(self);
                         if heap.gray.is_null() {
                             heap.atomic(self);
-                            heap.strings.cache.fill([null_mut(); 2]);
                             heap.before_sweep = self.alloc.bytes();
                             heap.pending = std::mem::replace(&mut heap.objects, null_mut());
                             heap.phase = Phase::Sweep;

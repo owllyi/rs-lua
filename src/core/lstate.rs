@@ -614,6 +614,7 @@ pub(crate) unsafe fn new_state(
     };
     thread.heap.memerrmsg = msg;
     thread.heap.fix_string(msg);
+    thread.heap.strings.cache.fill([msg.string().unwrap(); 2]);
     unsafe {
         l.write(thread);
         if (*l).luaT_init().is_none() {

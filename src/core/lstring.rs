@@ -383,16 +383,6 @@ impl lua_State {
         Some(v)
     }
 
-    // Literal bytes have a known length, so the compiler can unroll
-    // the short hash. Hits neither allocate nor invalidate stack roots.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(crate) fn interned_literal<const N: usize>(&mut self, bytes: &[u8; N]) -> Option<TValue> {
-        const {
-            assert!(N <= MAXSHORTLEN);
-        }
-        self.lookup_short(luaS_hash(bytes, self.seed), bytes)
-    }
-
     fn new_string<const RECOVER: bool>(&mut self, bytes: &[u8]) -> Option<TValue> {
         let short = bytes.len() <= MAXSHORTLEN;
         let hash = if short {
@@ -573,7 +563,7 @@ impl lua_State {
         unsafe extern "C" {
             fn strcmp(a: *const std::ffi::c_char, b: *const std::ffi::c_char) -> i32;
         }
-        let row = p.addr() % 53;
+        let row = (p.addr() as u32 as usize) % self.heap.strings.cache.len();
         unsafe {
             for cached in self.heap.strings.cache[row] {
                 if !cached.is_null() && strcmp(p, view(cached).data.cast()) == 0 {
@@ -592,8 +582,10 @@ impl lua_State {
         p: *const std::ffi::c_char,
     ) -> Option<TValue> {
         unsafe {
+            // luaS_new shifts before the allocation, including on failure.
+            self.heap.strings.cache[row][1] = self.heap.strings.cache[row][0];
             let v = self.api_string(std::ffi::CStr::from_ptr(p).to_bytes())?;
-            self.heap.strings.cache[row] = [v.string()?, self.heap.strings.cache[row][0]];
+            self.heap.strings.cache[row][0] = v.string()?;
             Some(v)
         }
     }
