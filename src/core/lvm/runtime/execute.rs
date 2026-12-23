@@ -55,35 +55,48 @@ unsafe fn poll(
 /// Coroutine entry supplies None even if suspended on the first word.
 pub(in crate::core) unsafe fn luaV_execute(
     l: *mut lua_State,
-    mut installed: Option<ldo::Installed>,
+    installed: Option<ldo::Installed>,
 ) -> VmResult<()> {
     // SAFETY: accesses below are scoped to the current instruction.
     // All potentially relocating operations publish PC before entry and
     // refresh the register window before the next stack dereference.
     unsafe {
         let mut trap = (*l).hookmask;
-        let mut current = (*l).ci;
-        check(!current.is_null() && (*current).is_lua())?;
-        'frame: loop {
-            let (ci, cl, p, mut code) = if let Some(new) = installed.take() {
-                // Installation checked the rooted closure after the last
-                // possible allocation. No reentry until this token is consumed.
-                let (ci, cl) = new.into_frame();
+        // Resolve the source at the transfer site. No pending installation
+        // or source discriminator survives a dispatch iteration.
+        macro_rules! begin {
+            ($active:expr) => {{
+                // The closure was checked after the last possible allocation.
+                // Nothing between installation and this point may reenter.
+                let (ci, cl) = $active.into_frame();
                 let p = (*cl).prototype;
                 let code = Code::first(&(*p).code).ok_or(LUA_ERRRUN)?;
                 debug_assert_eq!((*ci).state.lua.savedpc, code.save());
                 debug_assert_eq!((*(*ci).func.ptr).get().lua_closure(), Some(cl));
                 (ci, cl, p, code)
-            } else {
-                // Return and suspension can cross arbitrary reentry. Re-read
-                // the function slot and bind the PC to the live allocation.
-                let ci = current;
+            }};
+        }
+        macro_rules! resume {
+            ($ci:expr) => {{
+                // Return or suspension can cross arbitrary reentry. Bind
+                // the saved PC only after verifying the live program.
+                let ci = $ci;
                 let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
                 let p = (*cl).prototype;
                 check((*ci).state.lua.program.matches(p))?;
                 let code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
                 (ci, cl, p, code)
-            };
+            }};
+        }
+        let (mut ci, mut cl, mut p, mut code) = match installed {
+            Some(active) => begin!(active),
+            None => {
+                let suspended = (*l).ci;
+                check(!suspended.is_null() && (*suspended).is_lua())?;
+                resume!(suspended)
+            }
+        };
+        'frame: loop {
             debug_assert_eq!((*l).ci, ci);
             debug_assert!(!ci.is_null() && (*ci).is_lua());
             let func = (*ci).func.ptr;
@@ -206,7 +219,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         let Some(caller) = $completed.resume() else {
                             return Ok(());
                         };
-                        current = caller;
+                        (ci, cl, p, code) = resume!(caller);
                         trap = (*caller).state.lua.trap;
                         continue 'frame;
                     }};
@@ -489,7 +502,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         window.retire();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(active) => {
-                                installed = Some(active);
+                                (ci, cl, p, code) = begin!(active);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -500,7 +513,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         window.retire();
                         match boundary::tail(l, i, slots, code.save())? {
                             boundary::Tail::Reused(active) => {
-                                installed = Some(active);
+                                (ci, cl, p, code) = begin!(active);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
