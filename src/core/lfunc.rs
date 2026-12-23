@@ -300,7 +300,7 @@ impl ChildProto {
     pub(super) fn new(v: TValue) -> Option<Self> {
         Some(Self(Some(std::ptr::NonNull::new(v.proto()?)?)))
     }
-    #[cfg(any(test, feature = "c-api", feature = "rust-api"))]
+    // The core bytecode validator walks children even without a host API.
     pub(super) fn proto(self) -> Option<*mut RuntimeProto> {
         self.0.map(std::ptr::NonNull::as_ptr)
     }
