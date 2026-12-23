@@ -51,8 +51,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     (*ci).state.lua.savedpc = code.next_address();
                     return Err(ldebug::run_error(l, b"interrupted!"));
                 }
-                check(code.at() < (&(*p).code).len())?;
                 if trap != 0 {
+                    check(code.at() < (&(*p).code).len())?;
                     trap = lhooks::traceexec(l, ci, code.next_address())?;
                     base = (*ci).func.ptr.add(1);
                 }

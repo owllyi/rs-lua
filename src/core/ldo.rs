@@ -144,6 +144,7 @@ unsafe fn error_in_handler(l: *mut lua_State) -> i32 {
 
 /// Return a relocated slot after reserving room above top. No slot
 /// borrow or CI field reference can survive this call.
+#[inline]
 pub(super) unsafe fn reserve(l: *mut lua_State, slot: StkId, count: usize) -> VmResult<StkId> {
     unsafe {
         let last = (*l).stack_last.ptr;
@@ -151,6 +152,16 @@ pub(super) unsafe fn reserve(l: *mut lua_State, slot: StkId, count: usize) -> Vm
         if top <= last && last.offset_from_unsigned(top) > count {
             return Ok(slot);
         }
+        grow_stack(l, slot, count)
+    }
+}
+
+// luaD_growstack. Only a capacity miss needs to save and rebase the slot.
+#[cold]
+unsafe fn grow_stack(l: *mut lua_State, slot: StkId, count: usize) -> VmResult<StkId> {
+    unsafe {
+        let last = (*l).stack_last.ptr;
+        let top = (*l).top.ptr;
         let stack = (*l).stack.ptr;
         let offset = slot.offset_from_unsigned(stack);
         let current = last.offset_from_unsigned(stack);
