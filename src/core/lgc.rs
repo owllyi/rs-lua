@@ -548,7 +548,7 @@ impl Heap {
 
     #[inline]
     fn final_lists(&self) -> [*mut GCObject; 2] {
-        { [self.finalizables, self.to_finalize] }
+        [self.finalizables, self.to_finalize]
     }
 
     // Registration order is independent of both creation and sweep order.

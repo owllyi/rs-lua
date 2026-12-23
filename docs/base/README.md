@@ -72,3 +72,19 @@ The Rust API, C API and full test runs passed 119, 47 and 117 tests respectively
 Removed the separate integer interpreter, register array and Decoded representation. The legacy Dispatch selectors remain source-compatible aliases. All modes materialize a private closure and enter the real VM. Tracing uses normal count-hook suspension. Observers run after resume returns so they can panic or start nested traces without crossing the C guard. A non-integer constant still requires an executed LOADK to trigger the legacy error. The compiler-only configuration now includes the internal interpreter while host libraries remain feature-gated.
 
 The test counts are 40 core, 122 Rust, 50 C and 120 full, plus one explicit upstream exchange each for Rust and full. The eight bytecode fixtures passed the upstream trace and round-trip comparisons. Added loop, nested trace, unwind and error cases. Two archived pre-removal traces matched byte for byte.
+
+### C7 release profile
+
+The full release of 388ad3c passed check-base-frames and all 26 reviewed upstream scripts. See [raw measurements](388ad3c-ir.txt). For GNU objdump on Linux x86-64 add `--breakdown` to the reference command. Add `--lackey /path/to/valgrind` to check the four recurring dispatch paths independently. The latter requires the same 24-iteration depth8 fixture and an exact address match. Pass the actual PIE load bias if different. The script fails on unexpected paths.
+
+|Instructions charged through the next dispatch|C|192|388ad3c|Excess over C|
+|---|---:|---:|---:|---:|
+|CALL|97|185|200|103|
+|RETURN1|43|121|125|82|
+|GETUPVAL|22|60|60|38|
+|MOVE|21|54|55|34|
+|Recurring total|183|420|440|257|
+
+Each row includes its share of fetch, frame transitions and the next indirect jump. The plan's historical table separated those costs. Do not add either shared cost again here. Lackey traced the instruction streams and Callgrind confirmed the full multiset of recurring PCs in both batches. The small residual from startup and run-to-run variation stays in the unrounded totals.
+
+The CALL and RETURN1 spans together account for 185 of 257 additional instructions. Even perfect parity of those two spans alone would leave 255. Most of the gap is inside the interpreter symbol, which includes inlined code. The independent precall helper costs 60 versus 55 in C. The class counts show 93 extra moves or address calculations, 53 extra compares, 44 extra conditional jumps, 38 extra stack operations, 3 extra transfers and 26 other instructions. These are disjoint descriptive classes using the priority in base_ir.py. They cannot identify safety overhead or elapsed time on their own.
