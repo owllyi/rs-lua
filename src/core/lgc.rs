@@ -71,6 +71,13 @@ unsafe fn mark(l: *mut lua_State, o: *mut GCObject) {
         if o.is_null() || (*o).marked & WHITE == 0 {
             return;
         }
+        really_mark(l, o)
+    }
+}
+
+// Also revisits black OLD1 objects at the start of a minor collection.
+unsafe fn really_mark(l: *mut lua_State, o: *mut GCObject) {
+    unsafe {
         let g = (*l).global;
         (*g).gcmarked += object_size(o);
         (*o).marked &= !(WHITE | BLACK);
@@ -305,4 +312,5 @@ unsafe fn propagate_all(l: *mut lua_State) {
 }
 
 mod atomic;
+mod generation;
 mod sweep;
