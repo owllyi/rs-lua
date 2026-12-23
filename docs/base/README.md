@@ -17,3 +17,16 @@ Run `python3 tools/base_ir.py /path/to/official/luac /path/to/official/lua targe
 |Thread reentry|GC and API lifetimes|Retain safety properties of ea3823c without bringing back the previous VM|Pending|
 |Other historical shortcuts|Tables, strings, allocator, GC, standard libraries and host calls|Audit by source and feature, record disposition for each|Pending|
 |Build and interface|C ABI, Rust API, binary exchange|Review release flags and specializations. Test all modes|Pending|
+
+## Behavior controls before changing execution
+
+Run `make check-base-frames LUA_SRC=/path/to/lua-5.5.1/src` on Linux LP64 with the official static library and CLI. The host cases assert failure state and compare output. Lua cases assert events and values in each interpreter. The same Lua fixtures run through the Rust API in vm_frames.rs.
+
+The independent design review cleared reference and fixture preparation only. At 9460818, the local full debug build matched eight of eleven C host transcripts. All eleven passed on C. Four of five Lua fixtures passed on the old interpreter, all five on C. These are deliberately failing controls before the rewrite.
+
+|Control|Official or required behavior|Starting observation|
+|---|---|---|
+|tail_preflight|First failed reserve keeps definition 5 and line 7. Failure after entering the wide vararg callee keeps 180 nil arguments and the error|Definition 1, line -1 on first failure|
+|debug_thread_retry|Retry the individual line table allocation, with eight sites per GC mode|Retry witness failed|
+|thread_storage|216 byte C thread header, 240 with Rust continuation storage, 720 byte initial stack, 64 per frame|Full header 264, stack 720. Audit the additional state before claiming parity|
+|vm_iteration|10 count events normally, 13 for three iterator suspensions|10 in both runs|
