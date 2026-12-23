@@ -227,7 +227,7 @@ unsafe fn resume(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
         let msg = [source, location.as_bytes(), bytes].concat();
         return Err(error(s, &msg));
     }
-    Err(LUA_ERRRUN)
+    Err(s.error_status())
 }
 unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
     match op {
