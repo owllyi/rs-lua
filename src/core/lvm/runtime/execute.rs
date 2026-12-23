@@ -380,12 +380,12 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }
                     OP_CALL => {
                         let (a, b, c) = (i.a(), i.b(), i.c());
-                        // One bound covers the function, fixed arguments and results.
-                        check(a + i.call_slots() <= slots)?;
-                        let func = base.add(a);
+                        let func = reg!(a);
                         if b != 0 {
+                            check(a + b <= slots)?;
                             (*l).top.ptr = func.add(b);
                         }
+                        check(c == 0 || a + c - 1 <= slots)?;
                         save!();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(next) => {
@@ -399,10 +399,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }
                     OP_TAILCALL => {
                         let (a, b) = (i.a(), i.b());
-                        // One bound covers the function, fixed arguments and results.
-                        check(a + i.call_slots() <= slots)?;
-                        let func = base.add(a);
+                        let func = reg!(a);
                         if b != 0 {
+                            check(a + b <= slots)?;
                             (*l).top.ptr = func.add(b);
                         }
                         check((*l).top.ptr > func)?;

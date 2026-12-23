@@ -132,7 +132,7 @@ fn validate(
                     }
             }
             OP_CALL | OP_TAILCALL => {
-                a + i.call_slots() <= n
+                a < n && (b == 0 || a + b <= n) && (op == OP_TAILCALL || c == 0 || a + c - 1 <= n)
             }
             OP_RETURN => a <= n && (b == 0 || a + b - 1 <= n),
             OP_RETURN0 => true,
