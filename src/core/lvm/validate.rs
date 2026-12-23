@@ -298,6 +298,26 @@ mod tests {
     }
 
     #[test]
+    fn nonterminal_programs_remain_checked_after_hook_replay() {
+        let first = abc(OP_LOADI, 0, 0, 0);
+        let mut proto = Proto {
+            slots: 2,
+            code: vec![first],
+            ..Default::default()
+        };
+        assert_eq!(proto.execute_integer(), Err(ChunkError::MissingReturn));
+        assert_eq!(
+            proto.trace_integer(|_, _, _| {}),
+            Err(ChunkError::MissingReturn)
+        );
+        // An unreachable suffix is permitted even without a terminal word.
+        proto.code.push(abc(OP_RETURN1, 0, 2, 0));
+        proto.code.push(first);
+        assert_eq!(proto.execute_integer(), Ok(first.sbx()));
+        assert_eq!(proto.trace_integer(|_, _, _| {}), Ok(first.sbx()));
+    }
+
+    #[test]
     fn hidden_variadic_frames_cannot_skip_displacement_on_return() {
         for op in [OP_RETURN0, OP_RETURN1] {
             let proto = Proto {
