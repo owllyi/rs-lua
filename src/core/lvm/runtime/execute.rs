@@ -64,7 +64,7 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
                 s.top = a + ci.nres as usize;
                 next = at;
             }
-            OP_RETURN0 | OP_RETURN1 | OP_CLOSE => next = at,
+            OP_CLOSE => next = at,
             OP_CALL | OP_TAILCALL | OP_TFORCALL | OP_SETTABLE | OP_SETTABUP | OP_SETFIELD
             | OP_SETI => {}
             OP_CONCAT => {
@@ -139,10 +139,12 @@ fn call_target(s: &mut lua_State, at: usize) -> Result<(TValue, u8), c_int> {
     Ok((s.slot(at), (s.top - before) as u8))
 }
 
-fn plain_return(s: &lua_State, base: usize) -> bool {
-    !s.hooks.enabled()
-        && s.tbclist() < base
-        && (s.openupval.is_null() || unsafe { (*s.openupval).level() } < base)
+// Untrusted binary chunks can omit the close bit set by luaK_finish.
+// Never discard a frame whose stack slots are still owned by a live cell.
+fn pending_close(s: &lua_State, base: usize) -> bool {
+    // SAFETY: the open list is rooted by this thread, ordered by decreasing
+    // slot, and cannot be modified during this read.
+    s.tbclist() >= base || (!s.openupval.is_null() && unsafe { (*s.openupval).level() } >= base)
 }
 
 // Keep the one-shot resume marker out of the normal fetch path.
@@ -654,9 +656,7 @@ unsafe fn run(
                         s.luaF_closeupval(base);
                     }
                     // Reject malformed chunks that would strand a live capture.
-                    if s.tbclist() >= base
-                        || (!s.openupval.is_null() && unsafe { (*s.openupval).level() } >= base)
-                    {
+                    if pending_close(s, base) {
                         return Err(bad(s));
                     }
                     let (callee, extra) = call_target(s, a)?;
@@ -672,55 +672,77 @@ unsafe fn run(
                     if status != LUA_OK {
                         return Err(status);
                     }
+                    // SAFETY: the C activation finished. The Lua frame is
+                    // still rooted, and the top now spans the C results.
                     let n = unsafe { (*l).top } - a;
-                    if let Some(done) = unsafe { poscall(l, stop, a, n, pc)? } {
+                    if let Some(done) = unsafe { poscall(l, stop, n)? } {
                         return Ok(done);
                     }
                     continue 'frame;
                 }
-                // lvm.c RETURN0/RETURN1. A binary chunk can violate the
-                // compiler's close invariant, so retain the general path then.
-                OP_RETURN0 if plain_return(s, base) => {
-                    if s.calls.len() == stop {
-                        s.top = a;
-                        return Ok(0);
+                OP_RETURN => {
+                    let n = if b == 0 {
+                        s.top.checked_sub(a).ok_or_else(|| badpc(s))?
+                    } else if a + b - 1 <= limit {
+                        b - 1
+                    } else {
+                        return Err(badpc(s));
+                    };
+                    savepc!();
+                    if k {
+                        // lvm.c OP_RETURN. A suspended close reexecutes
+                        // this opcode with top restored from ci.nres.
+                        s.calls.ci().nres = n as u32;
+                        s.top = s.top.max(limit);
+                        // SAFETY: results stay rooted through the close.
+                        // Only offsets survive a callback or relocation.
+                        unsafe { crate::core::lfunc::luaF_close(l, base, LUA_OK)? }
+                    } else if pending_close(s, base) {
+                        return Err(bad(s));
                     }
-                    let ci = s.calls.frame();
-                    s.top = ci.func();
-                    for _ in 0..ci.wanted() {
-                        s.push(TValue::NIL)
+                    // ci.func retains the real destination even after a
+                    // VARARGPREP slide. ci.base indexes the virtual frame.
+                    // SAFETY: close returned to the same activation. Reload
+                    // the state and publish the result range before hooks.
+                    unsafe { (*l).top = a + n };
+                    if let Some(done) = unsafe { poscall(l, stop, n)? } {
+                        return Ok(done);
                     }
-                    s.calls.pop_frame();
                     continue 'frame;
                 }
-                OP_RETURN1 if plain_return(s, base) => {
-                    if s.calls.len() == stop {
-                        s.top = a + 1;
-                        return Ok(1);
+                OP_RETURN0 | OP_RETURN1 => {
+                    // luaK_finish promotes functions needing a close to
+                    // RETURN. A zero-result range may start at the limit.
+                    if a > limit || pending_close(s, base) {
+                        return Err(badpc(s));
                     }
-                    let ci = s.calls.frame();
-                    s.top = ci.func();
-                    if ci.wanted() != 0 {
-                        s.put(ci.func(), s.slot(a));
-                        s.top += 1;
-                        for _ in 1..ci.wanted() {
+                    let n = usize::from(op == OP_RETURN1);
+                    if s.hooks.enabled() {
+                        s.top = a + n;
+                        savepc!();
+                        // SAFETY: the caller and the result range remain
+                        // rooted. No reference crosses the return hook.
+                        if let Some(done) = unsafe { poscall(l, stop, n)? } {
+                            return Ok(done);
+                        }
+                    } else if s.calls.len() == stop {
+                        // A host activation owns the final result move.
+                        s.top = a + n;
+                        return Ok(n);
+                    } else {
+                        let ci = s.calls.frame();
+                        let wanted = ci.wanted();
+                        s.calls.pop_frame();
+                        s.top = ci.func();
+                        // As in RETURN1, MULTRET wants the single result.
+                        // No allocation or hook can run during these moves.
+                        if op == OP_RETURN1 && wanted != 0 {
+                            s.put(ci.func(), s.slot(a));
+                            s.top += 1;
+                        }
+                        for _ in n as c_int..wanted {
                             s.push(TValue::NIL)
                         }
-                    }
-                    s.calls.pop_frame();
-                    continue 'frame;
-                }
-                OP_RETURN0 | OP_RETURN1 | OP_RETURN => {
-                    savepc!();
-                    let n = match op {
-                        OP_RETURN1 => 1,
-                        OP_RETURN0 => 0,
-                        _ if b == 0 => s.top.checked_sub(a).ok_or_else(|| bad(s))?,
-                        _ if a + b - 1 <= limit => b - 1,
-                        _ => return Err(bad(s)),
-                    };
-                    if let Some(done) = unsafe { poscall(l, stop, a, n, pc)? } {
-                        return Ok(done);
                     }
                     continue 'frame;
                 }
@@ -730,32 +752,18 @@ unsafe fn run(
     }
 }
 
-unsafe fn poscall(
-    l: *mut lua_State,
-    stop: usize,
-    first: usize,
-    n: usize,
-    pc: usize,
-) -> Result<Option<usize>, c_int> {
-    let s = unsafe { &mut *l };
-    let base = s.base;
-    if s.tbclist() >= base {
-        let ci = s.calls.ci();
-        ci.set_pc(pc);
-        ci.nres = n as u32;
-        s.top = s.top.max(ci.limit());
-        unsafe { crate::core::lfunc::luaF_close(l, base, LUA_OK)? }
-    } else if !s.openupval.is_null() {
-        s.luaF_closeupval(base)
-    }
+// Lua-side luaD_poscall. The caller has closed its variables and
+// published top. The continuation owns the outermost result transfer.
+unsafe fn poscall(l: *mut lua_State, stop: usize, n: usize) -> Result<Option<usize>, c_int> {
+    // SAFETY: l identifies the active frame. Only an offset is retained
+    // during the hook, which may relocate the stack or invoke another VM.
     let s = unsafe { &mut *l };
     if s.hooks.returns() {
-        s.calls.ci().set_pc(pc);
-        s.top = first + n;
+        let first = s.top - n;
         unsafe { lhooks::on_return(l, first, n)? }
     }
+    // SAFETY: dispatch restores top on success, including after relocation.
     let s = unsafe { &mut *l };
-    s.top = first + n;
     if s.calls.len() == stop {
         return Ok(Some(n));
     }
