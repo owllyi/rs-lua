@@ -35,7 +35,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
         'frame: loop {
             check(!ci.is_null() && (*ci).is_lua())?;
             let func = (*ci).func.ptr;
-            let p = (*(*func).get().lua_closure().ok_or(LUA_ERRRUN)?).prototype;
+            let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
+            let p = (*cl).prototype;
             let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
             let mut base = if trap == 0 {
                 func.add(1)
@@ -89,16 +90,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         *(&(*p).constants).get($idx).ok_or(LUA_ERRRUN)?
                     };
                 }
-                // Reload through the active frame after possible stack relocation.
-                // Only operations that use the closure need the pointer itself.
-                macro_rules! closure {
-                    () => {
-                        (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?
-                    };
-                }
                 macro_rules! capture {
                     ($idx:expr) => {
-                        LClosure::capture(closure!(), $idx).ok_or(LUA_ERRRUN)?
+                        LClosure::capture(cl, $idx).ok_or(LUA_ERRRUN)?
                     };
                 }
                 macro_rules! save {
@@ -614,7 +608,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             .ok_or(LUA_ERRRUN)?;
                         save!();
                         (*l).top.ptr = (*ci).top.ptr;
-                        lfunc::push_closure(l, child, closure!(), a)?;
+                        lfunc::push_closure(l, child, cl, a)?;
                         base = (*ci).func.ptr.add(1);
                         (*l).top.ptr = base.add(a + 1);
                         lua_State::check_gc(l);
@@ -635,7 +629,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         if read!(a).tt != LUA_TNIL {
                             save!();
                             (*l).top.ptr = (*ci).top.ptr;
-                            return Err(ldebug::global_error(l, closure!(), i.bx()));
+                            return Err(ldebug::global_error(l, cl, i.bx()));
                         }
                     }
                     OP_VARARGPREP => {
