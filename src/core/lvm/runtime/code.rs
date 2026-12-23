@@ -1,4 +1,4 @@
-// The ordinary loop owns only the unconsumed suffix. No pointer to the
+// The ordinary loop carries only a PC. No pointer to the
 // prototype header or to the stack is borrowed. Relative transfers and
 // resumption recover the bounds from the currently rooted prototype.
 use crate::defs::lopcodes::{Instruction, OP_EXTRAARG};
@@ -32,24 +32,35 @@ impl SavedPc {
 
 pub(super) struct Code<'a> {
     pc: *const Instruction,
-    end: *const Instruction,
     allocation: std::marker::PhantomData<&'a [Instruction]>,
 }
 
 impl<'a> Code<'a> {
     #[inline]
     pub fn restore(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
+        Self::bind::<false>(words, saved)
+    }
+
+    /// Executable PCs exclude the end. The inclusive form above exists for
+    /// finishOp, which can rewind a suspended return from the one-past PC.
+    #[inline]
+    pub fn enter(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
+        Self::bind::<true>(words, saved)
+    }
+
+    #[inline]
+    fn bind<const EXEC: bool>(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
         let start = words.as_ptr();
         let offset = saved.0.addr().wrapping_sub(start.addr());
         // Wrapping subtraction rejects addresses below start as well.
         // A live slice spans at most isize::MAX bytes, with no wrap.
-        if offset > size_of_val(words) {
+        let bytes = size_of_val(words);
+        if offset > bytes || (EXEC && offset == bytes) {
             return None;
         }
         debug_assert!(saved.0.is_aligned());
         Some(Self {
             pc: start.with_addr(saved.0.addr()),
-            end: words.as_ptr_range().end,
             allocation: std::marker::PhantomData,
         })
     }
@@ -73,24 +84,33 @@ impl<'a> Code<'a> {
     }
 
     #[inline]
-    pub fn has_next(&self) -> bool {
-        self.pc != self.end
+    pub fn has_next(&self, words: &[Instruction]) -> bool {
+        self.pc.addr().wrapping_sub(words.as_ptr().addr()) < size_of_val(words)
     }
 
     #[inline]
-    pub fn fetch(&mut self) -> Option<Instruction> {
-        if !self.has_next() {
-            return None;
-        }
-        // SAFETY: has_next excluded the end of the active allocation.
-        Some(unsafe { self.fetch_present() })
+    pub fn fetch(&mut self, words: &'a [Instruction]) -> Option<Instruction> {
+        let index = self.position(words)?;
+        let word = *words.get(index)?;
+        self.pc = words[index + 1..].as_ptr();
+        Some(word)
     }
 
-    /// Precondition: the cursor is strictly before end. This must follow
-    /// from has_next or the dispatch loop's terminal-word invariant.
+    /// A companion word must leave a valid next PC. The final instruction
+    /// of a terminated program can never be a companion.
     #[inline]
-    pub(super) unsafe fn fetch_present(&mut self) -> Instruction {
-        debug_assert!(self.has_next());
+    pub fn companion(&mut self, words: &'a [Instruction]) -> Option<Instruction> {
+        let index = self.position(words)?;
+        let pair = words.get(index..)?.first_chunk::<2>()?;
+        self.pc = words.as_ptr().wrapping_add(index + 1);
+        Some(pair[0])
+    }
+
+    /// Precondition: the PC is derived from this rooted allocation and
+    /// strictly before end under the dispatch loop's terminal invariant.
+    #[inline]
+    pub(super) unsafe fn fetch_present(&mut self, words: &[Instruction]) -> Instruction {
+        debug_assert!(self.has_next(words));
         unsafe {
             let i = self.pc.read();
             self.pc = self.pc.add(1);
@@ -100,11 +120,8 @@ impl<'a> Code<'a> {
 
     #[inline]
     pub fn position(&self, words: &[Instruction]) -> Option<usize> {
-        let range = words.as_ptr_range();
-        if self.end != range.end || self.pc < range.start {
-            return None;
-        }
-        Some((self.pc.addr() - range.start.addr()) / size_of::<Instruction>())
+        let offset = self.pc.addr().wrapping_sub(words.as_ptr().addr());
+        (offset <= size_of_val(words)).then_some(offset / size_of::<Instruction>())
     }
 
     #[inline]
@@ -112,7 +129,6 @@ impl<'a> Code<'a> {
         let target = self.position(words)?.checked_add_signed(delta)?;
         let rest = words.get(target..)?;
         self.pc = rest.as_ptr();
-        self.end = words.as_ptr_range().end;
         Some(target)
     }
 
@@ -122,8 +138,8 @@ impl<'a> Code<'a> {
             .copied()
     }
 
-    pub fn extra(&mut self) -> Option<usize> {
-        let i = self.fetch()?;
+    pub fn extra(&mut self, words: &'a [Instruction]) -> Option<usize> {
+        let i = self.companion(words)?;
         (i.op() == OP_EXTRAARG).then_some((i.0 >> 7) as usize)
     }
 }
@@ -149,7 +165,7 @@ mod tests {
                         );
                         assert_eq!(code.next_address(), pc);
                     }
-                    assert_eq!(code.fetch().map(|i| i.0), words.get(pos).map(|i| i.0));
+                    assert_eq!(code.fetch(words).map(|i| i.0), words.get(pos).map(|i| i.0));
                 }
             }
         }
@@ -167,7 +183,10 @@ mod tests {
                     .filter(|&i| i <= words.len());
                 assert_eq!(code.jump(&words, delta), dest);
                 assert_eq!(code.position(&words), Some(dest.unwrap_or(start)));
-                assert_eq!(code.fetch().is_some(), dest.unwrap_or(start) < words.len());
+                assert_eq!(
+                    code.fetch(&words).is_some(),
+                    dest.unwrap_or(start) < words.len()
+                );
             }
         }
     }
@@ -206,10 +225,32 @@ mod tests {
         assert!(Code::resume(words, storage.as_ptr_range().end).is_none());
         assert!(Code::resume(words, range.start.wrapping_byte_add(1)).is_none());
         let mut code = Code::resume(words, range.start).unwrap();
-        assert_eq!(code.fetch().unwrap().0, 11);
-        assert_eq!(code.fetch().unwrap().0, 22);
+        assert_eq!(code.fetch(words).unwrap().0, 11);
+        assert_eq!(code.fetch(words).unwrap().0, 22);
         assert_eq!(code.next_address(), range.end);
-        assert!(Code::resume(words, range.end).unwrap().fetch().is_none());
+        assert!(
+            Code::resume(words, range.end)
+                .unwrap()
+                .fetch(words)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn executable_and_companion_cursors_cannot_overrun_the_program() {
+        assert_eq!(size_of::<Code<'_>>(), size_of::<usize>());
+        let storage = [Instruction(OP_EXTRAARG as u32); 8];
+        for len in 0..=storage.len() {
+            let words = &storage[..len];
+            for pos in 0..=len {
+                let pc = SavedPc::start(&words[pos..]);
+                assert_eq!(Code::enter(words, pc).is_some(), pos < len);
+                let mut cursor = Code::restore(words, pc).unwrap();
+                assert_eq!(cursor.companion(words).is_some(), pos + 1 < len);
+                let next = if pos + 1 < len { pos + 1 } else { pos };
+                assert_eq!(cursor.position(words), Some(next));
+            }
+        }
     }
 
     #[test]
@@ -221,18 +262,22 @@ mod tests {
         let mut cursor = Code::restore(stream, start).unwrap();
         for expected in stream {
             let at = cursor.save();
-            assert_eq!(cursor.fetch().unwrap().0, expected.0);
+            assert_eq!(cursor.fetch(stream).unwrap().0, expected.0);
             assert_eq!(at.after_hook(), cursor.save());
             let replay = cursor.save().replay_hook();
             assert_eq!(
-                Code::restore(stream, replay).unwrap().fetch().unwrap().0,
+                Code::restore(stream, replay)
+                    .unwrap()
+                    .fetch(stream)
+                    .unwrap()
+                    .0,
                 expected.0
             );
         }
         assert!(
             Code::restore(stream, cursor.save())
                 .unwrap()
-                .fetch()
+                .fetch(stream)
                 .is_none()
         );
         assert!(Code::restore(stream, cursor.save().after_hook()).is_none());

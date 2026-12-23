@@ -70,10 +70,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             // This identity also proves that the installed frame was
             // reserved for this program, even after a debug callback.
             check((*ci).state.lua.program.matches(p))?;
-            let mut code = Code::restore(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
-            // A saved PC can be one-past during a return hook or finishOp,
-            // but never at the start of a new dispatch interval.
-            check(code.has_next())?;
+            let mut code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
             let slots = usize::from((*p).slots);
             let mut window = if trap == 0 {
                 Window::installed(l, func, slots)
@@ -98,12 +95,12 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             code.save(),
                             pending,
                             i32::from(events & 1),
-                            code.has_next(),
+                            code.has_next(&(*p).code),
                         )?;
                         events = checked | trace as u8;
                         window = Window::restore(l, ci, cl, slots)?;
                     }
-                    let i = code.fetch().ok_or(LUA_ERRRUN)?;
+                    let i = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
                     if checked != 0 {
                         let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)? - 1;
                         check(validate::word(&*p, at, i))?;
@@ -113,11 +110,11 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     // SAFETY: entry and every taken jump require pc < end.
                     // With CHECKED clear, the immutable last word is RETURN,
                     // RETURN0 or RETURN1. All three leave this loop. A helper
-                    // fetch can only continue on EXTRAARG, MMBIN*, JMP or
-                    // TFORCALL/TFORLOOP, so cannot consume that last word.
+                    // fetch uses companion() or tests for JMP/TFORLOOP
+                    // before continuing. Neither can consume a final return.
                     // Hook polling never advances this local cursor. Every
                     // resumed or replaced frame passes the entry check again.
-                    code.fetch_present()
+                    code.fetch_present(&(*p).code)
                 };
                 let op = i.op();
                 // SAFETY: use only fields/spans proved by validate::word for
@@ -175,7 +172,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 macro_rules! jump {
                     ($n:expr) => {{
                         let at = code.jump(&(*p).code, $n).ok_or(LUA_ERRRUN)?;
-                        check(code.has_next() && (at != 0 || (*p).flags & 3 == 0))?;
+                        check(code.has_next(&(*p).code) && (at != 0 || (*p).flags & 3 == 0))?;
                     }};
                 }
                 macro_rules! leave {
@@ -215,7 +212,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     ($kind:ident, $x:expr, $y:expr) => {{
                         match luaO_rawarith($kind, $x, $y) {
                             Ok(Some(v)) => {
-                                let mm = code.fetch().ok_or(LUA_ERRRUN)?;
+                                let mm = code.companion(&(*p).code).ok_or(LUA_ERRRUN)?;
                                 check(matches!(mm.op(), OP_MMBIN..=OP_MMBINK))?;
                                 store!(i.a(), v);
                             }
@@ -235,7 +232,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     OP_LOADK => store!(i.a(), constant!(i.bx())),
                     OP_LOADKX => {
                         let a = i.a();
-                        let n = code.extra().ok_or(LUA_ERRRUN)?;
+                        let n = code.extra(&(*p).code).ok_or(LUA_ERRRUN)?;
                         store!(a, constant!(n));
                     }
                     OP_LOADTRUE | OP_LOADFALSE | OP_LFALSESKIP => {
@@ -304,7 +301,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         protect!(ltm::luaV_set(l, object, key, value));
                     }
                     OP_NEWTABLE => {
-                        let extra = code.extra().ok_or(LUA_ERRRUN)?;
+                        let extra = code.extra(&(*p).code).ok_or(LUA_ERRRUN)?;
                         window.retire();
                         boundary::table(l, i, slots, extra, code.save())?;
                         refresh!();
@@ -443,7 +440,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                                 ))
                             }
                         };
-                        let j = code.fetch().ok_or(LUA_ERRRUN)?;
+                        let j = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
                         check(j.op() == OP_JMP)?;
                         if cond == k {
                             jump!(j.sj());
@@ -554,7 +551,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             let slot = reg!(a + 2);
                             protect!(lfunc::mark_close(l, slot));
                             jump!(i.bx() as isize);
-                            stage = code.fetch().ok_or(LUA_ERRRUN)?;
+                            stage = code.companion(&(*p).code).ok_or(LUA_ERRRUN)?;
                             check(stage.op() == OP_TFORCALL && stage.a() == a)?;
                         }
                         if stage.op() == OP_TFORCALL {
@@ -568,7 +565,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             window.retire();
                             ldo::call_yieldable(l, 2, stage.c() as i32)?;
                             refresh!();
-                            stage = code.fetch().ok_or(LUA_ERRRUN)?;
+                            stage = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
                             check(stage.op() == OP_TFORLOOP && stage.a() == a)?;
                         }
                         if read!(a + 3).tt != LUA_TNIL {
@@ -589,7 +586,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             vb
                         };
                         let high = if k {
-                            code.extra().ok_or(LUA_ERRRUN)?
+                            code.extra(&(*p).code).ok_or(LUA_ERRRUN)?
                         } else {
                             0
                         };

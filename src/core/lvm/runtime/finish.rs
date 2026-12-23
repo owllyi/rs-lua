@@ -46,7 +46,7 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
                 (*l).top.ptr = top.sub(1);
             }
             OP_LT | OP_LE | OP_LTI | OP_LEI | OP_GTI | OP_GEI | OP_EQ => {
-                if live == 0 || code.fetch().ok_or(LUA_ERRRUN)?.op() != OP_JMP {
+                if live == 0 || code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?.op() != OP_JMP {
                     return Err(LUA_ERRRUN);
                 }
                 let cond = (*top.sub(1)).get().truth();
