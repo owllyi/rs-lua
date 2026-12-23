@@ -125,7 +125,8 @@ unsafe fn continuation(l: *mut lua_State, ci: *mut CallInfo, status: i32) -> VmR
     }
 }
 
-pub(crate) unsafe fn rs_yieldk_impl(
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_yieldk"))]
+pub(crate) unsafe extern "C" fn rs_yieldk_impl(
     l: *mut lua_State,
     n: i32,
     ctx: isize,
@@ -183,7 +184,8 @@ unsafe fn adjust(l: *mut lua_State, wanted: i32) {
     }
 }
 
-pub(crate) unsafe fn rs_call_impl(
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_call"))]
+pub(crate) unsafe extern "C" fn rs_call_impl(
     l: *mut lua_State,
     n: i32,
     wanted: i32,
@@ -208,7 +210,8 @@ pub(crate) unsafe fn rs_call_impl(
     }
 }
 
-pub(crate) unsafe fn rs_pcallk_impl(
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_pcallk"))]
+pub(crate) unsafe extern "C" fn rs_pcallk_impl(
     l: *mut lua_State,
     n: i32,
     wanted: i32,
@@ -368,6 +371,10 @@ unsafe fn recover(l: *mut lua_State, mut result: VmResult<()>) -> VmResult<()> {
             if ci.is_null() {
                 break;
             }
+            let rc = protected(l, || ldo::handle_error(l, rc));
+            if rc >= FORWARD {
+                return Err(rc);
+            }
             (*l).ci = ci;
             (*ci).status = ((*ci).status & !RECOVERY) | ((rc as u32) << 12);
             result = protected(l, || unroll(l));
@@ -509,7 +516,11 @@ pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> i3
         reset(l, (*l).status.into())
     }
 }
-pub(crate) unsafe fn rs_closethread_impl(l: *mut lua_State, from: *mut lua_State) -> i32 {
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_closethread"))]
+pub(crate) unsafe extern "C" fn rs_closethread_impl(
+    l: *mut lua_State,
+    from: *mut lua_State,
+) -> i32 {
     unsafe {
         let rc = close_thread(l, from);
         if rc >= FORWARD {
@@ -521,3 +532,6 @@ pub(crate) unsafe fn rs_closethread_impl(l: *mut lua_State, from: *mut lua_State
         }
     }
 }
+
+#[cfg(feature = "c-api")]
+mod abi;

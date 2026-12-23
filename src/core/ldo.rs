@@ -495,7 +495,9 @@ pub(super) unsafe fn pcall(
         let allow = (*l).allowhook;
         let previous = (*l).errfunc;
         (*l).errfunc = handler;
-        let mut result = lresume::protected(l, || ccall(l, n, wanted, false));
+        let mut result = lresume::protected(l, || {
+            ccall(l, n, wanted, false).map_err(|rc| handle_error(l, rc))
+        });
         if let Err(rc) = result
             && rc < lresume::FORWARD
         {
@@ -530,4 +532,61 @@ pub(crate) unsafe fn luaD_pcall(l: *mut lua_State, n: i32, wanted: i32, handler:
 }
 pub(crate) unsafe fn protected_call(l: *mut lua_State, n: i32, wanted: i32) -> i32 {
     unsafe { luaD_pcall(l, n, wanted, 0) }
+}
+
+#[cfg(feature = "c-api")]
+pub(crate) unsafe fn luaD_unprotected(l: *mut lua_State, status: i32) {
+    unsafe {
+        let final_status = lresume::reset(l, status);
+        (*l).status = u8::try_from(final_status).unwrap_or(LUA_ERRRUN as u8);
+    }
+}
+
+// luaG_errormsg runs before the failing frame is removed. Our inner
+// interpreter propagates status values, so handle errors at the nearest
+// protected boundary, never once per intervening host call.
+pub(super) unsafe fn handle_error(l: *mut lua_State, mut rc: i32) -> i32 {
+    use crate::ffi::lua::LUA_ERRERR;
+    unsafe {
+        if rc != LUA_ERRRUN {
+            return rc;
+        }
+        let depth = (*l).ncalls;
+        while (*l).errfunc != 0 {
+            let index = (*l).errfunc as usize / size_of::<StackValue>();
+            let top = (*l).top_index();
+            if index >= top || top == 0 || (*l).ncalls & 0xffff >= 219 {
+                rc = LUA_ERRERR;
+                break;
+            }
+            let handler = (*l).slot(index);
+            let arg = (*l).slot(top - 1);
+            (*l).put(top - 1, handler);
+            (*l).push(arg);
+            match ccall(l, 1, 1, false) {
+                Ok(()) => break,
+                Err(LUA_ERRRUN) => (*l).ncalls += 1,
+                Err(status) => {
+                    rc = status;
+                    break;
+                }
+            }
+        }
+        (*l).ncalls = depth;
+        let msg: &[u8] = if rc == LUA_ERRERR {
+            b"error in error handling"
+        } else if rc == LUA_ERRRUN
+            && (*l).top_index() > 0
+            && (*(*l).top.ptr.sub(1)).get().tt & 15 == 0
+        {
+            b"<no error object>"
+        } else {
+            return rc;
+        };
+        let Some(value) = (*l).api_string(msg) else {
+            return LUA_ERRMEM;
+        };
+        (*l).push(value);
+        rc
+    }
 }
