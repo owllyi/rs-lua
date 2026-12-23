@@ -23,6 +23,9 @@ unsafe fn convert<const SAVE: bool>(l: *mut lua_State, base: StkId) {
             CallInfo::restore_chain((*l).ci, base);
         }
         UpVal::relocate::<SAVE>((*l).openupval, base);
+        if !SAVE {
+            refresh_protection(l);
+        }
     }
 }
 
@@ -89,11 +92,37 @@ use crate::ffi::lua::{LUA_ERRMEM, LUA_ERRRUN, LUA_MULTRET};
 
 pub(super) type VmResult<T> = Result<T, i32>;
 
-/// frame owns all slots at and above first. No caller-owned capture may
-/// still alias a destination. Open cells are sorted by decreasing address.
+/// The two descending lists are authoritative. Insertions raise the bound
+/// before a safepoint. An unlinked cell (including GC sweep) can only lower
+/// the true maximum, so stale values force a recheck, never a false success.
+/// Stack relocation rebuilds the bound on both success and allocation failure.
+#[inline]
+pub(super) unsafe fn refresh_protection(l: *mut lua_State) {
+    unsafe {
+        (*l).protected_through = (*l).tbclist.ptr.addr().max(UpVal::highest((*l).openupval));
+    }
+}
+
+#[inline(never)]
+unsafe fn recheck_protection(l: *mut lua_State, first: StkId) -> bool {
+    unsafe {
+        refresh_protection(l);
+        (*l).protected_through < first.addr()
+    }
+}
+
+/// The frame owns all slots at and above first. No caller-owned capture
+/// or pending close may alias a destination.
 #[inline]
 pub(super) unsafe fn can_replace(l: *mut lua_State, first: StkId) -> bool {
-    unsafe { (*l).tbclist.ptr < first && UpVal::fits((*l).openupval, first) }
+    unsafe {
+        let free = (*l).protected_through < first.addr() || recheck_protection(l, first);
+        debug_assert_eq!(
+            free,
+            (*l).tbclist.ptr < first && UpVal::fits((*l).openupval, first)
+        );
+        free
+    }
 }
 
 /// Allocate the missing successor without exposing half an activation.

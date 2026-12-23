@@ -111,6 +111,8 @@ fn check(s: &lua_State) -> bool {
                 || top > end
                 || t.tbclist.ptr < base
                 || t.tbclist.ptr >= top
+                || t.protected_through < t.tbclist.ptr.addr()
+                || t.protected_through >= end.addr()
                 || t.global != s.global
             {
                 return false;
@@ -169,7 +171,7 @@ fn check(s: &lua_State) -> bool {
                 let Some(slot) = UpVal::inspect_open(uv, link) else {
                     return false;
                 };
-                if slot < base || slot >= upper {
+                if slot < base || slot >= upper || slot.addr() > t.protected_through {
                     return false;
                 }
                 upper = slot;
@@ -273,6 +275,10 @@ impl lua_State {
             self.tbclist.ptr = self.top.ptr;
             assert!(!check(self));
             self.tbclist.ptr = slot;
+            let bound = self.protected_through;
+            self.protected_through = 0;
+            assert!(!check(self));
+            self.protected_through = bound;
         }
         assert!(check(self));
     }

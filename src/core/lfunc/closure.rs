@@ -127,7 +127,10 @@ unsafe fn find_open(l: *mut lua_State, index: usize) -> VmResult<*mut UpVal> {
                 UpVal::init_closed(p, TValue::NIL);
                 return Ok(cell);
             }
-            Err(link) => UpVal::insert(p, link, slot),
+            Err(link) => {
+                UpVal::insert(p, link, slot);
+                (*l).protected_through = (*l).protected_through.max(slot.addr());
+            }
         }
         if (*l).twups == l {
             let g = (*l).global;

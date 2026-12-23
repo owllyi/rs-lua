@@ -34,6 +34,7 @@ pub(crate) unsafe fn mark_close(l: *mut lua_State, slot: StkId) -> VmResult<()> 
         }
         (*slot).delta = slot.offset_from_unsigned(prev) as u16;
         (*l).tbclist.ptr = slot;
+        (*l).protected_through = (*l).protected_through.max(slot.addr());
         Ok(())
     }
 }
@@ -46,6 +47,9 @@ pub(crate) unsafe fn close_upvalues(l: *mut lua_State, level: StkId) {
             let p = (*l).openupval;
             let value = UpVal::close(p);
             lgc::closed_upvalue(l, p, value);
+        }
+        if (*l).protected_through >= level.addr() {
+            ldo::refresh_protection(l);
         }
     }
 }
@@ -92,6 +96,7 @@ pub(crate) unsafe fn close_with(
             // Pop before entering user code. A yield repeats the opcode
             // with the next pending slot, never this one.
             (*l).tbclist.ptr = prev;
+            ldo::refresh_protection(l);
             if status != 0 {
                 let index = node.offset_from_unsigned(stack) + 1;
                 ldo::set_error(l, status, index);

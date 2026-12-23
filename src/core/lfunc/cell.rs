@@ -147,6 +147,17 @@ const _: () = {
 };
 
 impl UpVal {
+    // The list is sorted by decreasing slot address. Read the location
+    // only after relocation has rebound every open cell.
+    #[inline]
+    pub(in crate::core) unsafe fn highest(head: *mut Self) -> usize {
+        if head.is_null() {
+            0
+        } else {
+            unsafe { (*head).location.ptr.addr() }
+        }
+    }
+
     /// The head is either null or the highest initialized captured slot.
     pub(in crate::core) unsafe fn fits(head: *mut Self, end: StkId) -> bool {
         head.is_null() || unsafe { (*head).location.ptr < end }

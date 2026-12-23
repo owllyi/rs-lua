@@ -238,6 +238,9 @@ pub(crate) struct lua_State {
     pub(super) hookmask: c_int,
     pub(super) ftransfer: c_int,
     pub(super) ntransfer: c_int,
+    // Upper bound on all captured and to-be-closed stack addresses.
+    // Comparison only, never converted back to a pointer.
+    pub(super) protected_through: usize,
     #[cfg(feature = "rust-api")]
     pub(crate) native: super::lresume::Native,
 }
@@ -248,7 +251,7 @@ const _: () = {
     assert!(std::mem::offset_of!(lua_State, twups) == 80);
     assert!(std::mem::offset_of!(lua_State, base_ci) == 96);
     assert!(std::mem::offset_of!(lua_State, hookmask) == 196);
-    assert!(size_of::<lua_State>() == if cfg!(feature = "rust-api") { 232 } else { 208 });
+    assert!(size_of::<lua_State>() == if cfg!(feature = "rust-api") { 240 } else { 216 });
 };
 
 // lstate.h global_State. Threads share this allocation and never carry
@@ -390,6 +393,7 @@ impl lua_State {
                 stack: StkIdRel { ptr: null_mut() },
                 openupval: null_mut(),
                 tbclist: StkIdRel { ptr: null_mut() },
+                protected_through: 0,
                 gclist: null_mut(),
                 twups: t,
                 error_boundary: null_mut(),
@@ -426,6 +430,7 @@ impl lua_State {
             }
             (*t).stack.ptr = p;
             (*t).tbclist.ptr = p;
+            (*t).protected_through = p.addr();
             (*t).stack_last.ptr = p.add(SIZE);
             (*t).base_ci = CallInfo::sentinel(p, p.add(1 + LUA_MINSTACK));
             (*t).ci = &raw mut (*t).base_ci;
