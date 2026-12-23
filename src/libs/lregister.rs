@@ -54,7 +54,7 @@ pub(super) fn reference(s: &mut lua_State, index: c_int) -> Lua<c_int> {
         api_raw_put(s, t, TValue::integer(1), next)?;
         free
     } else {
-        (unsafe { (*t).luaH_getn(s.seed) } as c_int).wrapping_add(1)
+        (unsafe { (*t).luaH_getn(s.seed()) } as c_int).wrapping_add(1)
     };
     api_raw_put(s, t, TValue::integer(i64::from(id)), value)?;
     s.pop_slots(1);

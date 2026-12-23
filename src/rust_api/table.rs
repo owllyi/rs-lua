@@ -231,7 +231,7 @@ impl LuaTable {
         let cx = vm.context();
         let raw = self.0.get(&cx)?.table().unwrap();
         // SAFETY: this handle pins the checked table, no call intervenes.
-        Ok(unsafe { (*raw).luaH_getn(cx.state().seed) })
+        Ok(unsafe { (*raw).luaH_getn(cx.state().seed()) })
     }
 
     pub fn is_empty(&self, vm: &mut impl AsContext) -> Result<bool> {

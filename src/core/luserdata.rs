@@ -312,7 +312,7 @@ pub(crate) unsafe fn rs_aux_udata_impl(
     {
         let mt = s.metatable(v);
         if mt.tt != LUA_TNIL {
-            let reg = s.registry;
+            let reg = s.registry();
             let Some(key) = s.luaS_newlstr(name) else {
                 return super::lvm::runtime::memory(s);
             };

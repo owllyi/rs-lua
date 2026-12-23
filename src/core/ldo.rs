@@ -491,13 +491,32 @@ pub(super) unsafe fn pcall(
             .checked_sub(n + 1)
             .filter(|&i| i >= (*l).base_index())
             .ok_or(LUA_ERRRUN)?;
+        protected_at(l, at, handler, |l| ccall(l, n, wanted, false))
+    }
+}
+
+#[cfg(feature = "rust-api")]
+pub(crate) unsafe fn native_protected<T>(
+    l: *mut lua_State,
+    op: impl FnOnce(*mut lua_State) -> VmResult<T>,
+) -> VmResult<T> {
+    unsafe { protected_at(l, (*l).top_index(), 0, op) }
+}
+
+// Like luaD_pcall, the protected operation owns any slots from at
+// onwards. Restore the caller before running pending close methods.
+unsafe fn protected_at<T>(
+    l: *mut lua_State,
+    at: usize,
+    handler: isize,
+    op: impl FnOnce(*mut lua_State) -> VmResult<T>,
+) -> VmResult<T> {
+    unsafe {
         let ci = (*l).ci;
         let allow = (*l).allowhook;
         let previous = (*l).errfunc;
         (*l).errfunc = handler;
-        let mut result = lresume::protected(l, || {
-            ccall(l, n, wanted, false).map_err(|rc| handle_error(l, rc))
-        });
+        let mut result = lresume::protected(l, || op(l).map_err(|rc| handle_error(l, rc)));
         if let Err(rc) = result
             && rc < lresume::FORWARD
         {

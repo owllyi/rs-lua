@@ -193,7 +193,7 @@ fn other_rawlen(s: &lua_State, idx: c_int) -> u64 {
         return 0;
     };
     if let Some(t) = v.table() {
-        return unsafe { (*t).luaH_getn(s.seed) as u64 };
+        return unsafe { (*t).luaH_getn(s.seed()) as u64 };
     }
     if let Some(p) = v.userdata() {
         return unsafe { crate::core::luserdata::Udata::len(p) as u64 };

@@ -786,7 +786,7 @@ unsafe fn evaluate(l: *mut lua_State, op: Op) -> Results {
         Op::RawLen => {
             let arg = s.stack_value(1).unwrap_or(TValue::NIL);
             let len = if let Some(t) = arg.table() {
-                unsafe { (*t).luaH_getn(s.seed) }
+                unsafe { (*t).luaH_getn(s.seed()) }
             } else if let Some(t) = s.string_at(1) {
                 t.len()
             } else {

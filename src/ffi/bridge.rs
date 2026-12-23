@@ -67,7 +67,7 @@ unsafe extern "C" fn rs_load(
     // The collector can run finalizers before the first reader invocation.
     // Do not pay new debt set by a reader at EOF on the way out.
     unsafe { (*l).luaC_checkGC() };
-    let top = unsafe { (*l).top };
+    let top = unsafe { (*l).top_index() };
     let mut status = LUA_OK;
     let state = l.cast();
     let mut next = || {
@@ -95,7 +95,7 @@ unsafe extern "C" fn rs_load(
         {
             // A mode mismatch is final after the first byte.
             let s = unsafe { &mut *l };
-            s.top = top;
+            s.set_top(top);
             return unsafe { s.parse_buffer(piece, name, mode) };
         }
         if !piece.is_empty() {
@@ -115,8 +115,8 @@ unsafe extern "C" fn rs_load(
             });
             if result.is_err() {
                 let s = unsafe { &mut *l };
-                s.top = top;
-                s.push(s.heap.memerrmsg);
+                s.set_top(top);
+                crate::core::lapi::oom(s);
                 return LUA_ERRMEM;
             }
         }
@@ -125,16 +125,16 @@ unsafe extern "C" fn rs_load(
     let s = unsafe { &mut *l };
     if status == crate::core::lresume::FORWARD {
         // No error value was pushed on this intermediate reader's stack.
-        s.top = top;
+        s.set_top(top);
         return status;
     }
     if status != LUA_OK {
-        let error = s.slot(s.top - 1);
-        s.top = top;
+        let error = s.slot(s.top_index() - 1);
+        s.set_top(top);
         s.push(error);
-        return crate::core::ldo::public_status(status);
+        return status;
     }
-    s.top = top;
+    s.set_top(top);
     match fixed {
         Some(chunk) => unsafe { s.load_fixed(chunk, name) },
         None => unsafe { s.parse_buffer(owned.bytes(), name, mode) },

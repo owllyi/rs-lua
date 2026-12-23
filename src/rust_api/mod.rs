@@ -341,7 +341,9 @@ impl Context<'_> {
         Error::new(kind, message).with_object(object)
     }
     pub fn collect_garbage(&mut self) {
-        self.state_mut().luaC_fullgc()
+        unsafe {
+            lua_State::gc_control(self.ptr.as_ptr(), crate::core::GcRequest::Collect);
+        }
     }
     pub fn load(&mut self, source: impl AsRef<[u8]>) -> Result<LuaFunction> {
         self.load_named("=rust", source)
