@@ -132,3 +132,163 @@ pub(super) unsafe fn closed_upvalue(l: *mut lua_State, uv: *mut UpVal, v: TValue
         }
     }
 }
+
+/// lgc.c objsize and lstate.c luaE_threadsize. A partially initialized
+/// thread has a null stack and no spare frames. Host extraspace immediately
+/// precedes the thread and is part of the allocation.
+unsafe fn object_size(o: *mut GCObject) -> usize {
+    unsafe {
+        match (*o).tt {
+            LUA_VSHRSTR | LUA_VLNGSTR => super::lstring::string_bytes(o.cast()),
+            LUA_TUPVAL => size_of::<UpVal>(),
+            LUA_VLCL => LClosure::bytes(LClosure::count(o.cast()) as u8),
+            LUA_VCCL => (*o.cast::<CClosure>()).gc_bytes(),
+            LUA_TPROTO => (*o.cast::<RuntimeProto>()).gc_bytes(),
+            LUA_TTABLE => (*o.cast::<Table>()).gc_bytes(),
+            LUA_TUSERDATA => (*o.cast::<Udata>()).gc_bytes(),
+            LUA_TTHREAD => {
+                let t = o.cast::<lua_State>();
+                let mut n = size_of::<usize>()
+                    + size_of::<lua_State>()
+                    + (*t).nci as usize * size_of::<super::lstate::CallInfo>();
+                let base = (*t).stack.ptr;
+                if !base.is_null() {
+                    let slots =
+                        (*t).stack_last.ptr.offset_from_unsigned(base) + super::lstate::EXTRA_STACK;
+                    n += slots * size_of::<crate::defs::lobject::StackValue>();
+                }
+                n
+            }
+            _ => unreachable!("invalid GC object tag"),
+        }
+    }
+}
+
+/// Called after unlinking and blackening a closure. A null capture is
+/// allowed until its binding has been published by pushclosure.
+unsafe fn traverse_closure(l: *mut lua_State, o: *mut GCObject) -> usize {
+    unsafe {
+        match (*o).tt {
+            LUA_VLCL => {
+                let cl = o.cast::<LClosure>();
+                mark(l, (*cl).prototype.cast());
+                let count = LClosure::count(cl);
+                for i in 0..count {
+                    if let Some(uv) = LClosure::capture(cl, i) {
+                        mark(l, uv.cast())
+                    }
+                }
+                1 + count
+            }
+            LUA_VCCL => {
+                let cl = o.cast::<CClosure>();
+                let count = usize::from((*cl).count());
+                for i in 0..count {
+                    mark_value(l, *CClosure::slot(cl, i))
+                }
+                1 + count
+            }
+            _ => unreachable!("closure expected"),
+        }
+    }
+}
+
+unsafe fn revisit(l: *mut lua_State, o: *mut GCObject) {
+    unsafe {
+        let g = (*l).global;
+        *gray_link(o) = (*g).grayagain;
+        (*g).grayagain = o;
+        (*o).marked &= !(WHITE | BLACK);
+    }
+}
+unsafe fn genlink(l: *mut lua_State, o: *mut GCObject) {
+    unsafe {
+        match (*o).marked & AGE {
+            5 => revisit(l, o),
+            6 => (*o).marked = ((*o).marked & !AGE) | 4,
+            _ => {}
+        }
+    }
+}
+
+unsafe fn traverse_thread(l: *mut lua_State, t: *mut lua_State) -> usize {
+    unsafe {
+        let g = (*l).global;
+        if (*t).marked & AGE > 1 || (*g).gcstate == 0 {
+            revisit(l, t.cast())
+        }
+        let mut slot = (*t).stack.ptr;
+        if slot.is_null() {
+            return 0;
+        }
+        while slot < (*t).top.ptr {
+            mark_value(l, (*slot).get());
+            slot = slot.add(1);
+        }
+        let mut uv = (*t).openupval;
+        while !uv.is_null() {
+            mark(l, uv.cast());
+            uv = UpVal::next_open(uv);
+        }
+        if (*g).gcstate == ATOMIC {
+            if !(*g).gcemergency {
+                super::ldo::shrink_stack(t)
+            }
+            // Shrinking may have invalidated every previous slot address.
+            slot = (*t).top.ptr;
+            let end = (*t).stack_last.ptr.add(super::lstate::EXTRA_STACK);
+            while slot < end {
+                (*slot).set_nil();
+                slot = slot.add(1);
+            }
+            if (*t).twups == t && !(*t).openupval.is_null() {
+                (*t).twups = (*g).twups;
+                (*g).twups = t;
+            }
+        }
+        1 + (*t).top.ptr.offset_from_unsigned((*t).stack.ptr)
+    }
+}
+
+/// Pop exactly one gray object. Marking its edges can prepend more work.
+unsafe fn propagate(l: *mut lua_State) -> usize {
+    unsafe {
+        let g = (*l).global;
+        let o = (*g).gray;
+        (*o).marked |= BLACK;
+        (*g).gray = *gray_link(o);
+        match (*o).tt {
+            LUA_VLCL | LUA_VCCL => traverse_closure(l, o),
+            LUA_TTHREAD => traverse_thread(l, o.cast()),
+            LUA_TUSERDATA => {
+                let u = o.cast::<Udata>();
+                mark(l, (*u).metatable.cast());
+                let n = (*u).user_slots();
+                for i in 0..n {
+                    mark_value(l, *Udata::slot(u, i))
+                }
+                genlink(l, o);
+                1 + n
+            }
+            LUA_TPROTO => {
+                let p = &*o.cast::<RuntimeProto>();
+                mark_value(l, p.source.value());
+                for &v in p.constants.iter() {
+                    mark_value(l, v)
+                }
+                for u in p.up.iter() {
+                    mark_value(l, u.name.value())
+                }
+                for child in p.children.iter() {
+                    mark_value(l, child.value())
+                }
+                for local in p.locals.iter() {
+                    mark_value(l, local.name.value())
+                }
+                1 + p.constants.len() + p.up.len() + p.children.len() + p.locals.len()
+            }
+            LUA_TTABLE => traverse_table(l, o.cast()),
+            _ => unreachable!("invalid gray list entry"),
+        }
+    }
+}

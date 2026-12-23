@@ -353,3 +353,24 @@ pub(super) unsafe fn call_yieldable(l: *mut lua_State, nargs: usize, wanted: i32
         }
     }
 }
+
+/// Called during final traversal with the whole thread exclusively owned.
+/// A failed shrink leaves the old allocation and all its links intact.
+pub(super) unsafe fn shrink_stack(l: *mut lua_State) {
+    unsafe {
+        let mut limit = (*l).top.ptr;
+        let mut ci = (*l).ci;
+        while !ci.is_null() {
+            limit = limit.max((*ci).top.ptr);
+            ci = (*ci).previous;
+        }
+        let stack = (*l).stack.ptr;
+        let used = (limit.offset_from_unsigned(stack) + 1).max(crate::ffi::lua::LUA_MINSTACK);
+        let capacity = (*l).stack_last.ptr.offset_from_unsigned(stack);
+        let g = (*l).global;
+        if used <= LUAI_MAXSTACK && capacity > (used * 3).min(LUAI_MAXSTACK) {
+            let _ = luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, (used * 2).min(LUAI_MAXSTACK));
+        }
+        (*l).nci -= CallInfo::release_spares((*l).ci, (*g).alloc, true) as i32;
+    }
+}

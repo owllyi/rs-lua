@@ -242,7 +242,6 @@ impl TValue {
 }
 
 use super::{
-    lgc::Heap,
     lmem::{ProtoSlice, ProtoVector, Vector},
 };
 
@@ -451,21 +450,6 @@ impl lua_State {
 }
 
 impl RuntimeProto {
-    pub fn traverse(&self, h: &mut Heap) {
-        h.mark(self.source.value());
-        for &v in self.constants.iter() {
-            h.mark(v);
-        }
-        for child in self.children.iter() {
-            h.mark(child.value());
-        }
-        for u in self.up.iter() {
-            h.mark(u.name.value())
-        }
-        for local in self.locals.iter() {
-            h.mark(local.name.value())
-        }
-    }
     // Fixed streams borrow the instructions and line records from the
     // host. Only the remaining vectors belong to the collector.
     pub(super) fn gc_bytes(&self) -> usize {

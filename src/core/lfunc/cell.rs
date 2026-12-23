@@ -152,3 +152,9 @@ impl UpVal {
         head.is_null() || unsafe { (*head).location.ptr < end }
     }
 }
+impl UpVal {
+    /// Only valid while traversing a linked, open cell without reentry.
+    pub(in crate::core) unsafe fn next_open(p: *mut Self) -> *mut Self {
+        unsafe { (*p).storage.open.next }
+    }
+}
