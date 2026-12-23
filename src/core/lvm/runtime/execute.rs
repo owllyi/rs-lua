@@ -134,13 +134,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                         let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)? - 1;
                         check(validate::word(&*p, at, i))?;
                     }
-                    // Checked storage or a hook can reach this path.
-                    // Reject operand data explicitly, preserving the
-                    // original failure PC even for an external buffer.
-                    if i.op() >= OP_EXTRAARG {
-                        (*ci).state.lua.savedpc = code.save();
-                        return Err(LUA_ERRRUN);
-                    }
                     i
                 } else {
                     // SAFETY: entry and every taken jump require pc < end.
@@ -682,17 +675,9 @@ pub(in crate::core) unsafe fn luaV_execute(
                         }
                         refresh!();
                     }
-                    // The open range keeps every primary opcode subject
-                    // to Rust's exhaustive match check. Untrusted or traced
-                    // words are rejected at checked fetch. In an immutable
-                    // terminal program word() rejects reserved opcodes and
-                    // every branch to an EXTRAARG. Only LOADKX, NEWTABLE and
-                    // SETLIST-k may precede one. Each consumes it before
-                    // publishing its next PC. Hook replay retries the
-                    // primary instruction, not the operand.
                     OP_EXTRAARG.. => {
-                        debug_assert!(false, "operand reached primary dispatch");
-                        std::hint::unreachable_unchecked()
+                        save!();
+                        return Err(LUA_ERRRUN);
                     }
                 }
             }
