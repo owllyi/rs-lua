@@ -369,7 +369,7 @@ unsafe fn recover(l: *mut lua_State, mut result: VmResult<()>) -> VmResult<()> {
                 ci = (*ci).previous
             }
             if ci.is_null() {
-                break;
+                return Err(ldo::normalize_error(l, rc));
             }
             let rc = protected(l, || ldo::handle_error(l, rc));
             if rc >= FORWARD {

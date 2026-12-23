@@ -616,6 +616,7 @@ pub(crate) unsafe fn protected_call(l: *mut lua_State, n: i32, wanted: i32) -> i
 #[cfg(feature = "c-api")]
 pub(crate) unsafe fn luaD_unprotected(l: *mut lua_State, status: i32) {
     unsafe {
+        let status = normalize_error(l, status);
         let final_status = lresume::reset(l, status);
         (*l).status = u8::try_from(final_status).unwrap_or(LUA_ERRRUN as u8);
     }
@@ -651,6 +652,14 @@ pub(super) unsafe fn handle_error(l: *mut lua_State, mut rc: i32) -> i32 {
             }
         }
         (*l).ncalls = depth;
+        normalize_error(l, rc)
+    }
+}
+
+// luaG_errormsg replaces nil after any message handler has seen the
+// original object. Preserve the stack height for resume and panic.
+pub(super) unsafe fn normalize_error(l: *mut lua_State, rc: i32) -> i32 {
+    unsafe {
         let msg: &[u8] = if rc == LUA_ERRRUN
             && (*l).top_index() > 0
             && (*(*l).top.ptr.sub(1)).get().tt & 15 == 0
@@ -662,7 +671,8 @@ pub(super) unsafe fn handle_error(l: *mut lua_State, mut rc: i32) -> i32 {
         let Some(value) = (*l).api_string(msg) else {
             return LUA_ERRMEM;
         };
-        (*l).push(value);
+        // Reload top after allocating the message, which may move the stack.
+        (*(*l).top.ptr.sub(1)).set(value);
         rc
     }
 }
