@@ -164,9 +164,16 @@ mod probe {
     unsafe extern "C" fn rs_test_reallocstack(l: *mut lua_State, n: usize) -> bool {
         unsafe {
             let g = (*l).global;
-            let Some(size) = (*l).top_index().checked_add(n) else {
+            let Some(mut size) = (*l).top_index().checked_add(n) else {
                 return false;
             };
+            // V5 keeps every live frame limit inside the allocation. The
+            // private probe may discard spare capacity but not these slots.
+            let mut ci = (*l).ci;
+            while !ci.is_null() {
+                size = size.max((*ci).top.ptr.offset_from_unsigned((*l).stack.ptr));
+                ci = (*ci).previous;
+            }
             crate::core::ldo::luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, size)
         }
     }
