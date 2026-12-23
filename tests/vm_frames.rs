@@ -133,3 +133,8 @@ fn installation_and_resume_retain_the_exact_closure_after_reentry() -> Result<()
 fn result_adjustment_matches_fixed_open_and_tail_returns() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_result_contract.lua"))
 }
+
+#[test]
+fn local_operations_and_yielded_metamethods_commit_once() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_effects.lua"))
+}

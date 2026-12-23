@@ -1,6 +1,9 @@
 """Check work moved across VM boundaries using whole-process Callgrind slopes."""
 import argparse
 import csv
+import os
+import random
+from statistics import median
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +14,7 @@ import tempfile
 CASES = {
     "read": ("local t={1}", "sum=sum+t[1]*i"),
     "write": ("local t={0}", "t[1]=i; sum=sum+t[1]"),
+    "order": ("local limit=n+0.5", "if i<limit then sum=sum+i end"),
     "length": ("local t={1}", "sum=sum+#t*i"),
     "vararg": ("local function f(...) return ... end", "sum=sum+f(i)"),
     "meta": ("local t=setmetatable({}, {__add=function(_, x) return x end})",
@@ -34,10 +38,38 @@ def measure(wrapper, host, chunk, out, n):
     return total
 
 
+def time_pair(chunk, hosts, case, w):
+    n = 350000 if case in ("vararg", "meta", "generic") else 1400000
+    driver = ("local f=assert(loadfile(arg[1])); arg[1]=arg[2]; "
+              "local t=os.clock(); local value=f(); print(value, os.clock()-t)")
+    for seed in (6951, 6952):
+        rng = random.Random(seed)
+        ratios = []
+        for i in range(12):
+            times = {}
+            for label in rng.sample(list(hosts), len(hosts)):
+                proc = subprocess.run([hosts[label], "-E", "-e", driver, "-", chunk, str(n)],
+                                      stdin=subprocess.DEVNULL, capture_output=True,
+                                      text=True, timeout=30, check=True)
+                value, elapsed = proc.stdout.split()
+                if int(value) != n*(n+1)//2 or not 0 < float(elapsed) < 30 or proc.stderr:
+                    raise ValueError((case, label, proc.stdout, proc.stderr))
+                times[label] = float(elapsed)
+                w.writerow([case, seed, i, label, n, value, elapsed])
+            if {"base", "effects", "c"} <= times.keys():
+                ratios.append((times["effects"]/times["base"], times["effects"]/times["c"]))
+        for denom, pair in zip(["base", "c"], zip(*ratios)):
+            m = median(pair)
+            print(case, seed, denom, f"{m:.4f}", f"{median(abs(x-m) for x in pair):.4f}",
+                  sum(x < 1 for x in pair), file=sys.stderr, flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("luac", type=Path)
-    ap.add_argument("wrapper", type=Path)
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--wrapper", type=Path)
+    mode.add_argument("--cpu", type=int)
     ap.add_argument("builds", nargs="+", metavar="NAME=BINARY")
     args = ap.parse_args()
     hosts = {}
@@ -47,14 +79,23 @@ def main():
             ap.error("Expected one binary per unique label")
         hosts[label] = Path(binary).resolve(strict=True)
     w = csv.writer(sys.stdout, lineterminator="\n")
-    w.writerow(["case", "host", "short_ir", "long_ir", "extra_iterations", "ir_per_iteration"])
+    if args.wrapper:
+        w.writerow(["case", "host", "short_ir", "long_ir", "extra_iterations", "ir_per_iteration"])
+    else:
+        os.sched_setaffinity(0, {args.cpu})
+        w.writerow(["case", "seed", "round", "host", "iterations", "result", "cpu_s"])
     with tempfile.TemporaryDirectory() as tmp:
         for name, (setup, body) in CASES.items():
             chunk = Path(tmp)/(name + ".lc")
             source = (f"local n=tonumber(arg[1])\n{setup}\nlocal sum=0\n"
                       f"for i=1,n do {body} end\nprint(sum)")
+            if not args.wrapper:
+                source = source.replace("print(sum)", "return sum")
             subprocess.run([args.luac, "-s", "-o", chunk, "-"], input=source,
                            check=True, text=True)
+            if not args.wrapper:
+                time_pair(chunk, hosts, name, w)
+                continue
             for label, host in hosts.items():
                 lo, hi = [measure(args.wrapper, host, chunk, Path(tmp)/"out", n) for n in LIMITS]
                 count = LIMITS[1] - LIMITS[0]
