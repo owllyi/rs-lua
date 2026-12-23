@@ -2,7 +2,7 @@
 // three-slot window. No slot reference crosses a conversion or callback.
 use crate::defs::lobject::TValue;
 
-pub(super) enum ForError {
+pub(in crate::core) enum ForError {
     ZeroStep,
     Conversion(&'static str, TValue),
     InvalidControl,
