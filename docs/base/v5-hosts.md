@@ -91,3 +91,9 @@ C Lua 5.5.1 的 luaB_auxwrap 最终调用 lua_error，lapi.c 第 1264 行按保�
 ### b513b8d 调用帧 ASan 验证
 
 Linux x86-64，Rust 1.100.1，独立临时构建目录，调试配置关闭调试符号和增量编译。仅检测命令使用 RUSTC_BOOTSTRAP=1 和目标 RUSTFLAGS=-Zsanitizer=address -Cforce-frame-pointers=yes，未更改项目构建配置或重编标准库。默认 rust-api 和 full 各执行 vm_frames 19/19，单线程。full 的 CC 包装器额外传入 -fsanitize=address -fno-omit-frame-pointer，核实 protect.o 引用 __asan_init。首次 full 链接 CLI 时 ld 收到 SIGBUS，生成的测试程序单独运行通过。压缩临时文件并用 -j1 重跑完整 cargo test --test vm_frames 命令通过。仅覆盖上述测试，未覆盖独立 c-api 模式及完整官方测试集。
+
+### f55f487 独立 C API 的帧检测
+
+沿用上一节 Linux x86-64 Rust 1.100.1 检测配置，改为 --no-default-features --features c-api。使用同一构建中的 CLI 和静态库。CC 包装器给 protect.c 加入 -fsanitize=address -fno-omit-frame-pointer，nm 确认 protect.o 引用 __asan_init，CLI 定义此符号。宿主以相同检测选项编译，链接 Rust 工具链的 ASan 运行库。官方参考端未插桩。
+
+运行 `bash tools/v5_asan_frames.sh "$LUA_SRC" "$EXE" "$LIB"`，20 个 Lua 脚本及 28 个 C 宿主均正常退出，标准输出与官方一致，未报告 ASan 错误。包含 LOADKX、算术和控制矩阵、重入、上值迁移、OOM、Hook 与协程。thread_storage 按独立 C 接口编译，未定义 RS_LUA_FULL。未覆盖所有官方脚本、Windows 或标准库内部插桩。后续约束见[调用帧设计](v5-frame-contract.md)。
