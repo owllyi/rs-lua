@@ -1,0 +1,1 @@
+fixed binary: borrowed data, debug, reader splits, flags, GC and OOM OK
