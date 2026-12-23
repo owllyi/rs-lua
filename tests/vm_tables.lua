@@ -197,3 +197,30 @@ do
   collectgarbage("collect")
   assert(blocked and finished)
 end
+
+do  -- A false hit must not invoke __index, even across wide integer keys.
+  local hits = 0
+  local t = setmetatable({false, 2, field = false}, {__index = function(self, k)
+    hits = hits + 1
+    return coroutine.yield(k)
+  end})
+  local big = 0x100000001
+  rawset(t, big, 31)
+  rawset(t, -0xffffffff, 32)
+  assert(t[1] == false and t[1.0] == false and t.field == false)
+  assert(t[big] == 31 and t[-0xffffffff] == 32 and rawget(t,1) == false)
+  local co = coroutine.create(function()
+    local a = t[3]
+    local b = t.missing
+    local c = t[big + 1]
+    return a + b + c
+  end)
+  local ok, k = coroutine.resume(co)
+  assert(ok and k == 3)
+  ok, k = coroutine.resume(co, 10)
+  assert(ok and k == 'missing')
+  ok, k = coroutine.resume(co, 20)
+  assert(ok and k == big + 1)
+  ok, k = coroutine.resume(co, 30)
+  assert(ok and k == 60 and hits == 3)
+end

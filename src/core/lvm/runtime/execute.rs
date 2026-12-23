@@ -168,7 +168,10 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         if op == OP_SELF {
                             store!(a + 1, object);
                         }
-                        let value = protect!(ltm::luaV_get(l, object, key));
+                        let mut value = ltm::luaV_fastget(object, key);
+                        if value.tt == LUA_TNIL {
+                            value = protect!(ltm::luaV_finishget(l, object, key));
+                        }
                         store!(a, value);
                     }
                     OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => {

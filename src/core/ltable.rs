@@ -1148,9 +1148,15 @@ impl Table {
             i = next as usize - 1;
         }
     }
+    // Compare before narrowing, so a wide Lua key cannot alias a slot
+    // on targets with a narrower usize.
+    #[inline]
+    fn array_slot(&self, k: i64) -> Option<usize> {
+        let i = (k as u64).wrapping_sub(1);
+        (i < self.asize() as u64).then_some(i as usize)
+    }
     pub(crate) fn array_value(&self, k: i64) -> Option<TValue> {
-        let i = (k as usize).wrapping_sub(1);
-        (i < self.asize()).then(|| self.array_get(i))
+        self.array_slot(k).map(|i| self.array_get(i))
     }
     pub fn luaH_getint(&self, k: i64) -> TValue {
         if let Some(value) = self.array_value(k) {
@@ -1164,8 +1170,7 @@ impl Table {
     }
 
     pub(crate) fn try_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> bool {
-        let i = (k as usize).wrapping_sub(1);
-        if i < self.asize() {
+        if let Some(i) = self.array_slot(k) {
             unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), v) };
             self.array_put(i, v);
             return true;

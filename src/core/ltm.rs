@@ -105,22 +105,45 @@ pub(crate) unsafe fn luaT_callTM(
     }
 }
 
-pub(crate) unsafe fn luaV_get(l: *mut lua_State, mut obj: TValue, key: TValue) -> VmResult<TValue> {
+// luaV_fastget / luaV_fastgeti. Both operands must be live. This probe
+// copies the value and never allocates, calls Lua or retains a slot.
+#[inline]
+pub(super) unsafe fn luaV_fastget(obj: TValue, key: TValue) -> TValue {
+    let Some(t) = obj.table() else {
+        return TValue::NIL;
+    };
     unsafe {
-        for hop in 0..=MAXTAGLOOP {
-            let table = obj.table();
-            if let Some(t) = table {
-                let v = (*t).luaH_get(key);
-                if v.tt != LUA_TNIL {
-                    return Ok(v);
-                }
-            }
-            if hop == MAXTAGLOOP {
-                break;
-            }
+        if let Some(i) = key.as_integer() {
+            (*t).luaH_getint(i)
+        } else {
+            (*t).luaH_get(key)
+        }
+    }
+}
+
+pub(crate) unsafe fn luaV_get(l: *mut lua_State, obj: TValue, key: TValue) -> VmResult<TValue> {
+    unsafe {
+        let value = luaV_fastget(obj, key);
+        if value.tt != LUA_TNIL {
+            Ok(value)
+        } else {
+            luaV_finishget(l, obj, key)
+        }
+    }
+}
+
+// The initial probe has already missed. Probe each delegated table once,
+// including the last target before reporting a chain that is too long.
+pub(super) unsafe fn luaV_finishget(
+    l: *mut lua_State,
+    mut obj: TValue,
+    key: TValue,
+) -> VmResult<TValue> {
+    unsafe {
+        for _ in 0..MAXTAGLOOP {
             let tm = by_object(l, obj, TM_INDEX);
             if tm.tt == LUA_TNIL {
-                if table.is_some() {
+                if obj.table().is_some() {
                     return Ok(TValue::NIL);
                 }
                 return Err(ldebug::type_error(l, obj, b"index"));
@@ -129,6 +152,10 @@ pub(crate) unsafe fn luaV_get(l: *mut lua_State, mut obj: TValue, key: TValue) -
                 return luaT_callTM(l, tm, &[obj, key], true);
             }
             obj = tm;
+            let value = luaV_fastget(obj, key);
+            if value.tt != LUA_TNIL {
+                return Ok(value);
+            }
         }
         Err(ldebug::run_error(
             l,
