@@ -381,11 +381,13 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     OP_CALL => {
                         let (a, b, c) = (i.a(), i.b(), i.c());
                         let func = reg!(a);
+                        // reg! establishes a < slots. Zero B/C denote dynamic
+                        // ranges, and fixed C encodes one plus the result count.
+                        let available = slots - a;
+                        check(b <= available && c <= available + 1)?;
                         if b != 0 {
-                            check(a + b <= slots)?;
                             (*l).top.ptr = func.add(b);
                         }
-                        check(c == 0 || a + c - 1 <= slots)?;
                         save!();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(next) => {
