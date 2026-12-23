@@ -286,7 +286,6 @@ pub(super) unsafe fn prepare_tailcall(
     unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
 }
 
-#[inline]
 unsafe fn prepare<const TAIL: bool>(
     l: *mut lua_State,
     mut func: StkId,
