@@ -210,9 +210,11 @@ unsafe fn expand_call(l: *mut lua_State, func: StkId, status: &mut u32) -> VmRes
     }
 }
 
-pub(super) enum Call {
-    Lua(*mut CallInfo),
-    Host(usize),
+// Ordinary host calls have already placed their results. Only a tail
+// caller needs the count to finish the outgoing frame.
+pub(super) enum Call<N> {
+    Lua(std::ptr::NonNull<CallInfo>),
+    Host(N),
 }
 
 #[derive(Clone, Copy)]
@@ -274,24 +276,29 @@ impl Target {
 /// Normal and tail calls share target resolution. For a tail call delta
 /// identifies the hidden argument displacement of the outgoing frame.
 /// The caller supplies a live function slot below top, and saves next PC.
-pub(super) unsafe fn prepare_call(l: *mut lua_State, func: StkId, wanted: i32) -> VmResult<Call> {
-    unsafe { prepare::<false>(l, func, wanted, 0) }
+pub(super) unsafe fn prepare_call(
+    l: *mut lua_State,
+    func: StkId,
+    wanted: i32,
+) -> VmResult<Call<()>> {
+    unsafe { prepare::<false, _>(l, func, wanted, 0, |_| ()) }
 }
 
 pub(super) unsafe fn prepare_tailcall(
     l: *mut lua_State,
     func: StkId,
     delta: usize,
-) -> VmResult<Call> {
-    unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
+) -> VmResult<Call<usize>> {
+    unsafe { prepare::<true, _>(l, func, LUA_MULTRET, delta, std::convert::identity) }
 }
 
-unsafe fn prepare<const TAIL: bool>(
+unsafe fn prepare<const TAIL: bool, N>(
     l: *mut lua_State,
     mut func: StkId,
     wanted: i32,
     delta: usize,
-) -> VmResult<Call> {
+    host_result: impl FnOnce(usize) -> N,
+) -> VmResult<Call<N>> {
     if !(LUA_MULTRET..=250).contains(&wanted) {
         return Err(LUA_ERRRUN);
     }
@@ -320,7 +327,7 @@ unsafe fn prepare<const TAIL: bool>(
                     }
                     (*l).top.ptr = dst.add(n);
                     target.install(l, ci, dst, (*ci).status | CallInfo::TAIL);
-                    return Ok(Call::Lua(ci));
+                    return Ok(Call::Lua(std::ptr::NonNull::new(ci).ok_or(LUA_ERRRUN)?));
                 }
                 // An existing successor is already linked. Only allocating
                 // one can trigger emergency GC and invalidate a stack address.
@@ -334,7 +341,7 @@ unsafe fn prepare<const TAIL: bool>(
                     }
                 }
                 target.install(l, ci, func, status);
-                return Ok(Call::Lua(ci));
+                return Ok(Call::Lua(std::ptr::NonNull::new(ci).ok_or(LUA_ERRRUN)?));
             }
             if v.lua_closure().is_some() {
                 return Err(LUA_ERRRUN);
@@ -344,7 +351,8 @@ unsafe fn prepare<const TAIL: bool>(
                 let index = func.offset_from_unsigned((*l).stack.ptr);
                 let ci = successor(l)?;
                 let func = (*l).stack.ptr.add(index);
-                return lresume::invoke(l, ci, func, callback, status).map(Call::Host);
+                return lresume::invoke(l, ci, func, callback, status)
+                    .map(|n| Call::Host(host_result(n)));
             }
             func = expand_call(l, func, &mut status)?;
         }
@@ -405,7 +413,7 @@ unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<(
         match prepare_call(l, top.sub(nargs + 1), wanted)? {
             Call::Host(_) => Ok(()),
             Call::Lua(ci) => {
-                (*ci).status |= CallInfo::FRESH;
+                (*ci.as_ptr()).status |= CallInfo::FRESH;
                 super::lvm::runtime::luaV_execute(l)
             }
         }
