@@ -18,7 +18,7 @@ pub(crate) struct CallInfo {
     // Lua's maxstacksize, zero for a host frame. The register limit
     // moves with base during VARARGPREP. Grants remain independent.
     slots: u8,
-    // OP_CALL C field. The separate host activation owns API result counts.
+    // lstate.h CIST_NRESULTS encodes wanted + 1, including MULTRET.
     results: u8,
     callstatus: u8,
     pub extraargs: u8,
@@ -625,9 +625,12 @@ unsafe fn luaD_call_tm(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int 
     // copied layout crosses stack growth or emergency collection.
     let layout = super::ltm::FrameLayout::from(unsafe { &*(*cl).prototype });
     let activation = host_boundary(s, func, wanted, Next::Lua);
-    // As in luaD_precall, reserve the stack before installing the CI. The
-    // outer activation owns the host result count, including LUA_MULTRET.
-    if let Err(status) = luaD_precall_lua(s, func, layout, 0, extraargs) {
+    // ldo.c luaD_precall installs the result contract on the active
+    // frame even when execution will return through a host boundary.
+    // The activation retains the full count for finish_call. All valid
+    // Lua requests (-1..=MAXRESULTS) fit in the low byte.
+    let results = wanted.wrapping_add(1) as u8;
+    if let Err(status) = luaD_precall_lua(s, func, layout, results, extraargs) {
         // SAFETY: a failed precall cannot have installed a callee frame.
         return unsafe { entry_error(l, func, status) };
     }
