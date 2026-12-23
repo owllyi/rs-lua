@@ -53,3 +53,11 @@ Code::jump 用当前 PC 加字节位移，保留乘法、加法溢出检查和�
 |p07|1.005 (3)|1.001 (3)|1.619|1.580|
 
 保留为候选。耗时降幅明显高于指令数降幅，尚无硬件计数证明原因。p07 相对上版接近持平，不能据此认定已恢复到 c50e824。长测仍只覆盖 c50e824。
+
+## 保留版本 d4bb601 回归与剩余差距
+
+[同一官方字节码复测](v5-loop-d4bb601.csv)，普通 full，C/V5 每轮空循环 29/80、赋值 50/117、整数 65/142、浮点 70/150、数组累加 108/213。整数差额 77 中，空循环共有成本占 51，增加加法后再多 26。数组差额 105 中，额外的取表部分约 28。空循环包含取指、分派、控制槽更新、回跳和 Hook 检查，尚未拆分到单个原因。
+
+独立非尾调用样本每层 183/373。MOVE、GETUPVAL、CALL、RETURN1 差额分别为 16、20、89、65。后两项占 154/190，含进入下一轮分派的成本。两种样本的差额不可加总。
+
+源码与 d4bb601 相同的 full,stack-probe release 通过 26 个官方脚本（gc 和 gengc 未执行私有 testC）、两个辅助脚本及一个项目用例。control、activation、dispatch_edges、vm_control_matrix、vm_string_boundaries 均匹配，堆图检查 2826 次。普通 full 用 Memcheck 检查 vm_tail_results、vm_reentry、vm_nested_debug、vm_frame_lifetime，四项均零报错、零确定泄漏。未覆盖全部接口和平台。
