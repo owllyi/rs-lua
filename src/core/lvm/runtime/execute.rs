@@ -500,7 +500,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         }
                         save!();
                         window.retire();
-                        match ldo::prepare_call(l, func, c)? {
+                        match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(active) => {
                                 (ci, cl, p, code) = begin!(active);
                                 trap = (*l).hookmask;
