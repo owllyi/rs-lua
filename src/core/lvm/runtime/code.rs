@@ -39,8 +39,15 @@ impl<'a> Code<'a> {
         }
     }
     pub fn jump(&mut self, delta: isize) -> Option<()> {
-        let dest = self.at().checked_add_signed(delta)?;
-        self.pc = self.words.get(dest..)?.as_ptr();
+        // Apply the relative displacement directly to the current PC.
+        // Reject address wrap before accepting the inclusive end sentinel.
+        let bytes = delta.checked_mul(size_of::<Instruction>() as isize)?;
+        let addr = self.pc.addr().checked_add_signed(bytes)?;
+        let range = self.words.as_ptr_range();
+        if addr < range.start.addr() || addr > range.end.addr() {
+            return None;
+        }
+        self.pc = self.pc.with_addr(addr);
         Some(())
     }
     pub fn previous(&self, distance: usize) -> Option<Instruction> {
@@ -55,6 +62,23 @@ impl<'a> Code<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relative_jump_preserves_pc_on_failure_and_accepts_one_past_end() {
+        let words = [Instruction(0); 8];
+        for start in 0..=words.len() {
+            let pc = words[start..].as_ptr();
+            for delta in (-10..=10).chain([isize::MIN, isize::MAX]) {
+                let mut code = Code::resume(&words, pc).unwrap();
+                let dest = start
+                    .checked_add_signed(delta)
+                    .filter(|&i| i <= words.len());
+                assert_eq!(code.jump(delta).is_some(), dest.is_some());
+                assert_eq!(code.at(), dest.unwrap_or(start));
+                assert_eq!(code.fetch().is_some(), dest.unwrap_or(start) < words.len());
+            }
+        }
+    }
 
     #[test]
     fn resume_accepts_only_complete_word_boundaries_including_the_end() {
