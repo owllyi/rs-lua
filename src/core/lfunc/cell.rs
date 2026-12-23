@@ -145,3 +145,10 @@ const _: () = {
     assert!(std::mem::offset_of!(UpVal, location) == 16);
     assert!(std::mem::offset_of!(UpVal, storage) == 24);
 };
+
+impl UpVal {
+    /// The head is either null or the highest initialized captured slot.
+    pub(in crate::core) unsafe fn fits(head: *mut Self, end: StkId) -> bool {
+        head.is_null() || unsafe { (*head).location.ptr < end }
+    }
+}

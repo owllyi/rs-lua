@@ -190,3 +190,53 @@ const _: () = {
     assert!(std::mem::offset_of!(CallInfo, transfer) == 56);
     assert!(std::mem::offset_of!(CallInfo, status) == 60);
 };
+
+use super::lfunc::UpVal;
+use crate::defs::lobject::GCObject;
+use std::ffi::c_void;
+pub(super) const EXTRA_STACK: usize = 5;
+pub(super) const LUAI_MAXSTACK: usize = 1_000_000;
+pub(super) const ERRORSTACKSIZE: usize = LUAI_MAXSTACK + 200;
+
+// Prefix follows lstate.h. All embedded links are constructed in place.
+// The host extension follows this prefix; extra space immediately precedes it.
+#[repr(C)]
+pub(crate) struct lua_State {
+    pub(super) next: *mut GCObject,
+    pub(super) tt: u8,
+    pub(super) marked: u8,
+    pub(super) allowhook: u8,
+    pub(super) status: u8,
+    pub(super) top: StkIdRel,
+    pub(super) global: *mut SharedState,
+    pub(super) ci: *mut CallInfo,
+    pub(super) stack_last: StkIdRel,
+    pub(super) stack: StkIdRel,
+    pub(super) openupval: *mut UpVal,
+    pub(super) tbclist: StkIdRel,
+    pub(super) gclist: *mut GCObject,
+    pub(super) twups: *mut Self,
+    pub(super) error_boundary: *mut c_void,
+    pub(super) base_ci: CallInfo,
+    pub(super) hook: Option<super::lhooks::Hook>,
+    pub(super) errfunc: isize,
+    pub(super) ncalls: u32,
+    pub(super) oldpc: c_int,
+    pub(super) nci: c_int,
+    pub(super) basehookcount: c_int,
+    pub(super) hookcount: c_int,
+    pub(super) hookmask: c_int,
+    pub(super) ftransfer: c_int,
+    pub(super) ntransfer: c_int,
+    #[cfg(feature = "rust-api")]
+    pub(super) native: super::lresume::Native,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(lua_State, ci) == 32);
+    assert!(std::mem::offset_of!(lua_State, twups) == 80);
+    assert!(std::mem::offset_of!(lua_State, base_ci) == 96);
+    assert!(std::mem::offset_of!(lua_State, hookmask) == 196);
+    assert!(size_of::<lua_State>() == if cfg!(feature = "rust-api") { 232 } else { 208 });
+};
