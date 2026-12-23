@@ -24,6 +24,9 @@ GROUPS = {
     "decoder": (("c", "v5", "v6", "assumed", "checked"), (6601, 6602), [
         (host, base) for host in ("assumed", "checked") for base in ("v6", "v5", "c")
     ] + [("assumed", "checked")]),
+    "ownership": (("c", "v5", "v6", "primary", "frame"), (6801, 6802), [
+        (host, base) for host in ("primary", "frame") for base in ("v6", "v5", "c")
+    ] + [("frame", "primary")]),
     "layout": (("v516", "v532", "v616", "v632", "proof16", "proof32"), (6403, 6404), [
         ("proof" + pad, base + pad) for pad in ("16", "32") for base in ("v6", "v5")
     ]),
