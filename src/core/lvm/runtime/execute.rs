@@ -429,7 +429,11 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 OP_POW => arith_float!(reg!(b), reg!(c), luai_numpow),
                 OP_DIV => arith_float!(reg!(b), reg!(c), |x, y| x / y),
                 OP_IDIV => divmod!(reg!(c), luaV_idiv, |x: f64, y: f64| (x / y).floor()),
-                OP_BAND | OP_BOR | OP_BXOR | OP_SHL | OP_SHR => bits!(reg!(c), op),
+                OP_BAND => bits!(reg!(c), OP_BAND),
+                OP_BOR => bits!(reg!(c), OP_BOR),
+                OP_BXOR => bits!(reg!(c), OP_BXOR),
+                OP_SHL => bits!(reg!(c), OP_SHL),
+                OP_SHR => bits!(reg!(c), OP_SHR),
                 OP_MMBIN | OP_MMBINI | OP_MMBINK => {
                     savestate!();
                     if pc < 2 || !(TM_ADD..TM_UNM).contains(&c) {
@@ -484,6 +488,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 OP_LEN => {
                     savestate!();
                     let x = reg!(b);
+                    // SAFETY: the source register holds x across __len.
+                    // write! reacquires the stack after the call.
                     write!(unsafe { luaV_objlen(l, x)? })
                 }
                 OP_CONCAT if b >= 2 && a + b <= limit => {

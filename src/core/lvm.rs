@@ -109,6 +109,7 @@ pub(crate) mod runtime {
     }
     #[inline]
     fn empty_short(v: TValue) -> bool {
+        // SAFETY: both concatenation operand slots remain rooted until reduction.
         v.tt == (LUA_VSHRSTR | 64) && unsafe { v.string_view().unwrap().len() == 0 }
     }
     // lvm.c tostring. Do not retain a string view while converting a number.
@@ -129,6 +130,7 @@ pub(crate) mod runtime {
     }
 
     // lapi.c lua_concat. Only an ordinary positive-count call checks GC.
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) unsafe fn concat_api(
         l: *mut lua_State,
         start: usize,
