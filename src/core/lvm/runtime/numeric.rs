@@ -58,25 +58,14 @@ pub(super) fn prepare([start, limit, step]: [TValue; 3]) -> Result<Option<[TValu
     Ok(Some([stop, d, x].map(TValue::float)))
 }
 
-pub(super) fn advance(
-    [counter, step, index]: [TValue; 3],
-) -> Result<Option<[TValue; 3]>, ForError> {
-    // A debug hook can have replaced any of the three slots.
-    if let Some(d) = step.as_integer() {
-        let remaining = counter.as_integer().ok_or(ForError::InvalidControl)? as u64;
-        if remaining == 0 {
-            return Ok(None);
-        }
-        let x = index.as_integer().ok_or(ForError::InvalidControl)?;
-        return Ok(Some([
-            TValue::integer((remaining - 1) as i64),
-            step,
-            TValue::integer(x.wrapping_add(d)),
-        ]));
-    }
+pub(super) fn float_loop(
+    counter: TValue,
+    step: TValue,
+    index: TValue,
+) -> Result<Option<TValue>, ForError> {
     let stop = counter.as_float().ok_or(ForError::InvalidControl)?;
     let d = step.as_float().ok_or(ForError::InvalidControl)?;
     let x = index.as_float().ok_or(ForError::InvalidControl)? + d;
     let more = if d > 0.0 { x <= stop } else { stop <= x };
-    Ok(more.then(|| [counter, step, TValue::float(x)]))
+    Ok(more.then(|| TValue::float(x)))
 }

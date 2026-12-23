@@ -80,14 +80,14 @@ Grouped cases and guarded returns still require behavioral verification.
 |71|`OP_RETURN0`|1791|[409](../../src/core/lvm/runtime/execute.rs#L409)|
 |72|`OP_RETURN1`|1808|[409](../../src/core/lvm/runtime/execute.rs#L409)|
 |73|`OP_FORLOOP`|1837|[440](../../src/core/lvm/runtime/execute.rs#L440)|
-|74|`OP_FORPREP`|1855|[440](../../src/core/lvm/runtime/execute.rs#L440)|
-|75|`OP_TFORPREP`|1862|[471](../../src/core/lvm/runtime/execute.rs#L471)|
-|76|`OP_TFORCALL`|1881|[471](../../src/core/lvm/runtime/execute.rs#L471)|
-|77|`OP_TFORLOOP`|1900|[471](../../src/core/lvm/runtime/execute.rs#L471)|
-|78|`OP_SETLIST`|1907|[501](../../src/core/lvm/runtime/execute.rs#L501)|
-|79|`OP_CLOSURE`|1935|[527](../../src/core/lvm/runtime/execute.rs#L527)|
-|80|`OP_VARARG`|1942|[544](../../src/core/lvm/runtime/execute.rs#L544)|
-|81|`OP_GETVARG`|1949|[549](../../src/core/lvm/runtime/execute.rs#L549)|
-|82|`OP_ERRNNIL`|1955|[554](../../src/core/lvm/runtime/execute.rs#L554)|
-|83|`OP_VARARGPREP`|1961|[562](../../src/core/lvm/runtime/execute.rs#L562)|
-|84|`OP_EXTRAARG`|1970|[131](../../src/core/lvm/runtime/execute.rs#L131), [192](../../src/core/lvm/runtime/execute.rs#L192), [515](../../src/core/lvm/runtime/execute.rs#L515)|
+|74|`OP_FORPREP`|1855|[478](../../src/core/lvm/runtime/execute.rs#L478)|
+|75|`OP_TFORPREP`|1862|[495](../../src/core/lvm/runtime/execute.rs#L495)|
+|76|`OP_TFORCALL`|1881|[495](../../src/core/lvm/runtime/execute.rs#L495)|
+|77|`OP_TFORLOOP`|1900|[495](../../src/core/lvm/runtime/execute.rs#L495)|
+|78|`OP_SETLIST`|1907|[525](../../src/core/lvm/runtime/execute.rs#L525)|
+|79|`OP_CLOSURE`|1935|[551](../../src/core/lvm/runtime/execute.rs#L551)|
+|80|`OP_VARARG`|1942|[568](../../src/core/lvm/runtime/execute.rs#L568)|
+|81|`OP_GETVARG`|1949|[573](../../src/core/lvm/runtime/execute.rs#L573)|
+|82|`OP_ERRNNIL`|1955|[578](../../src/core/lvm/runtime/execute.rs#L578)|
+|83|`OP_VARARGPREP`|1961|[586](../../src/core/lvm/runtime/execute.rs#L586)|
+|84|`OP_EXTRAARG`|1970|[131](../../src/core/lvm/runtime/execute.rs#L131), [192](../../src/core/lvm/runtime/execute.rs#L192), [539](../../src/core/lvm/runtime/execute.rs#L539)|

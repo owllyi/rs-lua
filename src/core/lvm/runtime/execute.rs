@@ -437,29 +437,53 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                         leave!();
                     }
-                    OP_FORPREP | OP_FORLOOP => {
+                    OP_FORLOOP => {
                         let a = i.a();
-                        let input = [read!(a), read!(a + 1), read!(a + 2)];
-                        let prep = op == OP_FORPREP;
-                        let step = if prep {
-                            numeric::prepare(input)
-                        } else {
-                            numeric::advance(input)
-                        };
-                        match step {
+                        // A hook may have edited the control slots. Check the
+                        // live tags before updating only the fields that change.
+                        let counter = read!(a);
+                        let step = read!(a + 1);
+                        let index = read!(a + 2);
+                        macro_rules! control {
+                            ($value:expr) => {
+                                $value.map_err(|reason| {
+                                    save!();
+                                    (*l).top.ptr = (*ci).top.ptr;
+                                    ldebug::for_error(l, reason)
+                                })?
+                            };
+                        }
+                        if let Some(d) = step.as_integer() {
+                            let remaining = control!(
+                                counter
+                                    .as_integer()
+                                    .ok_or(numeric::ForError::InvalidControl)
+                            ) as u64;
+                            if remaining != 0 {
+                                let x = control!(
+                                    index.as_integer().ok_or(numeric::ForError::InvalidControl)
+                                );
+                                store!(a, TValue::integer((remaining - 1) as i64));
+                                store!(a + 2, TValue::integer(x.wrapping_add(d)));
+                                jump!(-(i.bx() as isize));
+                            }
+                        } else if let Some(next) =
+                            control!(numeric::float_loop(counter, step, index))
+                        {
+                            store!(a + 2, next);
+                            jump!(-(i.bx() as isize));
+                        }
+                        trap = (*ci).state.lua.trap;
+                    }
+                    OP_FORPREP => {
+                        let a = i.a();
+                        match numeric::prepare([read!(a), read!(a + 1), read!(a + 2)]) {
                             Ok(Some(values)) => {
                                 for (r, v) in values.into_iter().enumerate() {
                                     store!(a + r, v);
                                 }
-                                if !prep {
-                                    jump!(-(i.bx() as isize));
-                                }
                             }
-                            Ok(None) => {
-                                if prep {
-                                    jump!(i.bx() as isize + 1);
-                                }
-                            }
+                            Ok(None) => jump!(i.bx() as isize + 1),
                             Err(reason) => {
                                 save!();
                                 (*l).top.ptr = (*ci).top.ptr;
