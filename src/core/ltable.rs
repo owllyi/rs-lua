@@ -1,4 +1,4 @@
-use super::{lgc::Heap, lmem::Allocator, lstate::lua_State};
+use super::{lmem::Allocator, lstate::lua_State};
 use crate::core::string_view;
 use crate::{
     defs::lobject::{GCObject, TValue, Value},
@@ -1019,81 +1019,48 @@ impl Table {
         Self::border_between(lo, hi, present)
     }
 
-    // A weak table temporarily reuses its gray link after propagation.
-    // During the atomic phase no mutator can change the mode or the list.
-    fn weak_mode(&self, _heap: &Heap) -> (bool, bool) {
-        if let Some(mt) = self.metatable().table()
-            && let Some(mode) = unsafe { (*mt).luaH_getshort(_heap.tm_names[3]) }.string()
-        {
-            let mode =
-                unsafe { std::ffi::CStr::from_ptr(string_view(mode).as_ptr().cast()) }.to_bytes();
-            return (mode.contains(&b'k'), mode.contains(&b'v'));
-        }
-        (false, false)
+    // Separate entry reads from GC marking. The key or value may be
+    // this table itself; never keep a table borrow across a color change.
+    pub(super) fn gc_shape(&self) -> (*mut Table, usize, usize) {
+        (self.metatable, self.asize(), self.capacity())
     }
 
-    pub fn traverse(&self, heap: &mut Heap) -> bool {
-        let (wk, wv) = if self.has_metatable() {
-            heap.mark(self.metatable());
-            self.weak_mode(heap)
+    pub(super) fn gc_array(&self, index: usize) -> TValue {
+        if self.array_tags()[index] & 64 == 0 {
+            return TValue::NIL;
+        }
+        self.array_get(index)
+    }
+
+    pub(super) fn gc_clear_array(&mut self, index: usize) {
+        assert!(index < self.asize());
+        self.array_put(index, TValue::NIL);
+    }
+
+    pub(super) fn gc_entry(&mut self, index: usize) -> Option<(TValue, TValue)> {
+        assert!(index < self.capacity());
+        // SAFETY: GC owns the initialized node array, with no resizing.
+        let n = unsafe { &mut *self.nodes.add(index) };
+        if n.live() {
+            return Some((n.key(), n.val()));
+        }
+        if Node::collectable_key(n.keytt) {
+            n.keytt = COLLECTED_KEY;
+        }
+        None
+    }
+
+    pub(super) fn gc_clear_entry(&mut self, index: usize) {
+        assert!(index < self.capacity());
+        // SAFETY: preserve link and key payload for next after deletion.
+        let n = unsafe { &mut *self.nodes.add(index) };
+        n.keytt = if Node::collectable_key(n.keytt) {
+            COLLECTED_KEY
         } else {
-            (false, false)
+            n.keytt | DEAD
         };
-        // Traverse one array value at a time, including strings held
-        // in weak tables (which Lua never treats as weak references).
-        for (i, &tag) in self.array_tags().iter().enumerate() {
-            if tag & 64 != 0 && (!wv || tag & 15 == LUA_TSTRING) {
-                heap.mark(self.array_get(i));
-            }
-        }
-        for i in 0..self.capacity() {
-            // SAFETY: GC scans the initialized, separately allocated nodes
-            // without reentry or resizing. End the slot borrow before marking.
-            let node = unsafe { &mut *self.nodes.add(i) };
-            if !node.live() {
-                if Node::collectable_key(node.keytt) {
-                    node.keytt = COLLECTED_KEY;
-                }
-                continue;
-            }
-            let key = node.key();
-            let v = node.val();
-            if key.tt & 64 != 0 && (!wk || key.tt & 15 == LUA_TSTRING) {
-                heap.mark(key);
-            }
-            if v.tt & 64 != 0
-                && ((!wv && (!wk || heap.alive(key))) || (wv && v.tt & 15 == LUA_TSTRING))
-            {
-                heap.mark(v);
-            }
-        }
-        wk || wv
-    }
-
-    pub(super) fn clear_weak(&mut self, heap: &Heap, keys: bool) {
-        let (wk, wv) = self.weak_mode(heap);
-        if wv {
-            for i in 0..self.asize() {
-                if !heap.alive(self.array_get(i)) {
-                    self.array_put(i, TValue::NIL);
-                }
-            }
-        }
-        if !(wv || wk && keys) {
-            return;
-        }
-        for i in 0..self.capacity() {
-            let n = unsafe { &mut *self.nodes.add(i) };
-            if n.live() && ((keys && wk && !heap.alive(n.key())) || (wv && !heap.alive(n.val()))) {
-                n.keytt = if Node::collectable_key(n.keytt) {
-                    COLLECTED_KEY
-                } else {
-                    n.keytt | DEAD
-                };
-                n.tt = LUA_TNIL;
-                n.value = TValue::NIL.value;
-            }
-        }
+        n.tt = LUA_TNIL;
+        n.value = TValue::NIL.value;
     }
     pub unsafe fn free(p: *mut Self, alloc: Allocator) {
         unsafe {

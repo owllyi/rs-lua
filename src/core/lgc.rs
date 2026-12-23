@@ -292,3 +292,14 @@ unsafe fn propagate(l: *mut lua_State) -> usize {
         }
     }
 }
+
+mod weak;
+use weak::traverse_table;
+
+unsafe fn propagate_all(l: *mut lua_State) {
+    unsafe {
+        while !(*(*l).global).gray.is_null() {
+            propagate(l);
+        }
+    }
+}
