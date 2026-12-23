@@ -71,3 +71,12 @@ c-api 普通 release 构建，157 个 Lua 公开符号名与官方静态库集�
 |register_retry|110|130|两端均 OK|
 
 另按既有口径比对 7 份 dump 和 8 份调试相关输出，15 份均匹配，emergency_intern 排除 threshold 行。以上未证明分配行为完全一致，也未覆盖 Windows、私有 testC 或全部 ABI 行为。
+
+## 私有探针复测 0e40bbc、11a7d35、578a069
+
+使用 tools/official_gc.py、tools/official_api.py 和本地 Lua 5.5.1 测试发行包。脚本按仓库既有规则校验摘要、生成测试驱动。这里的完整脚本覆盖不等于支持全部私有测试库。
+
+- 6ff217e 的 gengc.lua 通过，gc.lua 在 T.reallocstack(0) 报内存不足。原探针要求把物理容量缩到 top，低于活跃帧上界。0e40bbc 保留上界后，下一次宿主调用因 reserve 严格大于规则提前扩容，导致 gc.lua 第 746 行的延迟终结断言失败。11a7d35 在活跃帧上界外保留一个槽。该测试适配不改变正式构建的缩栈规则，也不宣称物理容量与 C 相同。
+- api-probe,gc-param-probe 调试构建在未修改的 gc.lua 和 gengc.lua 中分别通过 77 和 99 个事件。userdata_ages 与 C 输出一致，--private 的 6 个片段通过。
+- 6ff217e 与 11a7d35 的完整 api.lua 均在第 1304 行失败。官方测试驱动按 ltests.h 第 153 行给参考版设置 68000 槽，Rust 原为 1000000。578a069 在 official-api-full 目标的 api-probe 构建中显式设置 RS_LUA_LTESTS_STACK=1。仅同时具备该特性及环境变量时使用 68000。普通版本和公开 ABI 索引不变。完整 api.lua 第 1–1416 行输出及 177683 个驱动事件匹配，checkmemory 完成 2826 项。
+- 尚未通过 --whole-memerr。6ff217e 干净构建以及当前 stack-probe 构建都报状态 4。官方完成 22 组预算搜索，V5 最后完成 closure creation。将同一调试库用于 --memerr using-coroutines 片段可独立复现（第 261–268 行）。官方片段为 8 次分配、1330 字节，V5 尚未完成预算搜索。该失败在第 296 行的 T.reallocstack 之前。
