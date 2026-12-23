@@ -490,14 +490,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         let a = i.a();
                         // A hook may have edited the control slots. Check the
                         // live tags before updating only the fields that change.
-                        // A is an unsigned byte. The three adjacent slots
-                        // remain live until the update. Errors exit this arm
-                        // before any subsequent pointer use.
-                        check(a + 2 < slots)?;
-                        let ra = base.add(a);
-                        let counter = (*ra).get();
-                        let step = (*ra.add(1)).get();
-                        let index = (*ra.add(2)).get();
+                        let counter = read!(a);
+                        let step = read!(a + 1);
+                        let index = read!(a + 2);
                         macro_rules! control {
                             ($value:expr) => {
                                 $value.map_err(|reason| {
@@ -517,14 +512,14 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                                 let x = control!(
                                     index.as_integer().ok_or(numeric::ForError::InvalidControl)
                                 );
-                                (*ra).set(TValue::integer((remaining - 1) as i64));
-                                (*ra.add(2)).set(TValue::integer(x.wrapping_add(d)));
+                                store!(a, TValue::integer((remaining - 1) as i64));
+                                store!(a + 2, TValue::integer(x.wrapping_add(d)));
                                 jump!(-(i.bx() as isize));
                             }
                         } else if let Some(next) =
                             control!(numeric::float_loop(counter, step, index))
                         {
-                            (*ra.add(2)).set(next);
+                            store!(a + 2, next);
                             jump!(-(i.bx() as isize));
                         }
                         trap = (*ci).state.lua.trap;
