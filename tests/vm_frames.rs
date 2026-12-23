@@ -138,3 +138,8 @@ fn result_adjustment_matches_fixed_open_and_tail_returns() -> Result<()> {
 fn local_operations_and_yielded_metamethods_commit_once() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_effects.lua"))
 }
+
+#[test]
+fn captures_bracket_close_slots_across_growth_sweep_and_unwind() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_stack_ownership.lua"))
+}
