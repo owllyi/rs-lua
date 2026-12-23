@@ -71,6 +71,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             // reserved for this program, even after a debug callback.
             check((*ci).state.lua.program.matches(p))?;
             let mut code = Code::restore(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+            // A saved PC can be one-past during a return hook or finishOp,
+            // but never at the start of a new dispatch interval.
+            check(code.has_next())?;
             let slots = usize::from((*p).slots);
             let mut window = if trap == 0 {
                 Window::installed(l, func, slots)
@@ -79,14 +82,14 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 Window::restore(l, ci, cl, slots)?
             };
             // tracecall and traceexec return a boolean trap (0 or 1).
-            // PF_FIXED occupies bit 2 only in this local event mask.
-            let mut events = (trap as u8) | ((*p).flags & lfunc::PF_FIXED);
+            // The publication mask is sticky across all trap changes.
+            let mut events = (trap as u8) | (*p).publication.events();
             loop {
                 // The storage classification belongs to the program and
                 // cannot be cleared by a hook resetting its trap bit.
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
                 let i = if events | (pending as u8) != 0 {
-                    let external = events & lfunc::PF_FIXED;
+                    let checked = events & validate::CHECKED;
                     if pending || events & 1 != 0 {
                         window.retire();
                         let trace = poll(
@@ -97,17 +100,24 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             i32::from(events & 1),
                             code.has_next(),
                         )?;
-                        events = external | trace as u8;
+                        events = checked | trace as u8;
                         window = Window::restore(l, ci, cl, slots)?;
                     }
                     let i = code.fetch().ok_or(LUA_ERRRUN)?;
-                    if external != 0 {
+                    if checked != 0 {
                         let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)? - 1;
                         check(validate::word(&*p, at, i))?;
                     }
                     i
                 } else {
-                    code.fetch().ok_or(LUA_ERRRUN)?
+                    // SAFETY: entry and every taken jump require pc < end.
+                    // With CHECKED clear, the immutable last word is RETURN,
+                    // RETURN0 or RETURN1. All three leave this loop. A helper
+                    // fetch can only continue on EXTRAARG, MMBIN*, JMP or
+                    // TFORCALL/TFORLOOP, so cannot consume that last word.
+                    // Hook polling never advances this local cursor. Every
+                    // resumed or replaced frame passes the entry check again.
+                    code.fetch_present()
                 };
                 let op = i.op();
                 // SAFETY: use only fields/spans proved by validate::word for
@@ -149,7 +159,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 macro_rules! refresh {
                     () => {{
                         window = Window::restore(l, ci, cl, slots)?;
-                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
+                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }};
                 }
                 macro_rules! protect {
@@ -165,7 +175,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 macro_rules! jump {
                     ($n:expr) => {{
                         let at = code.jump(&(*p).code, $n).ok_or(LUA_ERRRUN)?;
-                        check(at != 0 || (*p).flags & 3 == 0)?;
+                        check(code.has_next() && (at != 0 || (*p).flags & 3 == 0))?;
                     }};
                 }
                 macro_rules! leave {
@@ -390,7 +400,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }
                     OP_JMP => {
                         jump!(i.sj());
-                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
+                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
                     OP_EQ..=OP_TESTSET => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
@@ -437,7 +447,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         check(j.op() == OP_JMP)?;
                         if cond == k {
                             jump!(j.sj());
-                            events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
+                            events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                         }
                     }
                     OP_CALL => {
@@ -514,7 +524,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             store!(a + 2, next);
                             jump!(-(i.bx() as isize));
                         }
-                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
+                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
                     OP_FORPREP => {
                         let a = i.a();
@@ -531,7 +541,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                                 return Err(ldebug::for_error(l, reason));
                             }
                         }
-                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
+                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
                     OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP => {
                         let a = i.a();

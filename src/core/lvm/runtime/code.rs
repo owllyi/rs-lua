@@ -82,12 +82,19 @@ impl<'a> Code<'a> {
         if !self.has_next() {
             return None;
         }
-        // SAFETY: restore and jump derive both pointers from one live
-        // immutable slice. Only a non-end PC can be read and incremented.
+        // SAFETY: has_next excluded the end of the active allocation.
+        Some(unsafe { self.fetch_present() })
+    }
+
+    /// Precondition: the cursor is strictly before end. This must follow
+    /// from has_next or the dispatch loop's terminal-word invariant.
+    #[inline]
+    pub(super) unsafe fn fetch_present(&mut self) -> Instruction {
+        debug_assert!(self.has_next());
         unsafe {
             let i = self.pc.read();
             self.pc = self.pc.add(1);
-            Some(i)
+            i
         }
     }
 

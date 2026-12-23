@@ -12,6 +12,7 @@ PROBES = {
     "unproved_index": ("E0133", "fn unproved(w: Window, n: usize) { let _ = w.register(n); }"),
     "forged_pc": ("E0603", "fn forged_pc() { let _ = super::code::SavedPc(std::ptr::null()); }"),
     "forged_program": ("E0603", "fn forged_program() { let _ = validate::Program(std::ptr::null()); }"),
+    "unproved_fetch": ("E0133", "fn unproved_fetch(mut c: Code<'_>) { let _ = c.fetch_present(); }"),
     "forged_return": ("E0603", "fn forged_return() { let _ = ldo::Returned(None); }"),
     "forged_install": ("E0603", "fn forged_install() { let _ = ldo::Installed(std::ptr::null_mut()); }"),
 }

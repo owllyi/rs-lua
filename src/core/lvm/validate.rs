@@ -8,7 +8,39 @@ use ChunkError::InvalidOperand;
 /// Only this module can publish a program. A failed load never makes its
 /// root executable. Storage is immutable from publication until GC.
 #[derive(Default)]
-pub(in crate::core) struct Publication(std::cell::Cell<bool>);
+pub(in crate::core) struct Publication(std::cell::Cell<Fetch>);
+
+// Bit zero of the execution mask belongs to hooks. Only a published,
+// immutable program ending in an unconditional return can omit the
+// sequential end test. Other programs retain checked fetch throughout.
+#[repr(u8)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Fetch {
+    Terminated = 0,
+    Checked = 2,
+    #[default]
+    Unpublished = 3,
+}
+
+pub(super) const CHECKED: u8 = Fetch::Checked as u8;
+
+impl Publication {
+    pub(super) fn events(&self) -> u8 {
+        self.0.get() as u8
+    }
+
+    fn publish(&self, flags: u8, code: &[Instruction]) {
+        let terminal = code
+            .last()
+            .is_some_and(|i| matches!(i.op(), OP_RETURN | OP_RETURN0 | OP_RETURN1));
+        self.0
+            .set(if flags & crate::core::lfunc::PF_FIXED == 0 && terminal {
+                Fetch::Terminated
+            } else {
+                Fetch::Checked
+            });
+    }
+}
 
 /// Proof of publication, stored in the unused third word of the Lua arm
 /// of FrameState. Never dereference it: the live closure is the GC root.
@@ -19,10 +51,7 @@ pub(in crate::core) struct Program(*const ());
 impl Program {
     #[inline]
     pub(in crate::core) fn published(proto: &RuntimeProto) -> Option<Self> {
-        proto
-            .publication
-            .0
-            .get()
+        (proto.publication.0.get() != Fetch::Unpublished)
             .then_some(Self(std::ptr::from_ref(proto).cast()))
     }
 
@@ -101,7 +130,7 @@ fn validate(
             validate(&*ptr, Some(p), depth + 1)?;
         }
     }
-    p.publication.0.set(true);
+    p.publication.publish(p.flags, code);
     Ok(())
 }
 
@@ -248,6 +277,24 @@ mod tests {
                 bad.0
             );
         }
+    }
+
+    #[test]
+    fn only_owned_terminal_programs_admit_sequential_fetch() {
+        let publication = Publication::default();
+        assert_ne!(publication.events() & CHECKED, 0);
+        for op in 0..=127 {
+            let words = [abc(op, 0, 0, 0)];
+            publication.publish(0, &words);
+            assert_eq!(
+                publication.events() == 0,
+                matches!(op, OP_RETURN | OP_RETURN0 | OP_RETURN1)
+            );
+            publication.publish(crate::core::lfunc::PF_FIXED, &words);
+            assert_eq!(publication.events(), CHECKED);
+        }
+        publication.publish(0, &[]);
+        assert_eq!(publication.events(), CHECKED);
     }
 
     #[test]
