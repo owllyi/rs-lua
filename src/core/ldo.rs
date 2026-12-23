@@ -227,16 +227,15 @@ impl Target {
         unsafe {
             let cl = v.lua_closure()?;
             let p = &*(*cl).prototype;
-            if p.params > p.slots || p.slots == 0 || p.code.is_empty() {
-                return None;
-            }
-            if p.flags & 3 != 0
-                && (p.flags & 3 == 3
-                    || p.params >= p.slots
-                    || p.code[0].op() != crate::defs::lopcodes::OP_VARARGPREP)
-            {
-                return None;
-            }
+            // validate::executable checks every child before publication.
+            // Header fields remain immutable, including for fixed streams.
+            debug_assert!(p.params <= p.slots && p.slots >= 2 && !p.code.is_empty());
+            debug_assert!(p.flags & 3 != 3);
+            debug_assert!(
+                p.flags & 3 == 0
+                    || (p.params < p.slots
+                        && p.code[0].op() == crate::defs::lopcodes::OP_VARARGPREP)
+            );
             Some(Self {
                 pc: p.code.as_ptr(),
                 slots: p.slots as usize,
@@ -312,11 +311,16 @@ pub(super) unsafe fn prepare_call(
                     target.install(l, ci, dst, (*ci).status | CallInfo::TAIL);
                     return Ok(Call::Lua(ci));
                 }
-                let index = func.offset_from_unsigned((*l).stack.ptr);
-                let ci = successor(l)?;
-                func = (*l).stack.ptr.add(index);
-                if (*func).get().lua_closure() != v.lua_closure() {
-                    continue;
+                // An existing successor is already linked. Only allocating
+                // one can trigger emergency GC and invalidate a stack address.
+                let mut ci = (*(*l).ci).next;
+                if ci.is_null() {
+                    let index = func.offset_from_unsigned((*l).stack.ptr);
+                    ci = successor(l)?;
+                    func = (*l).stack.ptr.add(index);
+                    if (*func).get().lua_closure() != v.lua_closure() {
+                        continue;
+                    }
                 }
                 target.install(l, ci, func, status);
                 return Ok(Call::Lua(ci));
