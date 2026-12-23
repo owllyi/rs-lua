@@ -11,7 +11,7 @@ Run `python3 tools/base_ir.py /path/to/official/luac /path/to/official/lua targe
 |Area|Reference or reason|Required change|State|
 |---|---|---|---|
 |Register certificate|lopcodes.h operands, lvm.c CALL|Remove private certificate at both loaders and VM skip|Removed. Loader and bytecode tests passed|
-|Complete dispatch|lvm.c vmfetch and luaV_execute|One production interpreter. No prefix or leaf executor|Pending|
+|Complete dispatch|lvm.c vmfetch and luaV_execute|One production interpreter. No prefix or leaf executor|Single executor. [85 source mappings](opcodes.md) checked, behavior audit open|
 |Integer-only Proto executor|Public tracing compatibility|Audit public entry and use of stand-alone mode|Removed, see C7|
 |Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Controls pass. Return audit remains|
 |Thread reentry|GC and API lifetimes|Retain safety properties of ea3823c without bringing back the previous VM|Ported. Safety review remains|
@@ -102,3 +102,7 @@ The C API release of f458657 subsequently passed make check-p0, including 35 con
 Removed the debug registry and per-thread hook slot hints, cached _LOADED registry slot, short-name conversion bypass and unused next hint path. Follow ldblib.c hookf, loadlib.c ll_require and ltable.c luaH_next. Kept Lua's array length hint, which is part of luaH_getn. Removed the private 32-tag batch traversal. Strong arrays and weak values now use the same scalar tag walk, preserving the Lua string exception.
 
 The full release matched the 12 frame hosts, five frame scripts, search_edges and package_search. Eight independently compiled hosts matched C output (next, hook_lookup, package, gcweak, generational, gcopen, gcparams and gc_checkpoints).
+
+The full release also passed the 26 reviewed upstream scripts. C API Release at 404708f passed check-p0 including ten million coroutine lifecycles and the eleven targeted Memcheck scenarios listed for C8. These are partial checks. Standalone all.lua, ABI and long runs are separate.
+
+See the [checkpoint report in Chinese](progress-404708f.md) and raw [C8](f458657-ir.txt) and [C9](404708f-ir.txt) measurements. Rebuilding C8 in isolation reproduced all four C9 spans (203, 126, 79, 56). Of the 24 additional instructions since C7, 19 appeared in GETUPVAL by C8. The table changes had no observable effect on those four spans. Neither workload measures typical table operations.

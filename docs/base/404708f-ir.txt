@@ -1,0 +1,25 @@
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host C 50f4cf3d97326dbb6161c660da064b8b47d8c3d491cb9c374d9088675dafffb3
+batch 1 {(4, 1000): 1652559, (4, 11000): 12559845, (8, 1000): 2412340, (8, 11000): 20641879} Ir/layer 183.056325
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual 0.056325
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+batch 2 {(4, 1000): 1649928, (4, 11000): 12562432, (8, 1000): 2412282, (8, 11000): 20639738} Ir/layer 182.8738
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual -0.1262
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+host lua 232fddb598370dbb14efaf218df63d20bd6ab2c1d75244acfba5689aa80d5295
+batch 1 {(4, 1000): 3801194, (4, 11000): 33928232, (8, 1000): 5679082, (8, 11000): 54367024} Ir/layer 464.0226
+class {'move_address': 195.0, 'other': 73.0, 'compare': 70.0, 'conditional': 63.0, 'stack': 51.0, 'transfer': 12.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 403.0, 'rs_lua::core::ldo::luaD_precall_lua': 61.0}
+residual 0.0226
+paths including next dispatch {'MOVE': 56, 'RETURN1': 126, 'CALL': 203, 'GETUPVAL': 79}
+batch 2 {(4, 1000): 3797291, (4, 11000): 33927818, (8, 1000): 5679755, (8, 11000): 54368953} Ir/layer 463.966775
+class {'move_address': 195.0, 'other': 73.0, 'compare': 70.0, 'conditional': 63.0, 'stack': 51.0, 'transfer': 12.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 403.0, 'rs_lua::core::ldo::luaD_precall_lua': 61.0}
+residual -0.033225
+paths including next dispatch {'MOVE': 56, 'RETURN1': 126, 'CALL': 203, 'GETUPVAL': 79}
