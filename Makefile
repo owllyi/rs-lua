@@ -912,10 +912,15 @@ check-native-route:
 	$(CC) $(HOST_FLAGS) tests/native_route/identity.c target/native-release/librs_lua.a $(LDLIBS) -o target/native-route/identity
 	target/native-route/identity
 
+# Catch core dependencies on items gated behind either public API.
+.PHONY: check-core-only
+check-core-only:
+	CC=false AR=false $(CARGO) check --locked --no-default-features --lib
+
 # Independent of 'build' and the C reference. Keep the artifact under test
 # separate so a simultaneous dual build cannot replace the rlib.
 .PHONY: check-native-only
-check-native-only:
+check-native-only: check-core-only
 	CC=false AR=false $(CARGO) build --locked --profile native-release --target-dir target/native-only --no-default-features --features rust-api --lib --example native_stream
 	target/native-only/native-release/examples/native_stream
 	ar t target/native-only/native-release/librs_lua.rlib >target/native-only/members.txt

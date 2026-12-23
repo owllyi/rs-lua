@@ -55,3 +55,17 @@ class {'move_address': 163.0, 'other': 84.0, 'conditional': 81.0, 'compare': 80.
 function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 363.0, 'rs_lua::core::ldo::prepare_call': 114.0, 'rs_lua::core::ldo::reserve': 26.0}
 residual 0.06245
 ```
+
+## Linux 接口隔离复测 · 2610601
+
+9df63e2 在无默认特性时编译失败，validate.rs 遍历子原型需要 ChildProto::proto，但该方法仅在测试或启用 API 时存在。2610601 移除这一内部方法的条件编译，未改变可见性和对象布局。Makefile 新增 check-core-only 并接入 check-native-only。新入口已独立执行通过，未重跑整个 Makefile 的 check-native-only 目标。
+
+Rust 1.100.1，Linux，离线锁定依赖。每种模式清除独立测试目录的 dev 构建缓存后运行 cargo test --locked --offline --no-fail-fast，测试线程数为 1。默认模式将 CC 指向不存在的编译器。以下为分模式执行次数，重复用例按模式分别计数。
+
+| 模式 | 常规通过 | 失败 | 单独补跑并通过 |
+|---|---:|---:|---:|
+| 默认 Rust API | 149 | 0 | 1 |
+| --no-default-features --features c-api | 55 | 0 | 0 |
+| --no-default-features --features full | 147 | 0 | 1 |
+
+两项补跑均为 native_bytecode 的 official_binary_exchange，LUA_SRC 指向官方 5.5.1 构建目录。默认 Rust API 另在 CC=false、AR=false 下运行 native_stream，返回 (3, 121, 1)。dev rlib 未发现 protect.o 或以 lua_、luaL_、luaopen_、rs_ 开头的全局定义。无接口 cargo check 仍有 45 条警告。以上不包含完整 C 宿主矩阵、Windows 或长测。
