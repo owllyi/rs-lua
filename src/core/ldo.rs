@@ -274,11 +274,23 @@ impl Target {
 /// Normal and tail calls share target resolution. For a tail call delta
 /// identifies the hidden argument displacement of the outgoing frame.
 /// The caller supplies a live function slot below top, and saves next PC.
-pub(super) unsafe fn prepare_call(
+pub(super) unsafe fn prepare_call(l: *mut lua_State, func: StkId, wanted: i32) -> VmResult<Call> {
+    unsafe { prepare::<false>(l, func, wanted, 0) }
+}
+
+pub(super) unsafe fn prepare_tailcall(
+    l: *mut lua_State,
+    func: StkId,
+    delta: usize,
+) -> VmResult<Call> {
+    unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
+}
+
+unsafe fn prepare<const TAIL: bool>(
     l: *mut lua_State,
     mut func: StkId,
     wanted: i32,
-    tail: Option<usize>,
+    delta: usize,
 ) -> VmResult<Call> {
     if !(LUA_MULTRET..=250).contains(&wanted) {
         return Err(LUA_ERRRUN);
@@ -291,9 +303,8 @@ pub(super) unsafe fn prepare_call(
             }
             let v = (*func).get();
             if let Some(target) = Target::get(v) {
-                let delta = tail.unwrap_or(0);
                 func = reserve(l, func, target.slots.saturating_sub(delta))?;
-                if let Some(delta) = tail {
+                if TAIL {
                     let ci = (*l).ci;
                     let orig = (*ci).func.ptr;
                     if delta > orig.offset_from_unsigned((*l).stack.ptr) || func <= orig {
@@ -391,7 +402,7 @@ unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<(
         if top <= func || nargs >= top.offset_from_unsigned(func) - 1 {
             return Err(LUA_ERRRUN);
         }
-        match prepare_call(l, top.sub(nargs + 1), wanted, None)? {
+        match prepare_call(l, top.sub(nargs + 1), wanted)? {
             Call::Host(_) => Ok(()),
             Call::Lua(ci) => {
                 (*ci).status |= CallInfo::FRESH;

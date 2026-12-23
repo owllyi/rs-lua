@@ -113,3 +113,8 @@ fn numeric_for_reports_metatable_type_name() -> Result<()> {
         "#,
     )
 }
+
+#[test]
+fn tail_calls_preserve_result_arity_and_yielded_arguments() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_tail_results.lua"))
+}

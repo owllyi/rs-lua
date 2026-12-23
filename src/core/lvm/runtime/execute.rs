@@ -378,44 +378,49 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             trap = (*ci).state.lua.trap;
                         }
                     }
-                    OP_CALL | OP_TAILCALL => {
-                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
+                    OP_CALL => {
+                        let (a, b, c) = (i.a(), i.b(), i.c());
                         let func = reg!(a);
                         if b != 0 {
                             check(a + b <= slots)?;
                             (*l).top.ptr = func.add(b);
                         }
-                        // prepare_call checks the dynamic top before reading func.
+                        check(c == 0 || a + c - 1 <= slots)?;
                         save!();
-                        let tail = if op == OP_TAILCALL {
-                            if k {
-                                lfunc::close_upvalues(l, base);
-                            }
-                            check(ldo::can_replace(l, base))?;
-                            Some(displacement(l, ci, c)?)
-                        } else {
-                            check(c == 0 || a + c - 1 <= slots)?;
-                            None
-                        };
-                        let wanted = if tail.is_some() {
-                            LUA_MULTRET
-                        } else {
-                            c as i32 - 1
-                        };
-                        match ldo::prepare_call(l, func, wanted, tail)? {
+                        match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(next) => {
                                 ci = next;
                                 debug_assert_eq!(ci, (*l).ci);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
+                            Call::Host(_) => refresh!(),
+                        }
+                    }
+                    OP_TAILCALL => {
+                        let (a, b) = (i.a(), i.b());
+                        let func = reg!(a);
+                        if b != 0 {
+                            check(a + b <= slots)?;
+                            (*l).top.ptr = func.add(b);
+                        }
+                        check((*l).top.ptr > func)?;
+                        save!();
+                        if i.0 & 0x8000 != 0 {
+                            lfunc::close_upvalues(l, base);
+                        }
+                        check(ldo::can_replace(l, base))?;
+                        let delta = displacement(l, ci, i.c())?;
+                        match ldo::prepare_tailcall(l, func, delta)? {
+                            Call::Lua(next) => {
+                                debug_assert_eq!(ci, next);
+                                trap = (*l).hookmask;
+                                continue 'frame;
+                            }
                             Call::Host(n) => {
-                                if let Some(delta) = tail {
-                                    (*ci).func.ptr = (*ci).func.ptr.sub(delta);
-                                    ldo::poscall(l, ci, n)?;
-                                    leave!();
-                                }
-                                refresh!();
+                                (*ci).func.ptr = (*ci).func.ptr.sub(delta);
+                                ldo::poscall(l, ci, n)?;
+                                leave!();
                             }
                         }
                     }
