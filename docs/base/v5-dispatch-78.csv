@@ -1,0 +1,16 @@
+host,opcode,compare,conditional,transfer,stack,move_address,other,total
+jump,MOVE,1,1,1,0,10,8,21
+jump,RETURN1,4,5,2,2,23,7,43
+jump,CALL,8,9,4,15,40,21,97
+jump,GETUPVAL,1,1,1,1,12,6,22
+jump,ALL,14,16,8,18,85,42,183
+switch,MOVE,2,2,3,0,12,8,27
+switch,RETURN1,6,7,2,5,23,8,51
+switch,CALL,10,11,4,17,39,23,104
+switch,GETUPVAL,2,2,3,1,14,6,28
+switch,ALL,20,22,12,23,88,45,210
+v5,MOVE,5,5,2,2,13,10,37
+v5,RETURN1,21,21,1,13,32,18,106
+v5,CALL,27,25,5,37,55,35,184
+v5,GETUPVAL,6,6,2,3,16,9,42
+v5,ALL,59,57,10,55,116,72,369

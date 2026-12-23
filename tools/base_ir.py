@@ -61,6 +61,22 @@ def disassemble(host):
     return result
 
 
+def instruction_class(op, args):
+    if op in ("cmp", "test"):
+        kind = "compare"
+    elif op.startswith("j") and op != "jmp":
+        kind = "conditional"
+    elif op in ("jmp", "call", "ret"):
+        kind = "transfer"
+    elif op in ("push", "pop") or ("[rsp" in args and op != "lea"):
+        kind = "stack"
+    elif op.startswith("mov") or op == "lea":
+        kind = "move_address"
+    else:
+        kind = "other"
+    return kind
+
+
 def breakdown(costs, instructions):
     """Group recurring addresses, counting each instruction exactly once."""
     classes, functions = Counter(), Counter()
@@ -70,18 +86,7 @@ def breakdown(costs, instructions):
         if address not in instructions:
             raise ValueError(f"Unmapped recurring address {address:#x}")
         name, op, args = instructions[address]
-        if op in ("cmp", "test"):
-            kind = "compare"
-        elif op.startswith("j") and op != "jmp":
-            kind = "conditional"
-        elif op in ("jmp", "call", "ret"):
-            kind = "transfer"
-        elif op in ("push", "pop") or ("[rsp" in args and op != "lea"):
-            kind = "stack"
-        elif op.startswith("mov") or op == "lea":
-            kind = "move_address"
-        else:
-            kind = "other"
+        kind = instruction_class(op, args)
         classes[kind] += delta
         functions[name] += delta
     for label, counter in [("class", classes), ("function", functions)]:
