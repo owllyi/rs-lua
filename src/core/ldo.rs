@@ -7,30 +7,68 @@ use std::{ffi::c_int, mem::MaybeUninit};
 /// Every object they own remains rooted below the current stack top.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct CallInfo {
-    pub func: usize,
-    pub base: usize,
-    // Bound bytecode registers independently of temporary space granted to
-    // a suspended hook or active C function. Both are stack indices,
-    // bounded by ERROR_STACK_SIZE.
-    pub limit: u32,
+    // Indices are bounded by the stack limit or prototype code length.
+    // Only offsets survive a relocating allocation.
+    func: u32,
+    base: u32,
+    pc: u32,
     pub grant_top: u32,
-    pub pc: usize,
-    pub wanted: c_int,
-    // Lua CallInfo.u2.nres, live while __close can yield.
+    // Lua CallInfo.u2.nres remains live while __close can yield.
     pub nres: u32,
+    // Lua's maxstacksize, zero for a host frame. The register limit
+    // moves with base during VARARGPREP. Grants remain independent.
+    slots: u8,
+    // OP_CALL C field. The separate host activation owns API result counts.
+    results: u8,
     pub tail: bool,
     pub extraargs: u8,
 }
 
+const _: () = assert!(super::lstate::LUAI_MAXSTACK + 1024 < u32::MAX as usize);
+
 impl CallInfo {
+    pub(super) fn host(func: usize, extraargs: u8) -> Self {
+        Self {
+            func: func as u32,
+            base: (func + 1) as u32,
+            extraargs,
+            ..Self::default()
+        }
+    }
+    pub(crate) fn func(&self) -> usize {
+        self.func as usize
+    }
+    pub(crate) fn base(&self) -> usize {
+        self.base as usize
+    }
+    pub(super) fn set_base(&mut self, base: usize) {
+        self.base = u32::try_from(base).expect("stack offset");
+    }
+    pub(crate) fn pc(&self) -> usize {
+        self.pc as usize
+    }
+    pub(super) fn set_pc(&mut self, pc: usize) {
+        self.pc = u32::try_from(pc).expect("prototype offset");
+    }
+    pub(super) fn wanted(&self) -> c_int {
+        c_int::from(self.results) - 1
+    }
+    pub(crate) fn limit(&self) -> usize {
+        if self.slots == 0 {
+            0
+        } else {
+            self.base() + usize::from(self.slots)
+        }
+    }
+
     pub(super) fn reserved_top(&self) -> usize {
-        self.limit.max(self.grant_top) as usize
+        self.limit().max(self.grant_top as usize)
     }
 
     pub(super) fn visible_top(&self) -> usize {
         // A C frame's spare capacity is not part of its arguments or
         // results. A hook may only expose the registers of a Lua frame.
-        if self.limit == 0 {
+        if self.slots == 0 {
             0
         } else {
             self.reserved_top()
@@ -452,7 +490,7 @@ pub(crate) unsafe fn luaD_callnoyield(l: *mut lua_State, nargs: c_int, wanted: c
 pub(crate) unsafe fn luaD_call(l: *mut lua_State, nargs: c_int, wanted: c_int) -> c_int {
     // The VM and the return-time close path can both be resumed.
     let s = unsafe { &mut *l };
-    if s.co.active() && s.calls.frame().limit == 0 && !s.closing() {
+    if s.co.active() && s.calls.frame().limit() == 0 && !s.closing() {
         return unsafe { luaD_callnoyield(l, nargs, wanted) };
     }
     unsafe { luaD_ccall(l, nargs, wanted) }
@@ -634,7 +672,7 @@ pub(super) unsafe fn finish_call(
     } = activation;
     let (base, func) = (base as usize, func as usize);
     if let Ok(count) = result
-        && unsafe { (*l).calls.frame().limit == 0 }
+        && unsafe { (*l).calls.frame().limit() == 0 }
     {
         result = unsafe { finish_c(l, func, count) };
     }
@@ -758,20 +796,20 @@ pub(super) fn luaD_precall_lua(
     s: &mut lua_State,
     func: usize,
     layout: super::ltm::FrameLayout,
-    results: Option<c_int>,
+    results: Option<u8>,
     extraargs: u8,
 ) -> Result<(), c_int> {
     use super::lvm::runtime::{bad, memory};
     let base = func + 1;
-    if layout.params > layout.slots || s.top < base {
+    if layout.slots == 0 || layout.params > layout.slots || s.top < base {
         return Err(bad(s));
     }
     s.check_stack(layout.slots as usize)?;
     let ci = CallInfo {
-        func,
-        base,
-        limit: (base + layout.slots as usize) as u32,
-        wanted: results.unwrap_or_else(|| s.calls.frame().wanted),
+        func: func as u32,
+        base: base as u32,
+        slots: layout.slots,
+        results: results.unwrap_or(0),
         extraargs,
         ..CallInfo::default()
     };
@@ -797,30 +835,35 @@ pub(super) fn luaD_pretailcall(
 ) -> Result<(), c_int> {
     use super::lvm::runtime::bad;
     let ci = s.calls.frame();
-    let base = ci.func + 1;
-    if layout.params > layout.slots || from >= s.top || from < ci.base || base > ci.base {
+    let base = ci.func() + 1;
+    if layout.slots == 0
+        || layout.params > layout.slots
+        || from >= s.top
+        || from < ci.base()
+        || base > ci.base()
+    {
         return Err(bad(s));
     }
     // C computes a signed fsize - delta. The hidden vararg displacement
     // may already cover the new frame, even for a very small callee.
-    let delta = ci.base - base;
+    let delta = ci.base() - base;
     let slots = layout.slots as usize;
     if slots >= delta {
         s.check_stack(slots - delta)?;
     }
     let width = s.top - from;
     for j in 0..width {
-        s.put(ci.func + j, s.slot(from + j));
+        s.put(ci.func() + j, s.slot(from + j));
     }
-    s.top = ci.func + width;
+    s.top = ci.func() + width;
     while s.top < base + layout.params as usize {
         s.push(TValue::NIL);
     }
     *s.calls.ci() = CallInfo {
         func: ci.func,
-        base,
-        limit: (base + slots) as u32,
-        wanted: ci.wanted,
+        base: base as u32,
+        slots: layout.slots,
+        results: ci.results,
         tail: true,
         extraargs: ci.extraargs,
         ..CallInfo::default()

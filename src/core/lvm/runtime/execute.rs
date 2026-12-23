@@ -14,11 +14,11 @@ pub(crate) unsafe fn luaV_execute(
     let s = unsafe { &mut *l };
     let stop = s.calls.len();
     let ci = s.calls.frame();
-    debug_assert_eq!(s.top, ci.func + 1 + nargs);
+    debug_assert_eq!(s.top, ci.func() + 1 + nargs);
     let cl = f.lua_closure().ok_or_else(|| bad(s))?;
     // SAFETY: the function slot roots the prototype through this read.
     let layout = FrameLayout::from(unsafe { &*(*cl).prototype });
-    luaD_precall_lua(s, ci.func, layout, None, ci.extraargs)?;
+    luaD_precall_lua(s, ci.func(), layout, None, ci.extraargs)?;
     unsafe { run(l, stop, false, true) }
 }
 
@@ -44,18 +44,18 @@ fn branch(
 pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize, c_int> {
     let s = unsafe { &mut *l };
     let ci = s.calls.frame();
-    let cl = s.slot(ci.base - 1).lua_closure().ok_or_else(|| bad(s))?;
+    let cl = s.slot(ci.base() - 1).lua_closure().ok_or_else(|| bad(s))?;
     let p = unsafe { (*cl).prototype };
-    let at = ci.pc.checked_sub(1).ok_or_else(|| bad(s))?;
+    let at = ci.pc().checked_sub(1).ok_or_else(|| bad(s))?;
     let w = *unsafe { (&*p).code.get(at) }.ok_or_else(|| bad(s))?;
-    let a = ci.base + w.a();
+    let a = ci.base() + w.a();
     let hook = s.co.hook_yield;
-    let mut next = ci.pc;
+    let mut next = ci.pc();
     if hook {
         s.co.hook_yield = false;
         s.hooks.resume_hook();
         if !lhooks::uses_top(w) {
-            s.top = s.top.min(ci.limit as usize)
+            s.top = s.top.min(ci.limit())
         }
         next = at;
     } else {
@@ -86,11 +86,11 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
             | OP_LEN | OP_MMBIN | OP_MMBINI | OP_MMBINK => {
                 let dest = if matches!(w.op(), OP_MMBIN | OP_MMBINI | OP_MMBINK) {
                     let prev = at.checked_sub(1).ok_or_else(|| bad(s))?;
-                    ci.base + unsafe { (&*p).code.get(prev) }.ok_or_else(|| bad(s))?.a()
+                    ci.base() + unsafe { (&*p).code.get(prev) }.ok_or_else(|| bad(s))?.a()
                 } else {
                     a
                 };
-                if dest >= ci.limit as usize || s.top == 0 {
+                if dest >= ci.limit() || s.top == 0 {
                     return Err(bad(s));
                 }
                 s.top -= 1;
@@ -100,14 +100,14 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
         }
     }
     unsafe {
-        (*l).calls.ci().pc = next;
+        (*l).calls.ci().set_pc(next);
         run(l, stop, hook && (*l).hooks.tracing(), false)
     }
 }
 
 #[cold]
 fn invalid(s: &mut lua_State, pc: usize) -> c_int {
-    s.calls.ci().pc = pc;
+    s.calls.ci().set_pc(pc);
     bad(s)
 }
 
@@ -163,20 +163,20 @@ unsafe fn run(
     'frame: loop {
         let s = unsafe { &mut *l };
         let ci = s.calls.frame();
-        s.base = ci.base;
-        let (base, limit, mut pc) = (ci.base, ci.limit as usize, ci.pc);
+        s.base = ci.base();
+        let (base, limit, mut pc) = (ci.base(), ci.limit(), ci.pc());
         let cl = s.slot(base - 1).lua_closure().ok_or_else(|| bad(s))?;
         // SAFETY: the frame roots the closure. Only offsets survive hooks.
         let p = unsafe { (*cl).prototype };
         if startfunc && s.hooks.enabled() && unsafe { (*p).flags } & (PF_VAHID | PF_VATAB) == 0 {
             unsafe { lhooks::tracecall(l, p)? };
-            unsafe { (*l).calls.ci().pc = 0 };
+            unsafe { (*l).calls.ci().set_pc(0) };
         }
         startfunc = false;
         loop {
             let s = unsafe { &mut *l };
             if crate::CLI_INTERRUPT.load(Relaxed) && crate::CLI_INTERRUPT.swap(false, Relaxed) {
-                s.calls.ci().pc = pc;
+                s.calls.ci().set_pc(pc);
                 return Err(error(s, b"interrupted!"));
             }
             let Some(&i) = (unsafe { (&*p).code.get(pc) }) else {
@@ -202,7 +202,7 @@ unsafe fn run(
             // previous instruction's live top. Calls set their own top.
             macro_rules! savepc {
                 () => {
-                    s.calls.ci().pc = pc
+                    s.calls.ci().set_pc(pc)
                 };
             }
             macro_rules! savestate {
@@ -562,21 +562,21 @@ unsafe fn run(
                 }
                 OP_VARARGPREP if pc == 1 && unsafe { (*p).flags } & (PF_VATAB | PF_VAHID) != 0 => {
                     savepc!();
-                    let func = s.calls.frame().func;
+                    let func = s.calls.frame().func();
                     let (at, end) = luaT_adjustvarargs(s, func, FrameLayout::from(unsafe { &*p }))?;
                     let active = s.calls.ci();
-                    active.base = at;
-                    active.limit = end as u32;
+                    active.set_base(at);
+                    debug_assert_eq!(active.limit(), end);
                     if s.hooks.enabled() {
                         unsafe { lhooks::tracecall(l, p)? }
                     }
-                    unsafe { (*l).calls.ci().pc = pc };
+                    unsafe { (*l).calls.ci().set_pc(pc) };
                     continue 'frame;
                 }
                 OP_VARARG | OP_GETVARG => {
                     savestate!();
                     let flags = unsafe { (*p).flags };
-                    let first = s.calls.frame().func + 1 + unsafe { (*p).params as usize };
+                    let first = s.calls.frame().func() + 1 + unsafe { (*p).params as usize };
                     let n = base.saturating_sub(first + 1);
                     if op == OP_GETVARG {
                         if flags & PF_VAHID == 0 {
@@ -625,7 +625,7 @@ unsafe fn run(
                     if let Some(next) = callee.lua_closure() {
                         // SAFETY: the callee is rooted at a. Copy before reserve.
                         let layout = FrameLayout::from(unsafe { &*(*next).prototype });
-                        luaD_precall_lua(s, a, layout, Some(results), extra)?;
+                        luaD_precall_lua(s, a, layout, Some(c as u8), extra)?;
                         startfunc = true;
                         continue 'frame;
                     }
@@ -677,8 +677,8 @@ unsafe fn run(
                         return Ok(0);
                     }
                     let ci = s.calls.frame();
-                    s.top = ci.func;
-                    for _ in 0..ci.wanted {
+                    s.top = ci.func();
+                    for _ in 0..ci.wanted() {
                         s.push(TValue::NIL)
                     }
                     s.calls.pop_frame();
@@ -690,11 +690,11 @@ unsafe fn run(
                         return Ok(1);
                     }
                     let ci = s.calls.frame();
-                    s.top = ci.func;
-                    if ci.wanted != 0 {
-                        s.put(ci.func, s.slot(a));
+                    s.top = ci.func();
+                    if ci.wanted() != 0 {
+                        s.put(ci.func(), s.slot(a));
                         s.top += 1;
-                        for _ in 1..ci.wanted {
+                        for _ in 1..ci.wanted() {
                             s.push(TValue::NIL)
                         }
                     }
@@ -732,16 +732,16 @@ unsafe fn poscall(
     let base = s.base;
     if s.tbclist() >= base {
         let ci = s.calls.ci();
-        ci.pc = pc;
+        ci.set_pc(pc);
         ci.nres = n as u32;
-        s.top = s.top.max(ci.limit as usize);
+        s.top = s.top.max(ci.limit());
         unsafe { crate::core::lfunc::luaF_close(l, base, LUA_OK)? }
     } else if !s.openupval.is_null() {
         s.luaF_closeupval(base)
     }
     let s = unsafe { &mut *l };
     if s.hooks.returns() {
-        s.calls.ci().pc = pc;
+        s.calls.ci().set_pc(pc);
         s.top = first + n;
         unsafe { lhooks::on_return(l, first, n)? }
     }
@@ -751,7 +751,7 @@ unsafe fn poscall(
         return Ok(Some(n));
     }
     let ci = s.calls.frame();
-    moveresults(s, ci.func, n, ci.wanted);
+    moveresults(s, ci.func(), n, ci.wanted());
     s.calls.pop_frame();
     lhooks::returning(s);
     Ok(None)

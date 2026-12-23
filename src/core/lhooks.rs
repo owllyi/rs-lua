@@ -72,7 +72,7 @@ impl lua_Debug {
 
     pub(crate) fn function(&self, s: &lua_State) -> Option<TValue> {
         let frame = frame_at(s, self.i_ci.addr().checked_sub(1)?)?;
-        Some(s.slot(frame.base - 1))
+        Some(s.slot(frame.base() - 1))
     }
 
     /// Use the status-returning implementation directly. The C wrapper
@@ -148,7 +148,7 @@ impl Hooks {
     }
 
     pub(super) fn in_lua_hook(&self, level: usize, ci: CallInfo) -> bool {
-        ci.limit != 0 && self.active.is_some_and(|a| a.frame() == level)
+        ci.limit() != 0 && self.active.is_some_and(|a| a.frame() == level)
     }
     /// An unprotected hook failure disables dispatch even after a thread
     /// reset. The abandoned frame must not match a new frame at this depth.
@@ -159,7 +159,7 @@ impl Hooks {
     }
 
     pub(super) fn extend_top(&mut self, top: usize, ci: &mut CallInfo) {
-        if self.active.is_none() && ci.limit != 0 {
+        if self.active.is_none() && ci.limit() != 0 {
             // The allocator enforces LUAI_MAXSTACK plus emergency space.
             let top = u32::try_from(top).expect("stack indices fit u32");
             ci.grant_top = ci.grant_top.max(top);
@@ -242,14 +242,9 @@ impl Checkpoint {
 }
 #[inline]
 pub(super) fn enter(s: &mut lua_State, func: usize, extraargs: u8) -> Option<Checkpoint> {
-    let nested = s.calls.frame().base != 0;
+    let nested = s.calls.frame().base() != 0;
     let saved = Checkpoint(s.calls.len() as u32 | if nested { Checkpoint::NESTED } else { 0 });
-    let ci = CallInfo {
-        func,
-        base: func + 1,
-        extraargs,
-        ..Default::default()
-    };
+    let ci = CallInfo::host(func, extraargs);
     if nested {
         s.next_ci(ci)?;
     } else {
@@ -271,8 +266,8 @@ pub(super) fn restore(s: &mut lua_State, frame: CallInfo) {
 }
 #[inline]
 pub(super) fn returning(s: &mut lua_State) {
-    if s.hooks.enabled() && s.calls.frame().limit != 0 {
-        s.hooks.reset_line(s.calls.frame().pc.saturating_sub(1));
+    if s.hooks.enabled() && s.calls.frame().limit() != 0 {
+        s.hooks.reset_line(s.calls.frame().pc().saturating_sub(1));
     }
 }
 
@@ -374,11 +369,11 @@ pub(super) unsafe fn call_c(
 #[cold]
 pub(super) unsafe fn tracecall(l: *mut lua_State, p: *const RuntimeProto) -> Result<(), c_int> {
     let s = unsafe { &mut *l };
-    let CallInfo { limit, tail, .. } = s.calls.frame();
-    let limit = limit as usize;
+    let ci = s.calls.frame();
+    let (limit, tail) = (ci.limit(), ci.tail);
     if s.hooks.enabled() {
         let start = usize::from(is_vararg(unsafe { &*p }));
-        s.calls.ci().pc = start + 1;
+        s.calls.ci().set_pc(start + 1);
         s.hooks.reset_line(start);
         if s.hooks.calls() {
             let event = if tail { TAILCALL } else { CALL };
@@ -392,7 +387,7 @@ pub(super) unsafe fn tracecall(l: *mut lua_State, p: *const RuntimeProto) -> Res
 
 #[cold]
 pub(super) unsafe fn on_return(l: *mut lua_State, first: usize, count: usize) -> Result<(), c_int> {
-    let base = unsafe { (*l).calls.frame().base as usize };
+    let base = unsafe { (*l).calls.frame().base() };
     unsafe { dispatch(l, RET, -1, first + 1 - base, count) }
 }
 
@@ -497,7 +492,7 @@ pub(super) unsafe fn trace(
     // luaG_traceexec publishes ci->top for instructions without an
     // open input, even when extra arguments extend beyond the frame.
     let s = unsafe { &mut *l };
-    s.calls.ci().pc = pc + 1;
+    s.calls.ci().set_pc(pc + 1);
     if !uses_top(instruction) {
         s.top = s.calls.frame().visible_top();
     }
@@ -531,7 +526,7 @@ pub(super) unsafe fn trace(
 
 fn frame_at(s: &lua_State, index: usize) -> Option<CallInfo> {
     if index == s.calls.len() {
-        (s.calls.frame().base != 0).then_some(s.calls.frame())
+        (s.calls.frame().base() != 0).then_some(s.calls.frame())
     } else {
         s.calls.get(index)
     }
@@ -570,21 +565,21 @@ fn local_name(p: &RuntimeProto, pc: usize, n: usize) -> Option<Str> {
 
 fn local_slot(s: &lua_State, index: usize, n: c_int) -> Option<(Str, usize)> {
     let ci = frame_at(s, index)?;
-    let p = prototype(s.slot(ci.base - 1)).map(|p| unsafe { &*p });
+    let p = prototype(s.slot(ci.base() - 1)).map(|p| unsafe { &*p });
     if n < 0 {
         let p = p.filter(|p| p.flags & PF_VAHID != 0)?;
-        let first = ci.func + 1 + usize::from(p.params);
+        let first = ci.func() + 1 + usize::from(p.params);
         let pos = first + n.unsigned_abs() as usize - 1;
-        return (pos < ci.base - 1).then_some((c"(vararg)".as_ptr(), pos));
+        return (pos < ci.base() - 1).then_some((c"(vararg)".as_ptr(), pos));
     }
     let offset = (n as usize).checked_sub(1)?;
-    let limit = frame_at(s, index + 1).map_or(s.top, |next| next.base - 1);
-    let pos = ci.base + offset;
+    let limit = frame_at(s, index + 1).map_or(s.top, |next| next.base() - 1);
+    let pos = ci.base() + offset;
     if pos >= limit {
         return None;
     }
     let name = if let Some(p) = p {
-        local_name(p, ci.pc.saturating_sub(1), n as usize).unwrap_or(c"(temporary)".as_ptr())
+        local_name(p, ci.pc().saturating_sub(1), n as usize).unwrap_or(c"(temporary)".as_ptr())
     } else {
         c"(C temporary)".as_ptr()
     };
@@ -726,7 +721,7 @@ fn call_name(s: &lua_State, index: usize, ci: CallInfo) -> Option<Name> {
     if ci.tail {
         return None;
     }
-    if ci.func == s.hooks.finalizer as usize && ci.func != 0 {
+    if ci.func() == s.hooks.finalizer as usize && ci.func() != 0 {
         return Some((c"metamethod", c"__gc".as_ptr()));
     }
     invoked_name(s, index.checked_sub(1)?)
@@ -737,8 +732,8 @@ fn invoked_name(s: &lua_State, caller: usize) -> Option<Name> {
         return Some((c"hook", c"?".as_ptr()));
     }
     let parent = frame_at(s, caller)?;
-    let p = unsafe { &*prototype(s.slot(parent.base - 1))? };
-    let pc = parent.pc.checked_sub(1)?;
+    let p = unsafe { &*prototype(s.slot(parent.base() - 1))? };
+    let pc = parent.pc().checked_sub(1)?;
     let i = *p.code.get(pc)?;
     let tm = match i.op() {
         OP_CALL | OP_TAILCALL => return object_name(p, pc, i.a()),
@@ -776,14 +771,14 @@ impl lua_State {
     fn operand_name(&self, which: Operand) -> Option<Name> {
         use Operand::*;
         let ci = self.calls.frame();
-        if ci.limit == 0 {
+        if ci.limit() == 0 {
             return None;
         }
         if matches!(which, Call) {
             return invoked_name(self, self.calls.len());
         }
-        let p = unsafe { &*prototype(self.slot(ci.base - 1))? };
-        let pc = ci.pc.checked_sub(1)?;
+        let p = unsafe { &*prototype(self.slot(ci.base() - 1))? };
+        let pc = ci.pc().checked_sub(1)?;
         let i = *p.code.get(pc)?;
         let reg = match (which, i.op()) {
             (Index, OP_GETTABUP) => return Some((c"upvalue", upvalue_name(p, i.b()))),
@@ -803,7 +798,7 @@ impl lua_State {
             }
             (Left | Right, OP_CONCAT) => {
                 let offset = if matches!(which, Left) { 2 } else { 1 };
-                self.top.checked_sub(ci.base + offset)?
+                self.top.checked_sub(ci.base() + offset)?
             }
             _ => return None,
         };
@@ -943,7 +938,7 @@ unsafe fn rs_getinfo_impl(
         let Some(ci) = frame_at(s, index) else {
             return LUA_OK;
         };
-        (Some((index, ci)), s.slot(ci.base - 1))
+        (Some((index, ci)), s.slot(ci.base() - 1))
     };
     let p = prototype(f).map(|p| unsafe { &*p });
     let mut valid = true;
@@ -957,7 +952,7 @@ unsafe fn rs_getinfo_impl(
                 b'l' => {
                     (*ar).currentline = active
                         .zip(p)
-                        .map_or(-1, |((_, ci), p)| line_at(p, ci.pc.saturating_sub(1)))
+                        .map_or(-1, |((_, ci), p)| line_at(p, ci.pc().saturating_sub(1)))
                 }
                 b'n' => {
                     let (kind, name) = active
@@ -1022,8 +1017,8 @@ impl lua_State {
     pub(crate) fn caller_location(&self, level: c_int) -> Option<([u8; IDSIZE], c_int)> {
         let index = self.calls.len().checked_sub(usize::try_from(level).ok()?)?;
         let ci = frame_at(self, index)?;
-        let p = unsafe { &*prototype(self.slot(ci.base - 1))? };
-        let line = line_at(p, ci.pc.saturating_sub(1));
+        let p = unsafe { &*prototype(self.slot(ci.base() - 1))? };
+        let line = line_at(p, ci.pc().saturating_sub(1));
         if line <= 0 {
             return None;
         }

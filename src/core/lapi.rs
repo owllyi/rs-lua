@@ -189,7 +189,7 @@ pub(crate) fn api_raw_put(
         // Preserve the bytecode location when the assignment was a VM
         // instruction. The failed operation will never touch the table again.
         #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        if s.calls.frame().limit != 0 {
+        if s.calls.frame().limit() != 0 {
             return Err(super::lvm::runtime::error(s, reason));
         }
         // A forwarded table may be reachable only through a weak reference.

@@ -254,7 +254,7 @@ impl lua_State {
                 self.hooks.extend_top(top, self.calls.ci());
             }
             let frame = self.calls.ci();
-            if frame.base != 0 && frame.limit == 0 {
+            if frame.base() != 0 && frame.limit() == 0 {
                 // An active C caller owns this grant, including reservations
                 // in the emergency stack. Save it with the caller across
                 // nested calls and discard it when the caller unwinds.
@@ -362,7 +362,7 @@ impl lua_State {
         {
             keep = keep
                 .max(frame.reserved_top())
-                .max(frame.base + LUA_MINSTACK);
+                .max(frame.base() + LUA_MINSTACK);
         }
         // Keep a spare slot when possible. A grant at the exact ceiling
         // must survive even when the physical emergency reserve is released.
@@ -781,9 +781,9 @@ impl lua_State {
             .filter_map(|i| self.calls.get(i))
             .chain(std::iter::once(self.calls.frame()))
             .all(|frame| {
-                frame.base <= self.capacity() + EXTRA_STACK
+                frame.base() <= self.capacity() + EXTRA_STACK
                     && frame.reserved_top() <= self.capacity() + EXTRA_STACK
-                    && (frame.base == 0 || frame.func < frame.base)
+                    && (frame.base() == 0 || frame.func() < frame.base())
             })
     }
 }

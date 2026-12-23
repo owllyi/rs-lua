@@ -52,3 +52,9 @@ Follow lvm.c 1875–1905. TFORPREP consumes its paired TFORCALL, and a completed
 Ported the synchronous state reborrow and GC root changes from 213181f..ea3823c without importing the older interpreter. A null resume parent does not remove the callback's current borrow. Coroutine creation reloads its argument after a possible finalizer. Debug line construction keeps the original table and retries individual growth requests. Stack shrink preserves the highest open capture.
 
 The full debug suite passed 117 tests plus the separate upstream bytecode exchange. Ten host transcripts matched, including both GC modes and all eight debug allocation sites per mode. The outstanding storage case measured 264 bytes for the full thread header and 88 per frame.
+
+### C5 frame storage
+
+CallInfo uses u32 offsets within the bounded Lua stack and bytecode, the prototype's byte-sized maxstacksize and the original OP_CALL C field. The host keeps its arbitrary API result count in Activation. The visible register limit follows the relocated base, independently of a hook grant and the number of suspended return values. No new raw pointers or unchecked indexing are required.
+
+On Linux LP64 the full header returned from 264 to 240 bytes (216 for C plus 24 for Rust continuation state). Each FrameSlot went from 88 to 64 bytes. The unchanged storage test checked both one and two suspended frames and resumed them. All eleven host transcripts matched C, the 117 default full tests passed, and the explicit upstream exchange passed.
