@@ -229,7 +229,7 @@ pub(crate) struct lua_State {
     pub(super) ftransfer: c_int,
     pub(super) ntransfer: c_int,
     #[cfg(feature = "rust-api")]
-    pub(super) native: super::lresume::Native,
+    pub(crate) native: super::lresume::Native,
 }
 
 #[cfg(target_pointer_width = "64")]
