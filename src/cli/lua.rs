@@ -13,7 +13,7 @@ unsafe extern "C" {
 extern "C" fn interrupt(sig: c_int) {
     // A second Ctrl-C may terminate a non-interruptible native operation.
     unsafe { signal(sig, 0) };
-    CLI_INTERRUPT.store(true, Ordering::Relaxed);
+    CLI_INTERRUPT.store(1, Ordering::Relaxed);
 }
 use std::{
     env,
@@ -256,13 +256,13 @@ impl State {
         let base = unsafe { lua_gettop(self.0) } - n;
         self.check(unsafe { rs_pushcclosure(self.0, rs_wrap_cli_message, 0) })?;
         unsafe { lua_rotate(self.0, base, 1) };
-        CLI_INTERRUPT.store(false, Ordering::Relaxed);
+        CLI_INTERRUPT.store(0, Ordering::Relaxed);
         let previous = unsafe { signal(SIGINT, interrupt as *const () as usize) };
         let status = unsafe { lua_pcallk(self.0, n, results, base, 0, None) };
         if previous != usize::MAX {
             unsafe { signal(SIGINT, previous) };
         }
-        CLI_INTERRUPT.store(false, Ordering::Relaxed);
+        CLI_INTERRUPT.store(0, Ordering::Relaxed);
         self.remove(base);
         self.check(status)
     }
