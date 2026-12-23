@@ -134,19 +134,6 @@ fn validate(
     Ok(())
 }
 
-/// The exact instruction was accepted by word(), either now or before
-/// publishing immutable storage. Never apply to a prefetched companion
-/// from a mutable buffer. EXTRAARG is valid data, not a dispatch target.
-#[inline]
-pub(super) unsafe fn dispatch_opcode(i: Instruction) -> u8 {
-    let op = i.op();
-    debug_assert!(op <= OP_EXTRAARG);
-    // SAFETY: word() rejects all other encodings before publication and
-    // on every checked fetch. This is the sole optimizer assumption.
-    unsafe { std::hint::assert_unchecked(op <= OP_EXTRAARG) };
-    op
-}
-
 // A published owned program cannot change. For fixed buffers the interpreter
 // repeats the same check against the exact word fetched, before using operands.
 pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
@@ -158,9 +145,6 @@ pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
             .is_some_and(|i| !matches!(i.op(), OP_EXTRAARG | OP_VARARGPREP | OP_MMBIN..=OP_MMBINK))
     };
     let (op, a, b, c, k) = (i.op(), i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
-    if op > OP_EXTRAARG {
-        return false;
-    }
     let next = code.get(at + 1).copied();
     let prev = at.checked_sub(1).map(|j| code[j]);
     let rk = if k { c < klen } else { c < n };
