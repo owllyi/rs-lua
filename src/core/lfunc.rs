@@ -378,6 +378,20 @@ impl TValue {
 // right-hand side. Never hold a vector iterator over a recursive load.
 pub(super) struct FillingProto(*mut RuntimeProto);
 impl FillingProto {
+    // An emergency collection may promote the draft before the next
+    // child or name is allocated. Publish each edge before allocating again.
+    pub(super) fn barrier(&self, l: &mut lua_State, edge: impl FnOnce(&RuntimeProto) -> TValue) {
+        // SAFETY: building roots the draft and the newly installed edge.
+        // End the prototype borrow before the collector marks the child.
+        unsafe {
+            let value = edge(&*self.0);
+            if value.tt & 64 != 0 {
+                super::lgc::object_barrier(l, self.0.cast(), value.value.gc);
+            }
+        }
+    }
+
+
     #[inline]
     pub(super) fn data(&mut self) -> &mut RuntimeProto {
         // Created only for a newly linked prototype, and the handle never

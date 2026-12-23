@@ -84,6 +84,7 @@ impl lua_State {
                         None => DebugString::default(),
                     };
                     draft.data().source = source;
+                    draft.barrier(s, |p| p.source.value());
                     scan.buffer = s.vector(32, 0)?;
                     scan.lower(s, p, draft, 0, error.is_none())?;
                     if let Some((e, name)) = error {
@@ -157,6 +158,7 @@ impl Scanner {
                 Some(bytes) => self.name(s, bytes)?.into(),
             };
             draft.data().up[i] = UpDesc { info, name };
+            draft.barrier(s, |p| p.up[i].name.value());
         }
         draft.data().constants = s.proto_vector(capacity(p.constants.len())?, TValue::NIL)?;
         for (i, k) in p.constants.iter().enumerate() {
@@ -165,6 +167,7 @@ impl Scanner {
                 _ => s.constant(k)?,
             };
             draft.data().constants[i] = value;
+            draft.barrier(s, |p| p.constants[i]);
             // Index scanner constants so local debug names can use the
             // exact same runtime string without searching the whole vector.
             let key = if value.tt == LUA_TNIL { cache } else { value };
@@ -216,16 +219,19 @@ impl Scanner {
                     (_, Some(name)) => s.api_string(name)?.into(),
                     (_, None) => DebugString::default(),
                 };
+                r.barrier(s, |p| p.source.value());
                 self.lower(s, c, r, end, true)
             })?;
             draft.data().children[i] = ChildProto::new(child)?;
+            draft.barrier(s, |p| p.children[i].value());
         }
-        for (dst, src) in draft.data().locals.iter_mut().zip(&self.active[base..end]) {
-            *dst = Local {
+        for (i, src) in self.active[base..end].iter().enumerate() {
+            draft.data().locals[i] = Local {
                 name: src.name.into(),
                 start: src.start,
                 end: src.end,
             };
+            draft.barrier(s, |p| p.locals[i].name.value());
         }
         if !complete {
             return Some(());

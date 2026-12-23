@@ -515,7 +515,8 @@ impl LoadState<'_, RuntimeStrings> {
                 Constant::Integer(i) => TValue::integer(i),
                 Constant::Float(n) => TValue::float(f64::from_bits(n)),
                 Constant::String(_, s) => s,
-            }
+            };
+            p.barrier(l, |p| p.constants[i]);
         }
         p.data().up = l
             .proto_vector(
@@ -535,8 +536,10 @@ impl LoadState<'_, RuntimeStrings> {
         for i in 0..p.data().children.len() {
             p.data().children[i] =
                 ChildProto::new(self.runtime_function(l, depth + 1, None)?).ok_or(OutOfMemory)?;
+            p.barrier(l, |p| p.children[i].value());
         }
         p.data().source = self.name(l)?.into();
+        p.barrier(l, |p| p.source.value());
         if fixed {
             p.data().lines = unsafe { ProtoSlice::fixed(self.lines()?).ok_or(OutOfMemory)? };
             p.data().abs = unsafe { ProtoSlice::fixed(self.absolute()?).ok_or(OutOfMemory)? };
@@ -560,10 +563,12 @@ impl LoadState<'_, RuntimeStrings> {
             local.name = name;
             local.start = self.z.count()? as u32;
             local.end = self.z.count()? as u32;
+            p.barrier(l, |p| p.locals[i].name.value());
         }
         if self.name_count(p.data().up.len())? != 0 {
             for i in 0..p.data().up.len() {
                 p.data().up[i].name = self.name(l)?.into();
+                p.barrier(l, |p| p.up[i].name.value());
             }
         }
         Ok(())
