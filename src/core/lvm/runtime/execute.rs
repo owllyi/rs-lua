@@ -110,8 +110,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     // SAFETY: entry and every taken jump require pc < end.
                     // With CHECKED clear, the immutable last word is RETURN,
                     // RETURN0 or RETURN1. All three leave this loop. A helper
-                    // fetch uses companion() or tests for JMP/TFORLOOP
-                    // before continuing. Neither can consume a final return.
+                    // fetch uses companion() or tests for JMP/TFORLOOP.
+                    // The validated MMBIN skip cannot cross a final return.
                     // Hook polling never advances this local cursor. Every
                     // resumed or replaced frame passes the entry check again.
                     code.fetch_present(&(*p).code)
@@ -171,8 +171,18 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 }
                 macro_rules! jump {
                     ($n:expr) => {{
-                        let at = code.jump(&(*p).code, $n).ok_or(LUA_ERRRUN)?;
-                        check(code.has_next(&(*p).code) && (at != 0 || (*p).flags & 3 == 0))?;
+                        let delta = $n;
+                        if events & validate::CHECKED != 0 {
+                            let at = code.jump(&(*p).code, delta).ok_or(LUA_ERRRUN)?;
+                            check(code.has_next(&(*p).code) && (at != 0 || (*p).flags & 3 == 0))?;
+                        } else {
+                            // SAFETY: word() proved each relative target at
+                            // publication, including paired JMP and TFORLOOP.
+                            // The program cannot change across a callback.
+                            // Successful arithmetic skips exactly one MMBIN*
+                            // word, which cannot be the terminal return.
+                            code.transfer(&(*p).code, delta);
+                        }
                     }};
                 }
                 macro_rules! leave {
@@ -212,8 +222,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     ($kind:ident, $x:expr, $y:expr) => {{
                         match luaO_rawarith($kind, $x, $y) {
                             Ok(Some(v)) => {
-                                let mm = code.companion(&(*p).code).ok_or(LUA_ERRRUN)?;
-                                check(matches!(mm.op(), OP_MMBIN..=OP_MMBINK))?;
+                                // word() already checked the companion for this
+                                // exact opcode. Raw arithmetic cannot reenter.
+                                jump!(1);
                                 store!(i.a(), v);
                             }
                             Ok(None) => {}

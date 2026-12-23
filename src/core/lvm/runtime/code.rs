@@ -92,7 +92,7 @@ impl<'a> Code<'a> {
     pub fn fetch(&mut self, words: &'a [Instruction]) -> Option<Instruction> {
         let index = self.position(words)?;
         let word = *words.get(index)?;
-        self.pc = words[index + 1..].as_ptr();
+        self.pc = words.as_ptr().wrapping_add(index + 1);
         Some(word)
     }
 
@@ -116,6 +116,16 @@ impl<'a> Code<'a> {
             self.pc = self.pc.add(1);
             i
         }
+    }
+
+    /// For an immutable, terminal program only. The validated opcode at
+    /// its original offset must prove the displacement targets a live word.
+    /// Rebind from the whole program, not a suffix borrowed for an operand.
+    #[inline]
+    pub(super) unsafe fn transfer(&mut self, words: &'a [Instruction], delta: isize) {
+        let target = self.pc.wrapping_offset(delta);
+        debug_assert!(words.as_ptr_range().contains(&target));
+        self.pc = words.as_ptr().with_addr(target.addr());
     }
 
     #[inline]
@@ -234,6 +244,24 @@ mod tests {
                 .fetch(words)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn verified_transfers_match_checked_offsets_across_the_whole_program() {
+        let words = [Instruction(0); 13];
+        for start in 0..=words.len() {
+            for dest in 0..words.len() {
+                let delta = dest as isize - start as isize;
+                let saved = SavedPc::start(&words[start..]);
+                let mut checked = Code::restore(&words, saved).unwrap();
+                let mut direct = Code::restore(&words, saved).unwrap();
+                assert_eq!(checked.jump(&words, delta), Some(dest));
+                // SAFETY: the transfer above proves the destination in bounds.
+                unsafe { direct.transfer(&words, delta) };
+                assert_eq!(direct.save(), checked.save());
+                assert!(direct.fetch(&words).is_some());
+            }
+        }
     }
 
     #[test]
