@@ -49,6 +49,15 @@ def main():
                 break
             suffix += 1
         print(label, "shared tail per dispatch", suffix, "per iteration", suffix * 8)
+        call, ret = paths["CALL"][0], paths["RETURN1"][0]
+        frame_tail = 0
+        for left, right in zip(reversed(call), reversed(ret)):
+            if left != right:
+                break
+            frame_tail += 1
+        print(label, "call only", len(call) - frame_tail,
+              "return only", len(ret) - frame_tail,
+              "shared before common dispatch", frame_tail - suffix)
     print("op C baseline candidate moved changed")
     for name in results[0]:
         (ref, _), (before, old), (after, new) = [r[name] for r in results]
