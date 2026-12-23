@@ -40,6 +40,15 @@ def main():
         source = source.replace("2000000", "24").replace("return x\n", "print(x)\n")
         subprocess.run([args.luac, "-o", chunk, "-"], input=source, text=True, check=True)
         results = [trace(args, h, chunk) for h in (args.reference, args.baseline, args.candidate)]
+    # Exact PC identity only. Replicated dispatches (notably C Lua's
+    # computed gotos) need not have a common suffix at the same addresses.
+    for label, paths in zip(("C", "baseline", "candidate"), results):
+        suffix = 0
+        for pcs in zip(*(reversed(path) for path, _ in paths.values())):
+            if len(set(pcs)) != 1:
+                break
+            suffix += 1
+        print(label, "shared tail per dispatch", suffix, "per iteration", suffix * 8)
     print("op C baseline candidate moved changed")
     for name in results[0]:
         (ref, _), (before, old), (after, new) = [r[name] for r in results]
