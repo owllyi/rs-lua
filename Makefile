@@ -948,14 +948,14 @@ check-api-matrix:
 .PHONY: check-base-frames
 check-base-frames: full
 	mkdir -p target/base
-	set -eu; for test in hook_fetch first_frame wide_frame list_retry pack_retry vararg_retry closure_storage closure_retry concat_retry tail_preflight ancestor_access debug_thread_retry upvalue_relocation thread_storage resume_oom hook_grants hook_reserve hook_returns hook_error y_hooks; do \
+	set -eu; for test in hook_fetch first_frame wide_frame list_retry pack_retry vararg_retry closure_storage closure_retry concat_retry tm_index emergency_table table_order table_borders table_storage gcweak tail_preflight ancestor_access debug_thread_retry upvalue_relocation thread_storage resume_oom hook_grants hook_reserve hook_returns hook_error y_hooks; do \
 	  $(CC) -std=c11 -Wall -Wextra -Werror -O2 -I"$(LUA_SRC)" tests/c/$$test.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/base/official; \
 	  $(CC) $(HOST_FLAGS) -DRS_LUA_FULL tests/c/$$test.c $(RSLIB) $(LDLIBS) -o target/base/rust; \
 	  target/base/official >target/base/$$test.c.out; \
 	  target/base/rust >target/base/$$test.rs.out; \
 	  cmp target/base/$$test.c.out target/base/$$test.rs.out; \
 	done
-	set -eu; for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_nested_debug vm_iteration vm_return vm_compare vm_varargs vm_lists vm_fetch vm_values vm_loadkx vm_arith; do \
+	set -eu; for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_nested_debug vm_iteration vm_return vm_compare vm_varargs vm_lists vm_fetch vm_values vm_loadkx vm_arith vm_tables; do \
 	  "$(LUA_SRC)/lua" -E tests/$$test.lua; \
 	  target/release/lua -E tests/$$test.lua; \
 	done

@@ -60,3 +60,8 @@ fn value_loads_shared_recursive_captures_and_global_redefinition() -> Result<()>
 fn arithmetic_pairs_and_resumed_concatenation_preserve_operands() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_arith.lua"))
 }
+
+#[test]
+fn table_forwarding_checks_the_last_target_and_preserves_self_on_yield() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_tables.lua"))
+}

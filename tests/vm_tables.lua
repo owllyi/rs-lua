@@ -1,0 +1,113 @@
+-- A forwarded access still performs its raw probe on hop MAXTAGLOOP.
+-- Only another metamethod lookup consumes a further iteration.
+local function chain(t,n)
+  for i=1,n do t=setmetatable({},{__index=t,__newindex=t}) end
+  return t
+end
+local function too_long(ok,msg,which)
+  assert(not ok and msg:find("'"..which.."' chain too long; possible loop",1,true),msg)
+end
+local key = {}
+local keys = {"x",1,33,1.5,key,("long"):rep(24),false,-11,2.0}
+for _,n in ipairs{1999,2000,2001} do
+  local last = {1,2}
+  for _,k in ipairs(keys) do last[k]=false end
+  local first = chain(last,n)
+  for j,k in ipairs(keys) do
+    local ok,val=pcall(function() return first[k] end)
+    local write,e=pcall(function() first[k]=90+j end)
+    if n<=2000 then
+      assert(ok and val==false and write and last[k]==90+j, e)
+    else
+      too_long(ok,val,"__index")
+      too_long(write,e,"__newindex")
+      assert(last[k]==false)
+    end
+  end
+end
+
+-- Unlike a nonempty slot, a vacant array entry needs a known absence of
+-- __newindex. Cache a miss, collect, then invalidate it via a raw write.
+local mt={other=true}
+local last=setmetatable({1,2},mt)
+last[1]=nil
+local t=chain(last,2000)
+local function write() t[1]=22 end
+local function blocked()
+  local ok,msg=pcall(write)
+  too_long(ok,msg,"__newindex")
+  assert(last[1]==nil)
+end
+blocked()
+last[2]=nil
+last[2]=6
+collectgarbage("collect")
+write()
+assert(last[1]==22)
+last[1]=nil
+local calls=0
+rawset(mt,"__newindex",function(tab,k,v)
+  assert(tab==last and k==1 and v==22)
+  calls=calls+1
+end)
+blocked()
+last[1]=22
+assert(calls==1 and last[1]==nil)
+rawset(mt,"__newindex",nil)
+blocked()
+last[1]=22
+assert(last[1]==22)
+last[1]=nil
+write()
+assert(last[1]==22)
+
+-- The final target can have room for a short key away from its home
+-- position. Reuse a preallocated hash without an additional lookup.
+local storage={a=1,b=2,c=3,d=4,e=5}
+local proxy=chain(storage,2000)
+for _,k in ipairs{"f","g","h"} do proxy[k]=k; assert(storage[k]==k) end
+local ok,msg=pcall(function() proxy.i=9 end)
+too_long(ok,msg,"__newindex")
+assert(storage.i==nil)
+
+-- Read/write callbacks can suspend, move the stack and collect. SELF
+-- must keep the original receiver, even through a table-valued __index.
+for _,mode in ipairs{"incremental","generational"} do
+  collectgarbage(mode)
+  local sink={}
+  local target=setmetatable({},{
+    __index=function(self,k)
+      assert(self==sink.target)
+      return coroutine.yield("read",k)
+    end,
+    __newindex=function(self,k,v)
+      assert(self==sink.target)
+      coroutine.yield("write",k,v)
+      rawset(self,k,v)
+    end
+  })
+  sink.target=target
+  local obj=chain(target,2)
+  local co=coroutine.create(function()
+    local v=obj:method(9)
+    obj.field=v
+    obj[3]=obj.field+1
+    obj[key]=obj[3]+1
+    return obj[key]
+  end)
+  local ok,op,k=coroutine.resume(co)
+  assert(ok and op=="read" and k=="method")
+  local function method(self,n) assert(self==obj);return n end
+  local arg=method
+  for i,name in ipairs{"field",3,key} do
+    collectgarbage("collect")
+    local success,event,which,v=coroutine.resume(co,arg)
+    assert(success and event=="write" and which==name and v==8+i)
+    arg=nil
+  end
+  local finished,v=coroutine.resume(co)
+  assert(finished and v==11 and coroutine.status(co)=="dead")
+  local env=chain({},2)
+  local f=assert(load("foo=42; return foo","=env","t",env))
+  assert(f()==42 and env.foo==42 and rawget(env,"foo")==nil)
+end
