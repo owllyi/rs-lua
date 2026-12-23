@@ -267,6 +267,7 @@ pub(super) fn luaV_fastget(obj: TValue, key: TValue) -> Option<TValue> {
 }
 
 #[inline]
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub unsafe fn luaV_get(l: *mut lua_State, obj: TValue, key: TValue) -> Result<TValue, c_int> {
     if let Some(v) = luaV_fastget(obj, key) {
         count_vm!(GetHit);
@@ -354,6 +355,7 @@ pub unsafe fn luaV_set(
 // allocation. Never replay the metamethod lookup or any user callback.
 // Internal library initialization may still hold unrooted temporaries.
 #[inline]
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) unsafe fn luaV_set_mode<const RECOVER: bool>(
     l: *mut lua_State,
     obj: TValue,

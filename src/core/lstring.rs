@@ -385,6 +385,7 @@ impl lua_State {
 
     // Literal bytes have a known length, so the compiler can unroll
     // the short hash. Hits neither allocate nor invalidate stack roots.
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub(crate) fn interned_literal<const N: usize>(&mut self, bytes: &[u8; N]) -> Option<TValue> {
         const {
             assert!(N <= MAXSHORTLEN);

@@ -118,8 +118,7 @@ impl TValue {
         }
     }
     fn array_index(self) -> Option<usize> {
-        let n = self.as_integer()?;
-        if n > 0 { Some(n as usize - 1) } else { None }
+        usize::try_from(self.as_integer()?).ok()?.checked_sub(1)
     }
     #[inline]
     fn string_key_hash(self) -> u32 {
@@ -333,10 +332,9 @@ impl Table {
     #[inline]
     fn int_slot(&self, i: i64) -> usize {
         let divisor = ((self.capacity() - 1) | 1) as u32;
-        if (i as u64) < u64::from(divisor) {
-            i as usize
-        } else if let Ok(small) = u32::try_from(i) {
-            (small % divisor) as usize
+        // ltable.c hashint uses signed division for 0..=INT_MAX.
+        if (i as u64) <= i32::MAX as u64 {
+            (i as i32 % divisor as i32) as usize
         } else {
             ((i as u64) % u64::from(divisor)) as usize
         }
@@ -612,40 +610,8 @@ impl Table {
     }
     // Repartition only when insertion cannot proceed in the current hash.
     // Count integer keys in (2^(j-1), 2^j], including the incoming key.
-    fn growth(&self, k: TValue) -> Growth {
-        // A small full record without integer keys never exchanges
-        // entries with the array. This also covers a binary loader's
-        // closure anchor followed by its dense string dictionary.
-        if self.capacity() <= 8
-            && (0..self.capacity()).all(|i| {
-                let node = self.node(i);
-                node.live() && node.keytt != LUA_TNUMBER
-            })
-        {
-            match k.array_index() {
-                None => {
-                    return Growth {
-                        array: self.asize(),
-                        hash: (2 * self.capacity()).max(1),
-                    };
-                }
-                Some(i)
-                    if i == self.asize()
-                        && i < 1 << 30
-                        && !self.array_tags().contains(&LUA_TNIL) =>
-                {
-                    return Growth {
-                        array: (i + 1).next_power_of_two(),
-                        hash: self.capacity(),
-                    };
-                }
-                _ => (),
-            }
-        }
-        self.partition(k)
-    }
-
-    #[inline(never)]
+    // ltable.c rehash counts the extra key and hash entries first.
+    // Only scan the array when an integer key can move into it.
     fn partition(&self, k: TValue) -> Growth {
         let mut bins = [0usize; 32];
         let mut count = |key: TValue| {
@@ -850,8 +816,10 @@ impl Table {
                 slot.value = v.value;
                 slot.tt = v.tt;
             }
-            WriteSlot::Absent if v.tt != LUA_TNIL && !self.insert_key(alloc, k, v) => {
-                return Some(self.growth(k));
+            WriteSlot::Absent if v.tt != LUA_TNIL => {
+                if !self.insert_key(alloc, k, v) {
+                    return Some(self.partition(k));
+                }
             }
             _ => {}
         }

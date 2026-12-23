@@ -111,3 +111,27 @@ for _,mode in ipairs{"incremental","generational"} do
   local f=assert(load("foo=42; return foo","=env","t",env))
   assert(f()==42 and env.foo==42 and rawget(env,"foo")==nil)
 end
+
+-- Reusing a metatable with cached misses must respect subsequent writes
+-- through ordinary assignment, raw insertion, deletion and rehash.
+local meta={}
+local obj=setmetatable({},meta)
+assert(obj.x==nil)
+meta.__index={x=11}
+assert(obj.x==11)
+meta.__index=nil
+assert(obj.x==nil)
+for i=1,64 do meta["key"..i]=i end
+rawset(meta,"__index",function() return 12 end)
+assert(obj.x==12)
+local own={}
+setmetatable(own,own)
+assert(own.x==nil)
+own.__index={x=13}
+assert(own.x==13)
+own.__newindex=function(self,k,v) rawset(self,k,v+1) end
+own.y=9
+assert(own.y==10)
+local wide={[1]=5}
+wide[0x100000001]=8
+assert(wide[1]==5 and wide[0x100000001]==8)
