@@ -7,6 +7,7 @@ static int calls, stop, strip;
 static int write_block(lua_State *L,const void *p,size_t n,void *ud) {
   (void)ud;
   ++calls;
+  assert(lua_gettop(L)==2 && lua_istable(L,-1));
   if (calls==stop) return 71;
   if (calls==-stop) return luaL_error(L,"writer exception");
   if (!stop) {
@@ -54,10 +55,10 @@ int main(void) {
   lua_State *L=luaL_newstate();
   assert(L);
   check(L,"local x='a\\0b'; return function(y) return x,y,'a\\0b',3.25,123456 end");
-  /* Promote the dense index twice and reuse early IDs in a child. */
+  /* Grow the auxiliary table and reuse early IDs in a child. */
   check(L,"local a={'a','b','c','d','e','f','g','h','i'}; "
           "return function() return 'a','d','e','i',a end");
-  /* Stripped output with no string registrations drains at EOF. */
+  /* Stripped output with no string registrations still ends with EOF. */
   check(L,"return 42");
   lua_close(L);
 }
