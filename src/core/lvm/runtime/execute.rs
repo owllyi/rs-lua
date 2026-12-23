@@ -268,6 +268,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         save!();
                         (*l).top.ptr = base.add(a + b);
                         ltm::luaV_concat(l, b)?;
+                        lua_State::check_gc(l);
                         refresh!();
                     }
                     OP_CLOSE => {
@@ -511,7 +512,13 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             .value()
                             .proto()
                             .ok_or(LUA_ERRRUN)?;
-                        protect!(lfunc::push_closure(l, child, cl, a));
+                        save!();
+                        (*l).top.ptr = (*ci).top.ptr;
+                        lfunc::push_closure(l, child, cl, a)?;
+                        base = (*ci).func.ptr.add(1);
+                        (*l).top.ptr = base.add(a + 1);
+                        lua_State::check_gc(l);
+                        refresh!();
                     }
                     OP_VARARG => {
                         check(a <= slots && (c == 0 || a + c - 1 <= slots))?;

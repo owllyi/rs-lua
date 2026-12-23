@@ -184,7 +184,21 @@ fn check(s: &lua_State) -> bool {
                 let Some(child) = v.gc_object() else {
                     return true;
                 };
-                h.gcstate > ATOMIC || !needs_barrier((*p).marked, (*child).marked)
+                // Lua 5.5.1 ltests.c, testobjref1. During minor collections
+                // touched2 and old1 may still reference survivors.
+                let owner = (*p).marked;
+                let target = (*child).marked;
+                if (ATOMIC + 1..=6).contains(&h.gcstate) {
+                    true
+                } else if h.gckind != GEN_MINOR {
+                    !needs_barrier(owner, target)
+                } else {
+                    match owner & AGE {
+                        generation::OLD if owner & BLACK != 0 => target & AGE >= OLD0,
+                        generation::OLD1 | generation::TOUCHED2 => target & AGE != 0,
+                        _ => true,
+                    }
+                }
             };
             let ok = match (*p).tt {
                 LUA_TTHREAD | LUA_VSHRSTR | LUA_VLNGSTR => true,
