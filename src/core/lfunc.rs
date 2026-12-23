@@ -454,7 +454,7 @@ impl lua_State {
     fn luaF_newproto(&mut self, p: &Proto) -> Option<TValue> {
         let closure = self.materialize(p, None)?;
         // SAFETY: materialize completed the closure before returning.
-        Some(unsafe { (*closure.lua_closure()?).proto_value() })
+        Some(unsafe { TValue::object((*closure.lua_closure()?).prototype.cast()) })
     }
 }
 
@@ -495,8 +495,42 @@ impl RuntimeProto {
 #[cfg(test)]
 mod captures {
     use super::*;
+    use crate::core::GcRequest::*;
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     use crate::core::lgc::{NEW, OLD, OLD0, OLD1, SURVIVAL, TOUCHED1, TOUCHED2};
+    impl lua_State {
+        fn gc_request(&mut self, r: crate::core::GcRequest) -> i32 {
+            unsafe { Self::gc_control(self, r) }
+        }
+        fn test_root(&mut self, p: TValue) -> Option<TValue> {
+            self.building(p, |s| {
+                let n = unsafe { (&(*p.proto()?).up).len() };
+                let f = s.allocate_lclosure(p, n.try_into().ok()?)?;
+                s.init_lclosure(f)
+            })
+        }
+        fn check_generation(&self, v: TValue, age: u8, scans: u8) {
+            unsafe {
+                let obj = v.gc_object().unwrap();
+                let mut cursor = (*self.global).allgc;
+                while cursor != obj {
+                    assert!(!cursor.is_null(), "collected a live object");
+                    cursor = (*cursor).next;
+                }
+                let actual = (*obj).marked & 7;
+                assert_eq!(actual, age);
+                // In V5 the age field itself encodes future visits.
+                assert_eq!(
+                    match actual {
+                        5 => 2,
+                        3 | 6 => 1,
+                        _ => 0,
+                    },
+                    scans
+                );
+            }
+        }
+    }
     use crate::core::lstate::{close_state, new_state};
     use std::ffi::c_void;
     #[cfg(feature = "stack-probe")]
@@ -572,23 +606,23 @@ mod captures {
     #[test]
     fn p0_metatable_promotion() {
         with_test_state(|s| {
-            s.luaC_changemode(true);
+            s.gc_request(Generational);
             let owner = s.luaH_new(0, 0).unwrap();
             s.push(owner);
-            s.luaC_fullgc();
-            s.heap.running = false;
+            s.gc_request(Collect);
+            s.gc_request(Stop);
             for _ in 0..128 {
-                s.luaC_fullgc();
+                s.gc_request(Collect);
                 let mt = s.luaH_new(0, 0).unwrap();
                 s.set_metatable(owner, mt);
                 // A metatable is promoted by a forward barrier. The old
                 // owner does not have to stay on the remembered list.
                 for age in [OLD0, OLD1, OLD] {
                     if age != OLD0 {
-                        s.luaC_step(0);
+                        s.gc_request(Step(0));
                     }
-                    s.heap.check_generation(owner, OLD, 0);
-                    s.heap.check_generation(mt, age, u8::from(age == OLD1));
+                    s.check_generation(owner, OLD, 0);
+                    s.check_generation(mt, age, u8::from(age == OLD1));
                     assert_eq!(s.metatable(owner).gc_object(), mt.gc_object());
                 }
             }
@@ -598,11 +632,11 @@ mod captures {
     #[test]
     fn forwarded_metatable_outlives_replacement_and_mode_switches() {
         with_test_state(|s| {
-            s.luaC_changemode(true);
+            s.gc_request(Generational);
             let owner = s.luaH_new(0, 0).unwrap();
             s.push(owner);
-            s.luaC_fullgc();
-            s.heap.running = false;
+            s.gc_request(Collect);
+            s.gc_request(Stop);
             for _ in 0..16 {
                 let mt = s.luaH_new(0, 0).unwrap();
                 let inner = s.luaH_new(0, 0).unwrap();
@@ -611,23 +645,23 @@ mod captures {
                 s.set_metatable(mt, inner);
                 s.set_metatable(owner, TValue::NIL);
                 for t in [mt, inner] {
-                    s.heap.check_generation(t, OLD0, 0);
+                    s.check_generation(t, OLD0, 0);
                 }
-                s.luaC_step(0);
+                s.gc_request(Step(0));
                 for t in [mt, inner] {
-                    s.heap.check_generation(t, OLD1, 1);
+                    s.check_generation(t, OLD1, 1);
                 }
-                s.luaC_step(0);
+                s.gc_request(Step(0));
                 for t in [mt, inner] {
-                    s.heap.check_generation(t, OLD, 0);
+                    s.check_generation(t, OLD, 0);
                 }
                 let pending = s.luaH_new(0, 0).unwrap();
                 s.set_metatable(owner, pending);
-                s.heap.check_generation(pending, OLD0, 0);
-                s.luaC_changemode(false);
-                s.luaC_fullgc();
-                s.luaC_changemode(true);
-                s.heap.check_generation(pending, OLD, 0);
+                s.check_generation(pending, OLD0, 0);
+                s.gc_request(Incremental);
+                s.gc_request(Collect);
+                s.gc_request(Generational);
+                s.check_generation(pending, OLD, 0);
                 assert_eq!(s.metatable(owner).gc_object(), pending.gc_object());
             }
         });
@@ -644,13 +678,13 @@ mod captures {
             let l = new_state(Some(moving), &raw mut bytes as *mut c_void, 51);
             assert!(!l.is_null());
             let s = &mut *l;
-            s.luaC_changemode(true);
+            s.gc_request(Generational);
             let owner = s.luaS_newudata(0, 2).unwrap();
             s.push(owner);
             for round in 0..256 {
-                s.heap.running = false;
+                s.gc_request(Stop);
                 if round % 2 == 0 {
-                    s.luaC_fullgc();
+                    s.gc_request(Collect);
                 } else {
                     // Force the retry path with a young object reachable
                     // only via slot 1. The next store must re-arm the barrier.
@@ -663,18 +697,18 @@ mod captures {
                         (attempts == 2).then_some(())
                     });
                     assert_eq!(result, Some(()));
-                    assert!(!s.heap.running);
-                    s.heap.check_generation(pending, OLD, 0);
+                    assert_eq!(s.gc_request(IsRunning), 0);
+                    s.check_generation(pending, OLD, 0);
                 }
-                s.heap.check_generation(owner, OLD, 0);
+                s.check_generation(owner, OLD, 0);
                 let child = s.luaH_new(1, 0).unwrap();
                 s.push(child);
                 assert_eq!(set_user_value(s, 1, 1), 1);
-                s.heap.check_generation(owner, TOUCHED1, 2);
-                s.heap.check_generation(child, NEW, 0);
-                s.luaC_step(0);
-                s.heap.check_generation(owner, TOUCHED2, 1);
-                s.heap.check_generation(child, SURVIVAL, 0);
+                s.check_generation(owner, TOUCHED1, 2);
+                s.check_generation(child, NEW, 0);
+                s.gc_request(Step(0));
+                s.check_generation(owner, TOUCHED2, 1);
+                s.check_generation(child, SURVIVAL, 0);
                 let second = s.luaH_new(0, 0).unwrap();
                 s.push(second);
                 assert_eq!(set_user_value(s, 1, 2), 1);
@@ -684,15 +718,13 @@ mod captures {
                     (OLD, OLD, OLD1, 0),
                 ] {
                     if latest != NEW {
-                        s.luaC_step(0);
+                        s.gc_request(Step(0));
                     }
-                    s.heap.check_generation(owner, phase, scans);
-                    s.heap
-                        .check_generation(second, latest, u8::from(latest == OLD1));
-                    s.heap
-                        .check_generation(child, first, u8::from(first == OLD1));
+                    s.check_generation(owner, phase, scans);
+                    s.check_generation(second, latest, u8::from(latest == OLD1));
+                    s.check_generation(child, first, u8::from(first == OLD1));
                 }
-                s.heap.running = true;
+                s.gc_request(Restart);
             }
             close_state(l);
         }
@@ -710,19 +742,19 @@ mod captures {
             let l = new_state(Some(moving), (&raw mut bytes).cast(), 42);
             assert!(!l.is_null());
             let s = &mut *l;
-            s.heap.running = false;
+            s.gc_request(Stop);
             s.push(TValue::integer(39402719));
             let owner = s.luaF_newCclosure(unused, 1).unwrap();
             s.push(owner);
-            s.base = s.top;
-            s.luaC_changemode(true);
+            (*s.ci).func.ptr = s.top.ptr.sub(1);
+            s.gc_request(Generational);
             let idx = LUA_REGISTRYINDEX - 1;
             let n = s.value(idx).unwrap();
             let v = crate::core::lapi::number_string(s, idx, n).unwrap();
             assert_eq!(s.value(idx).unwrap().string(), v.string());
-            assert!((*owner.gc_object().unwrap()).visits() > 0);
+            s.check_generation(v, OLD0, 0);
             for _ in 0..3 {
-                s.luaC_step(0);
+                s.gc_request(Step(0));
             }
             assert_eq!(&*s.value(idx).unwrap().bytes().unwrap(), b"39402719");
             close_state(l);
@@ -747,7 +779,7 @@ mod captures {
             let root = s.luaF_newproto(&p).unwrap();
             let closure = s.test_root(root).unwrap();
             s.push(closure);
-            s.luaC_fullgc();
+            s.gc_request(Collect);
             let proto = &*root.proto().unwrap();
             let literal = proto.constants[0].string().unwrap();
             assert_eq!(proto.children.len(), 2);
@@ -783,7 +815,7 @@ mod captures {
                 let root = s.luaF_newproto(&p).unwrap();
                 let closure = s.test_root(root).unwrap();
                 s.push(closure);
-                s.luaC_fullgc();
+                s.gc_request(Collect);
                 let root = &*root.proto().unwrap();
                 let literal = root.constants[0].string();
                 assert!(literal.is_some());
@@ -819,7 +851,7 @@ mod captures {
             let root = s.luaF_newproto(&p).unwrap();
             let closure = s.test_root(root).unwrap();
             s.push(closure);
-            s.luaC_fullgc();
+            s.gc_request(Collect);
             let root = &*root.proto().unwrap();
             let child = &*root.children[0].proto().unwrap();
             let grandchild = &*child.children[0].proto().unwrap();
@@ -870,7 +902,7 @@ mod captures {
             s.push(owned);
             let borrowed = FixedChunk::new(input).load(s).unwrap();
             s.push(borrowed);
-            s.luaC_fullgc();
+            s.gc_request(Collect);
             let p = &*(*borrowed.lua_closure().unwrap()).prototype;
             let copy = &*(*owned.lua_closure().unwrap()).prototype;
             assert_eq!(p.flags, copy.flags | PF_FIXED);
@@ -926,10 +958,16 @@ mod captures {
             let l = new_state(Some(deny_cells), (&raw mut probe).cast(), 42);
             assert!(!l.is_null());
             let s = &mut *l;
-            let root = s.luaF_newproto(&Proto::default()).unwrap();
+            let root = s
+                .luaF_newproto(&Proto {
+                    slots: 4,
+                    ..Proto::default()
+                })
+                .unwrap();
             let parent = s.test_root(root).unwrap();
             s.push(parent);
-            let dst = s.top;
+            (*s.ci).func.ptr = s.top.ptr.sub(1);
+            let dst = s.top_index();
             s.push(TValue::NIL);
             let proto = s
                 .luaF_newproto(&Proto {
@@ -938,22 +976,22 @@ mod captures {
                 })
                 .unwrap();
             probe.deny = true;
-            assert!(s.pushclosure(proto, parent, dst, dst).is_none());
+            assert!(
+                push_closure(s, proto.proto().unwrap(), parent.lua_closure().unwrap(), 0).is_err()
+            );
             probe.deny = false;
             assert_eq!(probe.refusals, 2);
-            s.luaC_fullgc();
+            s.gc_request(Collect);
             let f = s.slot(dst).lua_closure().unwrap();
             assert_eq!((*f).prototype, proto.proto().unwrap());
-            assert!(LClosure::captures(f).get(0).is_none());
-            s.pushclosure(proto, parent, dst, dst).unwrap();
+            assert!(LClosure::capture(f, 0).is_none());
+            push_closure(s, proto.proto().unwrap(), parent.lua_closure().unwrap(), 0).unwrap();
             let complete = s.slot(dst);
-            let cell = LClosure::captures(complete.lua_closure().unwrap())
-                .get(0)
-                .unwrap();
-            assert!(s.read_upval(cell).unwrap().raw_equal(complete));
-            s.luaF_closeupval(dst);
-            s.luaC_fullgc();
-            assert!(s.read_upval(cell).unwrap().raw_equal(complete));
+            let cell = LClosure::capture(complete.lua_closure().unwrap(), 0).unwrap();
+            assert!(UpVal::read(cell).raw_equal(complete));
+            close_upvalues(s, s.stack.ptr.add(dst));
+            s.gc_request(Collect);
+            assert!(UpVal::read(cell).raw_equal(complete));
             close_state(l);
         }
         assert_eq!(probe.bytes, 0);
@@ -966,10 +1004,16 @@ mod captures {
             let l = new_state(Some(moving), (&raw mut bytes).cast(), 42);
             assert!(!l.is_null());
             let s = &mut *l;
-            let root = s.luaF_newproto(&Proto::default()).unwrap();
+            let root = s
+                .luaF_newproto(&Proto {
+                    slots: 4,
+                    ..Proto::default()
+                })
+                .unwrap();
             let parent = s.test_root(root).unwrap();
             s.push(parent);
-            let level = s.top;
+            (*s.ci).func.ptr = s.top.ptr.sub(1);
+            let level = s.top_index();
             s.push(TValue::integer(10));
             let proto = s
                 .luaF_newproto(&Proto {
@@ -979,31 +1023,33 @@ mod captures {
                 .unwrap();
             let mut closures = vec![];
             for _ in 0..2 {
-                let dst = s.top;
+                let dst = s.top_index();
                 s.push(TValue::NIL);
-                s.pushclosure(proto, parent, level, dst).unwrap();
+                push_closure(
+                    s,
+                    proto.proto().unwrap(),
+                    parent.lua_closure().unwrap(),
+                    dst - level,
+                )
+                .unwrap();
                 closures.push(s.slot(dst));
             }
-            let a = LClosure::captures(closures[0].lua_closure().unwrap())
-                .get(0)
-                .unwrap();
-            let b = LClosure::captures(closures[1].lua_closure().unwrap())
-                .get(0)
-                .unwrap();
-            assert_eq!(a.upval(), b.upval());
+            let a = LClosure::capture(closures[0].lua_closure().unwrap(), 0).unwrap();
+            let b = LClosure::capture(closures[1].lua_closure().unwrap(), 0).unwrap();
+            assert_eq!(a, b);
             for extra in [100, 1000, 10000] {
-                assert!(s.reserve(extra));
-                s.luaC_fullgc();
-                s.write_upval(a, TValue::integer(extra as i64)).unwrap();
+                assert!(s.api_reserve(extra));
+                s.gc_request(Collect);
+                UpVal::set(a, TValue::integer(extra as i64));
                 assert_eq!(s.slot(level).as_integer(), Some(extra as i64));
-                assert_eq!(s.read_upval(b).unwrap().as_integer(), Some(extra as i64));
+                assert_eq!(UpVal::read(b).as_integer(), Some(extra as i64));
             }
-            s.luaF_closeupval(level);
+            close_upvalues(s, s.stack.ptr.add(level));
             s.put(level, TValue::NIL);
-            s.luaC_fullgc();
-            assert_eq!(s.read_upval(a).unwrap().as_integer(), Some(10000));
-            s.write_upval(b, TValue::integer(42)).unwrap();
-            assert_eq!(s.read_upval(a).unwrap().as_integer(), Some(42));
+            s.gc_request(Collect);
+            assert_eq!(UpVal::read(a).as_integer(), Some(10000));
+            UpVal::set(b, TValue::integer(42));
+            assert_eq!(UpVal::read(a).as_integer(), Some(42));
             close_state(l);
             assert_eq!(bytes, 0);
         }

@@ -3,10 +3,10 @@
 use super::*;
 use crate::core::lgcparams::{MAJORMINOR, MINORMAJOR, MINORMUL, STEPSIZE};
 use std::ptr::null_mut;
-const OLD1: u8 = 3;
-const OLD: u8 = 4;
-const TOUCHED1: u8 = 5;
-const TOUCHED2: u8 = 6;
+pub(in crate::core) const OLD1: u8 = 3;
+pub(in crate::core) const OLD: u8 = 4;
+pub(in crate::core) const TOUCHED1: u8 = 5;
+pub(in crate::core) const TOUCHED2: u8 = 6;
 
 unsafe fn make_old(l: *mut lua_State, mut link: *mut *mut GCObject) {
     unsafe {

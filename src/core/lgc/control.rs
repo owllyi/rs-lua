@@ -311,3 +311,149 @@ unsafe extern "C" fn rs_test_gcage(l: *const lua_State) -> i32 {
             .map_or(-1, |p| i32::from((*p).marked & AGE))
     }
 }
+
+#[cfg(test)]
+mod regressions {
+    use super::*;
+    use crate::core::{ltm, luserdata::set_user_value};
+    use std::ptr::null_mut;
+
+    fn phase(s: &mut lua_State, target: u8) {
+        for _ in 0..10000 {
+            unsafe {
+                if (*s.global).gcstate == target {
+                    return;
+                }
+                single(s, false);
+            }
+        }
+        panic!("collector did not reach phase {target}");
+    }
+    fn table(s: &mut lua_State) -> TValue {
+        let t = s.luaH_new(0, 1).unwrap();
+        s.push(t);
+        t
+    }
+    fn finalizer(s: &mut lua_State) -> TValue {
+        unsafe extern "C" fn done(_: *mut lua_State) -> i32 {
+            0
+        }
+        let mt = table(s);
+        let gc = s.luaF_newCclosure(done, 0).unwrap();
+        unsafe {
+            s.api_set(mt.table().unwrap(), (*s.global).tm_names[ltm::TM_GC], gc)
+                .unwrap();
+        }
+        mt
+    }
+    fn chain(mut p: *mut GCObject) -> Vec<*mut GCObject> {
+        let mut seen = Vec::new();
+        unsafe {
+            while !p.is_null() {
+                assert!(!seen.contains(&p));
+                seen.push(p);
+                p = (*p).next;
+            }
+        }
+        seen
+    }
+    impl lua_State {
+        pub(in crate::core) fn check_sweep_weak_values(&mut self) {
+            let weak = table(self);
+            let mt = table(self);
+            let mode = self.luaS_newlstr(b"v").unwrap();
+            unsafe {
+                self.api_set(
+                    mt.table().unwrap(),
+                    (*self.global).tm_names[ltm::TM_MODE],
+                    mode,
+                )
+                .unwrap();
+                self.set_metatable(weak, mt);
+                let t = weak.table().unwrap();
+                for stage in [8, 0, 1, 3] {
+                    phase(self, stage);
+                    let child = table(self);
+                    self.api_set(t, TValue::integer(1), child).unwrap();
+                    self.pop_slots(1);
+                    Self::gc_control(self, GcRequest::Collect);
+                    assert_eq!((*t).luaH_getint(1).tt, LUA_TNIL);
+                }
+            }
+        }
+        pub(in crate::core) fn check_userdata_phases(&mut self) {
+            let value = self.luaS_newudata(0, 1).unwrap();
+            self.push(value);
+            for stage in [8, 0, 1, 3, 4, 5, 6, 7] {
+                phase(self, stage);
+                let child = table(self);
+                assert_eq!(set_user_value(self, 1, 1), 1);
+                unsafe {
+                    Self::gc_control(self, GcRequest::Collect);
+                    let slot = Udata::slot(value.userdata().unwrap(), 0);
+                    assert_eq!((*slot).table(), child.table());
+                    assert!(chain((*self.global).allgc).contains(&child.gc_object().unwrap()));
+                }
+            }
+        }
+        pub(in crate::core) fn check_sweep_order(&mut self) {
+            let mt = finalizer(self);
+            for _ in 0..4 {
+                table(self);
+            }
+            phase(self, 3);
+            unsafe {
+                let g = self.global;
+                let before = chain((*g).allgc);
+                let target = before
+                    .iter()
+                    .copied()
+                    .find(|&o| (&raw mut (*o).next) == (*g).sweepgc)
+                    .unwrap();
+                assert_eq!((*target).tt, LUA_TTABLE);
+                self.set_metatable(TValue::object(target), mt);
+                let mut expected = before;
+                expected.retain(|&o| o != target);
+                assert_eq!(chain((*g).allgc), expected);
+                assert_eq!((*g).finobj, target);
+                phase(self, 8);
+            }
+        }
+        pub(in crate::core) fn check_finalizer_ownership(&mut self) {
+            let mt = finalizer(self);
+            for stage in [8, 0, 1, 3, 4, 5, 6, 7] {
+                phase(self, stage);
+                let obj = table(self);
+                let p = obj.gc_object().unwrap();
+                self.set_metatable(obj, mt);
+                self.set_metatable(obj, mt);
+                unsafe {
+                    let g = self.global;
+                    assert!(chain((*g).finobj).contains(&p));
+                    assert!(!chain((*g).allgc).contains(&p));
+                    self.pop_slots(1);
+                    Self::gc_control(self, GcRequest::Collect);
+                    assert!(!chain((*g).finobj).contains(&p));
+                    assert_eq!((*g).tobefnz, null_mut());
+                    assert!(chain((*g).allgc).contains(&p));
+                }
+            }
+        }
+        pub(in crate::core) fn check_incremental_edges(&mut self) {
+            let parent = table(self);
+            let t = parent.table().unwrap();
+            for stage in [0, 1, 3, 4, 5, 6, 7, 8] {
+                phase(self, stage);
+                let child = table(self);
+                unsafe {
+                    self.api_set(t, TValue::integer(1), child).unwrap();
+                    self.pop_slots(1);
+                    phase(self, 8);
+                    Self::gc_control(self, GcRequest::Collect);
+                    assert_eq!((*t).luaH_getint(1).table(), child.table());
+                    assert!(chain((*self.global).allgc).contains(&child.gc_object().unwrap()));
+                }
+            }
+        }
+    }
+}

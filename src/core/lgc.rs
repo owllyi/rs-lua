@@ -14,7 +14,7 @@ use crate::{
 const WHITE: u8 = 3 << 3;
 const BLACK: u8 = 1 << 5;
 const AGE: u8 = 7;
-const OLD0: u8 = 2;
+pub(super) const OLD0: u8 = 2;
 const ATOMIC: u8 = 2;
 const GEN_MINOR: u8 = 1;
 
@@ -401,3 +401,10 @@ pub(super) unsafe fn shutdown(l: *mut lua_State) {
 #[cfg(feature = "stack-probe")]
 #[path = "lcheckmemory.rs"]
 mod diagnostics;
+
+#[cfg(test)]
+pub(super) use generation::{OLD, OLD1, TOUCHED1, TOUCHED2};
+#[cfg(test)]
+pub(super) const NEW: u8 = 0;
+#[cfg(test)]
+pub(super) const SURVIVAL: u8 = 1;
