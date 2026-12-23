@@ -211,7 +211,8 @@ unsafe fn expand_call(l: *mut lua_State, func: StkId, status: &mut u32) -> VmRes
 }
 
 pub(super) enum Call {
-    Lua(*mut CallInfo),
+    // Target::install has already published the current frame in l.ci.
+    Lua,
     Host(usize),
 }
 
@@ -320,7 +321,7 @@ unsafe fn prepare<const TAIL: bool>(
                     }
                     (*l).top.ptr = dst.add(n);
                     target.install(l, ci, dst, (*ci).status | CallInfo::TAIL);
-                    return Ok(Call::Lua(ci));
+                    return Ok(Call::Lua);
                 }
                 // An existing successor is already linked. Only allocating
                 // one can trigger emergency GC and invalidate a stack address.
@@ -334,7 +335,7 @@ unsafe fn prepare<const TAIL: bool>(
                     }
                 }
                 target.install(l, ci, func, status);
-                return Ok(Call::Lua(ci));
+                return Ok(Call::Lua);
             }
             if v.lua_closure().is_some() {
                 return Err(LUA_ERRRUN);
@@ -404,7 +405,8 @@ unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<(
         }
         match prepare_call(l, top.sub(nargs + 1), wanted)? {
             Call::Host(_) => Ok(()),
-            Call::Lua(ci) => {
+            Call::Lua => {
+                let ci = (*l).ci;
                 (*ci).status |= CallInfo::FRESH;
                 super::lvm::runtime::luaV_execute(l)
             }
