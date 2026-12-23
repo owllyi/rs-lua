@@ -299,6 +299,9 @@ impl lua_State {
         let Some(value) = self.materialize(&proto, error.as_ref().map(|e| (e, name))) else {
             return oom(self);
         };
+        if error.is_none() && super::lvm::validate::executable(value).is_err() {
+            return self.load_failure(b"invalid compiler output");
+        }
         self.push(value);
         match error {
             None => 0,

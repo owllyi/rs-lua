@@ -587,7 +587,9 @@ fn decode_runtime(l: &mut lua_State, z: Zio<'_>) -> Result<TValue, ChunkError> {
         s.runtime_function(l, 0, Some(n))
     })();
     l.set_top(top);
-    l.init_lclosure(result?).ok_or(OutOfMemory)
+    let f = l.init_lclosure(result?).ok_or(OutOfMemory)?;
+    super::lvm::validate::executable(f)?;
+    Ok(f)
 }
 
 impl BinaryChunk {

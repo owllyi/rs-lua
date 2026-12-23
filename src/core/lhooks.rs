@@ -111,7 +111,7 @@ unsafe fn proto(ci: *mut CallInfo) -> VmResult<*mut RuntimeProto> {
         Ok((*cl).prototype)
     }
 }
-unsafe fn position(p: *mut RuntimeProto, pc: *const Instruction) -> VmResult<usize> {
+pub(super) unsafe fn position(p: *mut RuntimeProto, pc: *const Instruction) -> VmResult<usize> {
     unsafe {
         let range = (*p).code.as_ptr_range();
         if pc < range.start || pc > range.end || !pc.is_aligned() {

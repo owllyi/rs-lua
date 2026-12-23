@@ -56,11 +56,12 @@ pub(super) fn execute(
     let _owner = Owner(l);
     let s = unsafe { &mut *l };
     let closure = s.materialize(proto, None).ok_or(OutOfMemory)?;
+    super::validate::executable(closure)?;
     s.push(closure);
     // A non-integer constant is an error only when actually loaded.
     // Use the same observer to enforce this diagnostic for such inputs.
     if observer.is_some() || proto.constants.iter().any(|k| k.integer().is_err()) {
-        install_hook(&mut s.hooks, Some(pause), MASKCOUNT.into(), 1);
+        install_hook(s, Some(pause), MASKCOUNT.into(), 1);
     }
     loop {
         let mut n = 0;
@@ -71,7 +72,7 @@ pub(super) fn execute(
         match status {
             LUA_OK if n == 1 => {
                 return s
-                    .slot(s.top - 1)
+                    .slot(s.top_index() - 1)
                     .as_integer()
                     .ok_or(Unsupported("expected an integer result"));
             }
@@ -79,10 +80,23 @@ pub(super) fn execute(
             LUA_ERRMEM => return Err(OutOfMemory),
             _ => (),
         }
-        let ci = s.calls.frame();
-        let pc = ci.pc().checked_sub(1).ok_or(MissingReturn)?;
+        let pc = unsafe {
+            if !(*s.ci).is_lua() {
+                return Err(MissingReturn);
+            }
+            let p = (*closure.lua_closure().ok_or(MissingReturn)?).prototype;
+            crate::core::lhooks::position(p, (*s.ci).state.lua.savedpc)
+                .ok()
+                .and_then(|x| x.checked_sub(1))
+                .ok_or(MissingReturn)?
+        };
         let i = *proto.code.get(pc).ok_or(MissingReturn)?;
-        let reg = |r| s.slot(ci.base() + r).as_integer();
+        let reg = |r: usize| {
+            let at = s.base_index() + r;
+            (at < s.top_index())
+                .then(|| s.slot(at))
+                .and_then(|v| v.as_integer())
+        };
         if status == LUA_YIELD
             && let Some(hook) = &mut observer
         {

@@ -42,3 +42,4 @@ impl Proto {
 mod offline;
 
 pub(crate) mod runtime;
+pub(super) mod validate;
