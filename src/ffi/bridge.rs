@@ -129,7 +129,13 @@ unsafe extern "C" fn rs_load(
         return status;
     }
     if status != LUA_OK {
-        let error = s.slot(s.top_index() - 1);
+        // The reader has its own protected boundary. Allocation failure
+        // leaves live operands untouched, so supply the reserved object here.
+        let error = if status == LUA_ERRMEM {
+            s.memory_error()
+        } else {
+            s.slot(s.top_index() - 1)
+        };
         s.set_top(top);
         s.push(error);
         return status;

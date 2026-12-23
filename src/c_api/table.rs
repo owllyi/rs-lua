@@ -1,9 +1,5 @@
 //! Table operands stay rooted in the caller until lookup or assignment finishes.
-use crate::core::{
-    Table,
-    lapi::api_raw_put,
-    lstate::lua_State,
-};
+use crate::core::{Table, lapi::api_raw_put, lstate::lua_State};
 use crate::defs::lobject::{TValue, Value};
 use crate::ffi::lua::*;
 #[cfg(feature = "c-api")]
