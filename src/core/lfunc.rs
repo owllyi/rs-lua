@@ -923,6 +923,11 @@ mod captures {
     }
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[test]
+    fn sweep_preserves_order_when_the_last_survivor_is_registered() {
+        with_test_state(lua_State::check_sweep_order);
+    }
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
+    #[test]
     fn p0_finalizer_ownership_phases() {
         with_test_state(lua_State::check_finalizer_ownership);
     }

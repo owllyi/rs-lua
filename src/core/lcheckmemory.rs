@@ -72,6 +72,21 @@ fn check(s: &lua_State) -> bool {
             p = o.next;
         }
     }
+    // Validate membership before following the sweep cursor.
+    if h.phase == Phase::Sweep {
+        let mut last = null_mut();
+        let mut node = h.objects;
+        while !node.is_null() {
+            last = node;
+            // SAFETY: the disjoint lists above were checked for cycles.
+            node = unsafe { (*node).next };
+        }
+        if h.sweep_tail != last {
+            return false;
+        }
+    } else if !h.sweep_tail.is_null() {
+        return false;
+    }
     let mut fixed = Objects::new();
     let mut p = h.fixed;
     while !p.is_null() {

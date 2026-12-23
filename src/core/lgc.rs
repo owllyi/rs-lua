@@ -163,6 +163,9 @@ pub(crate) struct Heap {
     marked_opaque: bool,
     gray: *mut GCObject,
     pending: *mut GCObject,
+    // Last survivor in objects during sweep. New allocations prepend,
+    // swept survivors append, preserving allgc order as in sweeplist.
+    sweep_tail: *mut GCObject,
     weak: *mut Table,
     open: *mut UpVal,
     pub(super) blocked: bool,
@@ -208,6 +211,7 @@ impl Heap {
             marked_opaque: false,
             gray: null_mut(),
             pending: null_mut(),
+            sweep_tail: null_mut(),
             weak: null_mut(),
             open: null_mut(),
             blocked: false,
@@ -240,6 +244,9 @@ impl Heap {
     /// new objects belong to the surviving list and must not be freed.
     pub unsafe fn link(&mut self, obj: *mut GCObject) -> TValue {
         unsafe {
+            if self.phase == Phase::Sweep && self.objects.is_null() {
+                self.sweep_tail = obj;
+            }
             (*obj).next = self.objects;
             (*obj).set_marked(self.epoch ^ (self.phase == Phase::Mark));
             self.objects = obj;
@@ -496,10 +503,14 @@ impl Heap {
             } else {
                 &mut self.objects
             };
-            if !Self::unlink(head, p) {
+            if let Some(previous) = Self::unlink(head, p) {
+                if p == self.sweep_tail {
+                    self.sweep_tail = previous;
+                }
+            } else {
                 // During incremental sweep a live owner may not yet have
                 // moved from the unswept list into the survivor list.
-                assert!(self.phase == Phase::Sweep && Self::unlink(&mut self.pending, p));
+                assert!(self.phase == Phase::Sweep && Self::unlink(&mut self.pending, p).is_some());
                 (*p).set_marked(self.epoch);
             }
             if (*p).tt == LUA_TUSERDATA && (*p.cast::<Udata>()).user_slots() != 0 {
@@ -511,7 +522,8 @@ impl Heap {
         }
     }
 
-    unsafe fn unlink(head: &mut *mut GCObject, p: *mut GCObject) -> bool {
+    unsafe fn unlink(head: &mut *mut GCObject, p: *mut GCObject) -> Option<*mut GCObject> {
+        let mut previous = null_mut();
         let mut link = std::ptr::from_mut(head);
         // SAFETY: exclusive access to this ownership list. No node is
         // freed while finding and updating the incoming link.
@@ -520,12 +532,13 @@ impl Heap {
                 let node = *link;
                 if node == p {
                     *link = (*node).next;
-                    return true;
+                    return Some(previous);
                 }
+                previous = node;
                 link = &raw mut (*node).next;
             }
         }
-        false
+        None
     }
 
     unsafe fn needs_opaque_visit(p: *mut GCObject) -> bool {
@@ -702,8 +715,16 @@ impl Heap {
                 if (*p).tt == LUA_TUSERDATA && (*p.cast::<Udata>()).user_slots() != 0 {
                     (*p.cast::<Udata>()).set_sweep(Sweep::Done);
                 }
-                (*p).next = self.objects;
-                self.objects = p;
+                (*p).next = null_mut();
+                if self.sweep_tail.is_null() {
+                    debug_assert!(self.objects.is_null());
+                    self.objects = p;
+                } else {
+                    // SAFETY: the tail belongs to the disjoint live list.
+                    // Registration repairs it before detaching its owner.
+                    (*self.sweep_tail).next = p;
+                }
+                self.sweep_tail = p;
             } else {
                 self.free(alloc, p)
             }
@@ -1249,6 +1270,7 @@ impl lua_State {
                         heap.sweep_one(self.alloc)
                     }
                     if heap.pending.is_null() {
+                        heap.sweep_tail = null_mut();
                         heap.phase = Phase::Pause;
                         heap.end_incremental(self.alloc);
                         self.run_finalizers();
@@ -1499,6 +1521,45 @@ impl lua_State {
             self.luaC_fullgc();
             assert!(self.heap.lookup_metadata(ptr, false).is_none());
         }
+    }
+
+    pub(super) fn check_sweep_order(&mut self) {
+        self.heap.running = false;
+        let older = self.luaH_new(0, 0).unwrap();
+        self.push(older);
+        let newer = self.luaH_new(0, 0).unwrap();
+        self.push(newer);
+        self.advance(1);
+        while self.heap.phase == Phase::Mark {
+            self.advance(1);
+        }
+        assert!(self.heap.phase == Phase::Sweep);
+        assert_eq!(self.heap.pending, newer.gc_object().unwrap());
+        let first = self.luaH_new(0, 0).unwrap();
+        self.push(first);
+        assert_eq!(self.heap.sweep_tail, first.gc_object().unwrap());
+        self.heap.register_finalizer(first);
+        assert!(self.heap.sweep_tail.is_null() && self.heap.objects.is_null());
+        self.advance(1);
+        assert_eq!(self.heap.sweep_tail, newer.gc_object().unwrap());
+        let head = self.luaH_new(0, 0).unwrap();
+        self.push(head);
+        self.heap.register_finalizer(newer);
+        assert_eq!(self.heap.sweep_tail, head.gc_object().unwrap());
+        self.advance(1);
+        assert_eq!(self.heap.sweep_tail, older.gc_object().unwrap());
+        assert!(self.advance(usize::MAX));
+        assert!(self.heap.sweep_tail.is_null());
+        for _ in 0..2 {
+            self.luaC_fullgc();
+            assert_eq!(self.heap.objects, head.gc_object().unwrap());
+            // SAFETY: both tables remain rooted. Newer survivors precede older ones.
+            assert_eq!(
+                unsafe { (*self.heap.objects).next },
+                older.gc_object().unwrap()
+            );
+        }
+        self.top -= 4;
     }
 
     pub(super) fn check_finalizer_ownership(&mut self) {
