@@ -1,0 +1,39 @@
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host jump-off f25afd481758704099cd25d5da787accb960b304be7f11d53b4c930b0ede916a
+batch 1 {(4, 1000): 1653370, (4, 11000): 12563331, (8, 1000): 2412754, (8, 11000): 20640334} Ir/layer 182.940475
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual -0.059525
+batch 2 {(4, 1000): 1651904, (4, 11000): 12561591, (8, 1000): 2412559, (8, 11000): 20642543} Ir/layer 183.007425
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual 0.007425
+host switch-off d159813c7d78250e80eb53af778c29d4a64e353b97b6851158d3ca0f9571bba1
+batch 1 {(4, 1000): 1808324, (4, 11000): 14275307, (8, 1000): 2675443, (8, 11000): 23545148} Ir/layer 210.06805
+class {'move_address': 88.0, 'other': 45.0, 'stack': 23.0, 'conditional': 22.0, 'compare': 20.0, 'transfer': 12.0}
+function {'luaV_execute': 155.0, 'luaD_precall': 55.0}
+residual 0.06805
+batch 2 {(4, 1000): 1808167, (4, 11000): 14277269, (8, 1000): 2674783, (8, 11000): 23546360} Ir/layer 210.061875
+class {'move_address': 88.0, 'other': 45.0, 'stack': 23.0, 'conditional': 22.0, 'compare': 20.0, 'transfer': 12.0}
+function {'luaV_execute': 155.0, 'luaD_precall': 55.0}
+residual 0.061875
+host jump-on 0ae652924ab32ee1dd3a14b54a567cfe4ca47db49f9d230f0cef85af3516280b
+batch 1 {(4, 1000): 2163106, (4, 11000): 18162311, (8, 1000): 3296028, (8, 11000): 30378194} Ir/layer 277.074025
+class {'move_address': 112.0, 'other': 48.0, 'conditional': 43.0, 'compare': 40.0, 'stack': 23.0, 'transfer': 11.0}
+function {'luaV_execute': 196.0, 'luaD_precall': 55.0, 'luaP_isIT': 26.0}
+residual 0.074025
+batch 2 {(4, 1000): 2162813, (4, 11000): 18161275, (8, 1000): 3297776, (8, 11000): 30377598} Ir/layer 277.034
+class {'move_address': 112.0, 'other': 48.0, 'conditional': 43.0, 'compare': 40.0, 'stack': 23.0, 'transfer': 11.0}
+function {'luaV_execute': 196.0, 'luaD_precall': 55.0, 'luaP_isIT': 26.0}
+residual 0.034
+host switch-on 7f0ff1df79cafe910b777d9d7382dbb492b71b8770874e9fd1244316e4d5d046
+batch 1 {(4, 1000): 2814090, (4, 11000): 25331707, (8, 1000): 4319158, (8, 11000): 41639086} Ir/layer 370.057775
+class {'move_address': 130.0, 'conditional': 65.0, 'other': 63.0, 'compare': 62.0, 'stack': 33.0, 'transfer': 17.0}
+function {'luaV_execute': 260.0, 'luaD_precall': 55.0, 'luaP_isIT': 55.0}
+residual 0.057775
+batch 2 {(4, 1000): 2813560, (4, 11000): 25332580, (8, 1000): 4320533, (8, 11000): 41641937} Ir/layer 370.0596
+class {'move_address': 130.0, 'conditional': 65.0, 'other': 63.0, 'compare': 62.0, 'stack': 33.0, 'transfer': 17.0}
+function {'luaV_execute': 260.0, 'luaP_isIT': 55.0, 'luaD_precall': 55.0}
+residual 0.0596
