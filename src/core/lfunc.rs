@@ -644,16 +644,18 @@ mod captures {
                 s.set_metatable(owner, mt); // no double link
                 s.set_metatable(mt, inner);
                 s.set_metatable(owner, TValue::NIL);
-                for t in [mt, inner] {
-                    s.check_generation(t, OLD0, 0);
-                }
-                s.gc_request(Step(0));
-                for t in [mt, inner] {
-                    s.check_generation(t, OLD1, 1);
-                }
-                s.gc_request(Step(0));
-                for t in [mt, inner] {
-                    s.check_generation(t, OLD, 0);
+                // Lua 5.5.1 luaC_barrier_ grays the first table. Its new
+                // metatable is not marked until the parent is traversed.
+                for (step, (outer_age, inner_age)) in
+                    [(OLD0, NEW), (OLD1, SURVIVAL), (OLD, OLD1), (OLD, OLD)]
+                        .into_iter()
+                        .enumerate()
+                {
+                    if step > 0 {
+                        s.gc_request(Step(0));
+                    }
+                    s.check_generation(mt, outer_age, u8::from(outer_age == OLD1));
+                    s.check_generation(inner, inner_age, u8::from(inner_age == OLD1));
                 }
                 let pending = s.luaH_new(0, 0).unwrap();
                 s.set_metatable(owner, pending);
