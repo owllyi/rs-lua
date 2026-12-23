@@ -78,8 +78,6 @@ debug_functions!(
 
 fn set(s: &mut lua_State, table: TValue, key: TValue, value: TValue) -> Option<()> {
     unsafe { (*table.table()?).luaH_set(s.allocator(), key, value)? };
-    s.heap.barrier(key);
-    s.heap.barrier(value);
     Some(())
 }
 

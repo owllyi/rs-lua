@@ -23,7 +23,7 @@ unsafe fn exported(
     let Some(f) = ar.function(unsafe { &*from }) else {
         return Ok(false);
     };
-    if unsafe { (&*l).main != (&*from).main } {
+    if unsafe { (&*l).main_thread() != (&*from).main_thread() } {
         return Ok(false);
     }
     let s = unsafe { &mut *l };

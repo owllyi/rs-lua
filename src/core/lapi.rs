@@ -292,7 +292,7 @@ impl lua_State {
             return self.finish_binary(parsed, bytes.len(), name);
         }
         #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        let native_calls = self.co.ncalls;
+        let native_calls = self.ncalls as u16;
         #[cfg(not(any(feature = "c-api", feature = "rust-api")))]
         let native_calls = 0;
         let (proto, error) = crate::BinaryChunk::compile_parts(bytes, name, native_calls);

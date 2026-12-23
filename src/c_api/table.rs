@@ -114,32 +114,12 @@ fn rawset(s: &mut lua_State, idx: c_int, k: TValue, pop: usize) -> c_int {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_rawseti(l: *mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
     let s = unsafe { &mut *l };
-    if let Some(t) = s.stack_value(idx).and_then(TValue::table) {
-        let v = s.slot(s.top_index() - 1);
-        // Scalar values require neither a generational nor a marking
-        // barrier. Keep the ordinary path for objects and table growth.
-        // SAFETY: the table is rooted at idx. No callback or allocation
-        // occurs while try_setint updates an existing slot.
-        if v.gc_object().is_none() && unsafe { (*t).try_setint(s.allocator(), key, v) } {
-            s.pop_slots(1);
-            return 0;
-        }
-    }
-    rawseti_slow(s, idx, key)
-}
-
-#[inline(never)]
-fn rawseti_slow(s: &mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
     let t = s
         .value(idx)
         .and_then(TValue::table)
         .expect("table index required");
     let v = s.slot(s.top_index() - 1);
-    // No allocation or metamethod can intervene on an existing integer slot.
-    // Growth, deletion and the cached length boundary retain the normal path.
-    if unsafe { (*t).try_setint(s.allocator(), key, v) } {
-        s.heap.barrier(v);
-    } else if let Err(rc) = api_raw_put(s, t, TValue::integer(key), v) {
+    if let Err(rc) = api_raw_put(s, t, TValue::integer(key), v) {
         return rc;
     }
     s.pop_slots(1);

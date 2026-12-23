@@ -50,7 +50,6 @@ fn open(s: &mut lua_State) -> Result<c_int, c_int> {
         let k = s.api_string(name).ok_or_else(|| memory(s))?;
         let v = s.luaF_newCclosure(entry, 0).unwrap();
         unsafe { (*table).luaH_set(s.allocator(), k, v) }.ok_or_else(|| memory(s))?;
-        s.heap.barrier(k);
     }
     s.luaC_checkGC();
     Ok(1)

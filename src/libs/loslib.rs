@@ -679,8 +679,6 @@ fn register(s: &mut lua_State) -> Option<()> {
         let key = s.api_string(op.name().as_bytes())?;
         let value = s.luaF_newCclosure(callback, 0)?;
         unsafe { (*table).luaH_set(s.allocator(), key, value)? };
-        s.heap.barrier(key);
-        s.heap.barrier(value);
     }
     s.luaC_checkGC();
     Some(())

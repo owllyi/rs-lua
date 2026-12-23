@@ -522,7 +522,7 @@ impl Package {
         let dummy = c"01234567890";
         let guard = unsafe {
             record.write(Library {
-                next: s.heap.libraries.0,
+                next: s.libraries().0,
                 handle,
                 retired: false,
             });
@@ -541,7 +541,7 @@ impl Package {
             }
             return Err(memory(s));
         };
-        s.heap.libraries.0 = record;
+        s.libraries().0 = record;
         s.push(guard);
         reference(s, -2)?;
         let cached = TValue {
@@ -562,7 +562,7 @@ impl Package {
         // userdata to dlsym in place of a handle owned by this state.
         let handle = if cached.tt == LUA_TLIGHTUSERDATA
             && let Some(p) = cached.user_pointer()
-            && self.state().heap.libraries.active(p)
+            && self.state().libraries().active(p)
         {
             p
         } else {

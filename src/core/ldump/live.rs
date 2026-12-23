@@ -122,11 +122,10 @@ impl<W: FnMut(&[u8]) -> Option<()>> Sink for Image<W> {
         self.count = self.count.checked_add(1)?;
         // SAFETY: write has returned. Reacquire the state only here.
         let s = unsafe { &mut *self.l };
-        if !s.reserve(3) {
+        if !s.api_reserve(3) {
             return None;
         }
         unsafe { s.api_set(table, key, TValue::integer(self.count)) }?;
-        s.heap.barrier(key);
         Some(0)
     }
     fn terminated<'a>(key: &'a TValue, _: &'a mut Vec<u8>) -> Option<&'a [u8]> {
@@ -138,10 +137,10 @@ impl<W: FnMut(&[u8]) -> Option<()>> Sink for Image<W> {
 }
 
 pub(crate) fn encode_live(l: &mut lua_State, function: TValue, strip: bool) -> Option<Vec<u8>> {
-    if !l.reserve(5) {
+    if !l.api_reserve(5) {
         return None;
     }
-    let top = l.top;
+    let top = l.top_index();
     l.push(function);
     let mut bytes = Vec::new();
     let status = (|| {
@@ -165,7 +164,7 @@ pub(crate) fn encode_live(l: &mut lua_State, function: TValue, strip: bool) -> O
             },
         )
     })();
-    l.top = top;
+    l.set_top(top);
     status?;
     Some(bytes)
 }
@@ -180,7 +179,7 @@ pub(in crate::core) unsafe fn encode_host(
     write: impl FnMut(&[u8]) -> Option<()>,
 ) -> Option<()> {
     let s = unsafe { &mut *l };
-    if !s.reserve(1) {
+    if !s.api_reserve(1) {
         return None;
     }
     let anchor = s.create_table::<true>(0, 0)?;

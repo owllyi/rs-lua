@@ -1874,8 +1874,6 @@ fn register(s: &mut lua_State) -> Option<()> {
     let set = |s: &mut lua_State, into: TValue, key: &str, value: TValue| {
         let k = s.api_string(key.as_bytes())?;
         unsafe { (*into.table()?).luaH_set(s.allocator(), k, value)? };
-        s.heap.barrier(k);
-        s.heap.barrier(value);
         Some(())
     };
     for &(op, callback) in FUNCTIONS {

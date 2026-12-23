@@ -241,8 +241,8 @@ unsafe fn tostring(l: *mut lua_State, v: TValue) -> Result<TValue, c_int> {
     }
     match v.tt & 15 {
         LUA_TSTRING | LUA_TNUMBER => scalar_string(s, v),
-        LUA_TNIL => Ok(s.heap.literal_names[0]),
-        LUA_TBOOLEAN => Ok(s.heap.literal_names[1 + usize::from(v.truth())]),
+        LUA_TNIL => result_string(s, b"nil"),
+        LUA_TBOOLEAN => result_string(s, if v.truth() { b"true" } else { b"false" }),
         _ => {
             let mut label = Vec::new();
             append_kind(s, Some(v), false, &mut label)?;

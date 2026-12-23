@@ -346,7 +346,6 @@ fn open(s: &mut lua_State) -> Results {
         let key = s.api_string(name).ok_or(Failure::Memory)?;
         let value = s.luaF_newCclosure(func, 0).ok_or(Failure::Memory)?;
         unsafe { (*table).luaH_set(s.allocator(), key, value) }.ok_or(Failure::Memory)?;
-        s.heap.barrier(key);
     }
     let key = s.api_string(b"charpattern").ok_or(Failure::Memory)?;
     // The key has not yet been inserted when allocating the pattern.
@@ -354,8 +353,6 @@ fn open(s: &mut lua_State) -> Results {
     let value = s.api_string(PATTERN).ok_or(Failure::Memory)?;
     s.pop_slots(1);
     unsafe { (*table).luaH_set(s.allocator(), key, value) }.ok_or(Failure::Memory)?;
-    s.heap.barrier(key);
-    s.heap.barrier(value);
     s.luaC_checkGC();
     Ok(1)
 }

@@ -435,8 +435,6 @@ impl RuntimeStrings {
         // SAFETY: the anchor is rooted on the stack. api_set publishes
         // all operands before a possible emergency collection.
         unsafe { l.api_set(self.anchor.table()?, key, value) }?;
-        l.heap.barrier(key);
-        l.heap.barrier(value);
         Some(())
     }
 }
@@ -577,18 +575,18 @@ pub(super) fn load_runtime(l: &mut lua_State, bytes: &[u8]) -> Result<TValue, Ch
 }
 
 fn decode_runtime(l: &mut lua_State, z: Zio<'_>) -> Result<TValue, ChunkError> {
-    if !l.reserve(4) {
+    if !l.api_reserve(4) {
         return Err(OutOfMemory);
     }
     let anchor = l.create_table::<true>(0, 0).ok_or(OutOfMemory)?;
-    let top = l.top;
+    let top = l.top_index();
     l.push(anchor);
     let result = (|| {
         let strings = RuntimeStrings { anchor, count: 0 };
         let (mut s, n) = LoadState::start(z, strings)?;
         s.runtime_function(l, 0, Some(n))
     })();
-    l.top = top;
+    l.set_top(top);
     l.init_lclosure(result?).ok_or(OutOfMemory)
 }
 

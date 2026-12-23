@@ -226,7 +226,7 @@ unsafe extern "C" fn rs_newuserdatauv(
         return LUA_ERRRUN;
     }
     let Some(v) = s.try_alloc(|s| s.luaS_newudata(len, n as usize)) else {
-        s.push(s.heap.memerrmsg);
+        super::lapi::oom(s);
         return 4;
     };
     s.push(v);
@@ -250,18 +250,17 @@ pub(crate) fn get_user_value(s: &mut lua_State, idx: c_int, n: c_int) -> c_int {
 }
 pub(crate) fn set_user_value(s: &mut lua_State, idx: c_int, n: c_int) -> c_int {
     let obj = s.value(idx).and_then(TValue::userdata);
-    s.top -= 1;
+    let v = s.slot(s.top_index() - 1);
+    s.pop_slots(1);
     if let Some(p) = obj
         && n > 0
         && n as usize <= unsafe { (*p).user_slots() }
     {
-        let v = s.slot(s.top);
         unsafe {
             s.allocator().remember_write(p.cast(), v);
             Udata::slot(p, n as usize - 1).write(v);
         }
-        // SAFETY: p is the userdata validated above. It remains rooted.
-        unsafe { s.heap.user_barrier(p, v) };
+
         1
     } else {
         0
@@ -323,7 +322,7 @@ pub(crate) unsafe fn rs_aux_udata_impl(
                 Err(code) => return code,
             };
             unsafe {
-                (*l).top -= 1;
+                (*l).pop_slots(1);
             }
             if mt.raw_equal(expected) {
                 unsafe { out.write(p) };

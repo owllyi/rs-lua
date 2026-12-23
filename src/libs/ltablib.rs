@@ -413,7 +413,6 @@ impl Call {
             let key = s.api_string(name).ok_or_else(|| memory(s))?;
             let value = s.luaF_newCclosure(func, 0).ok_or_else(|| memory(s))?;
             unsafe { (*table).luaH_set(s.allocator(), key, value) }.ok_or_else(|| memory(s))?;
-            s.heap.barrier(key);
         }
         s.luaC_checkGC();
         Ok(1)

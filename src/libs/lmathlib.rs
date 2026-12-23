@@ -355,8 +355,6 @@ fn register(s: &mut lua_State) -> Option<()> {
         let k = s.api_string(name.as_bytes())?;
         s.pop_slots(1);
         unsafe { (*table).luaH_set(s.allocator(), k, value)? };
-        s.heap.barrier(k);
-        s.heap.barrier(value);
         Some(())
     };
     let state = random_state::new(s)?;

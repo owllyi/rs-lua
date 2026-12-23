@@ -72,6 +72,8 @@ pub(crate) unsafe fn close_state(thread: *mut lua_State) {
         lgc::shutdown(l);
         let alloc = (*g).alloc;
         (*g).strings.close(alloc);
+        #[cfg(feature = "c-api")]
+        (*g).libraries.close(alloc);
         lua_State::free_stack(l);
         let (f, ud) = (alloc.f, alloc.ud);
         ptr::drop_in_place(block);

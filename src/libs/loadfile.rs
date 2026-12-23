@@ -51,7 +51,7 @@ fn file_error(s: &mut lua_State, file: &[u8], error: ReadError) -> c_int {
         }
         ReadError::Read => [b"cannot read ", file].concat(),
         ReadError::Memory => {
-            s.push(s.heap.memerrmsg);
+            crate::core::lapi::oom(s);
             return LUA_ERRMEM;
         }
     };
@@ -59,7 +59,7 @@ fn file_error(s: &mut lua_State, file: &[u8], error: ReadError) -> c_int {
         s.push(v);
         LUA_ERRFILE
     } else {
-        s.push(s.heap.memerrmsg);
+        crate::core::lapi::oom(s);
         LUA_ERRMEM
     }
 }

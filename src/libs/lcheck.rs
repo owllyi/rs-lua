@@ -299,10 +299,10 @@ fn finish_error(s: &mut lua_State, location: Text, text: Text, reason: Option<us
 #[cold]
 pub(super) fn fail_memory(s: &mut lua_State) -> c_int {
     if s.api_reserve(1) {
-        s.push(s.heap.memerrmsg);
+        crate::core::lapi::oom(s);
     } else if s.top_index() > s.base_index() {
         // No spare slot on an exhausted stack, as in hook error dispatch.
-        s.put(s.top_index() - 1, s.heap.memerrmsg);
+        s.put(s.top_index() - 1, s.memory_error());
     }
     LUA_ERRMEM
 }

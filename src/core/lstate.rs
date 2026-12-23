@@ -293,6 +293,8 @@ pub(super) struct SharedState {
     pub(super) warnf: Option<lua_WarnFunction>,
     pub(super) ud_warn: *mut c_void,
     pub(super) mainthread: *mut lua_State,
+    #[cfg(feature = "c-api")]
+    pub(super) libraries: crate::libs::loadlib::Libraries,
     pub(super) active: *const super::active::Entry,
     #[cfg(feature = "rust-api")]
     pub(super) roots: Option<std::rc::Rc<crate::rust_api::Roots>>,
@@ -341,6 +343,8 @@ impl SharedState {
             warnf: None,
             ud_warn: null_mut(),
             mainthread: null_mut(),
+            #[cfg(feature = "c-api")]
+            libraries: Default::default(),
             active: std::ptr::null(),
             #[cfg(feature = "rust-api")]
             roots: None,
@@ -500,3 +504,20 @@ impl lua_State {
 mod lifecycle;
 pub(crate) use lifecycle::new_thread as rs_newthread_impl;
 pub(crate) use lifecycle::{close_state, new_state, new_thread};
+
+impl lua_State {
+    #[cfg(feature = "c-api")]
+    pub(crate) fn libraries(&mut self) -> &mut crate::libs::loadlib::Libraries {
+        unsafe { &mut (*self.global).libraries }
+    }
+    pub(crate) fn memory_error(&self) -> TValue {
+        unsafe {
+            let msg = (*self.global).memerrmsg;
+            if msg.is_null() {
+                TValue::NIL
+            } else {
+                TValue::object(msg.cast())
+            }
+        }
+    }
+}
