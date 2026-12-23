@@ -381,6 +381,43 @@ mod tests {
     }
 
     #[test]
+    fn reject_every_reserved_opcode_even_in_unreachable_code() {
+        let ret = abc(OP_RETURN0, 0, 0, 0);
+        for op in OP_EXTRAARG + 1..=127 {
+            let proto = Proto {
+                slots: 2,
+                code: vec![ret, abc(op, 0, 0, 0), ret],
+                ..Default::default()
+            };
+            assert_eq!(proto.execute_integer(), Err(InvalidOperand(1)), "op {op}");
+        }
+    }
+
+    #[test]
+    fn only_a_live_call_successor_can_resume_the_caller() {
+        let load = abc(OP_LOADI, 0, 0, 128);
+        let ret = abc(OP_RETURN1, 0, 2, 0);
+        let child = Proto {
+            slots: 2,
+            code: vec![load, ret],
+            ..Default::default()
+        };
+        let mut proto = Proto {
+            slots: 2,
+            code: vec![abc(OP_CLOSURE, 0, 0, 0), abc(OP_CALL, 0, 1, 2)],
+            children: vec![child],
+            ..Default::default()
+        };
+        // CALL as the very last word has a one-past saved PC.
+        assert_eq!(proto.execute_integer(), Err(ChunkError::MissingReturn));
+        proto.code.push(ret);
+        assert_eq!(proto.execute_integer(), Ok(load.sbx()));
+        // An unreachable trailing load keeps the entire caller checked.
+        proto.code.push(load);
+        assert_eq!(proto.execute_integer(), Ok(load.sbx()));
+    }
+
+    #[test]
     fn child_must_be_valid_before_parent_is_executable() {
         let ret = abc(OP_RETURN0, 0, 0, 0);
         let nested = Proto {
