@@ -959,3 +959,6 @@ check-base-frames: full
 	  "$(LUA_SRC)/lua" -E tests/$$test.lua; \
 	  target/release/lua -E tests/$$test.lua; \
 	done
+	"$(LUA_SRC)/lua" -E tests/vm_arith_matrix.lua >target/base/arith.c.out
+	target/release/lua -E tests/vm_arith_matrix.lua >target/base/arith.rs.out
+	cmp target/base/arith.c.out target/base/arith.rs.out

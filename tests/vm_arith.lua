@@ -16,7 +16,18 @@ local cases = {
 for _,c in ipairs(cases) do
   local f = assert(load("local x,y=...; return "..c[1], "=arith"))
   for _,run in ipairs{f,assert(load(string.dump(f,true)))} do
-    local v = run(c[2]=="len" and "abc" or 1,3)
+    local fetches = 0
+    local function traced()
+      local co = coroutine.create(run)
+      debug.sethook(co,function()
+        if debug.getinfo(2,"f").func==run then fetches=fetches+1 end
+      end,"",1)
+      return co
+    end
+    local done,v = coroutine.resume(traced(),c[2]=="len" and "abc" or 1,3)
+    assert(done and fetches>0)
+    local ordinary = fetches
+    fetches = 0
     assert(v==c[3] and math.type(v)==math.type(c[3]),c[1])
     local mt,token = {},{}
     local obj = setmetatable({},mt)
@@ -28,12 +39,14 @@ for _,c in ipairs(cases) do
       assert(a==obj and b==other, c[1])
       return coroutine.yield(c[2])
     end
-    local co = coroutine.create(run)
+    local co = traced()
     local ok,what = coroutine.resume(co,obj,3)
     assert(ok and what==c[2], tostring(what).." in "..c[1])
     collectgarbage("collect")
     local done,value,extra = coroutine.resume(co,token,42)
     assert(done and value==token and extra==nil and calls==1 and coroutine.status(co)=="dead",c[1])
+    local paired = c[2]~="len" and c[2]~="unm" and c[2]~="bnot" and c[2]~="concat"
+    assert(fetches==ordinary+(paired and 1 or 0),c[1])
   end
 end
 
