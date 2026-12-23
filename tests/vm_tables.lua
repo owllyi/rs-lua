@@ -135,3 +135,28 @@ assert(own.y==10)
 local wide={[1]=5}
 wide[0x100000001]=8
 assert(wide[1]==5 and wide[0x100000001]==8)
+
+-- In minor mode a new string on an old, untouched table requires
+-- a barrier. At the last hop there is no further finish step available.
+-- After a direct insertion the owner is remembered and can take a key.
+for _,mode in ipairs{"incremental","generational"} do
+  local dest={a=1,b=2,c=3,d=4,e=5}
+  local first=chain(dest,2000)
+  collectgarbage(mode)
+  collectgarbage("collect")
+  collectgarbage("stop")
+  local k="young-key-"..mode
+  local ok,msg=pcall(function() first[k]=7 end)
+  if mode=="generational" then
+    too_long(ok,msg,"__newindex")
+    assert(dest[k]==nil)
+  else
+    assert(ok and dest[k]==7)
+  end
+  dest[k]=8
+  local k2=k.."2"
+  first[k2]=9
+  collectgarbage("restart")
+  collectgarbage("collect")
+  assert(dest[k]==8 and dest[k2]==9)
+end
