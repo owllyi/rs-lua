@@ -19,7 +19,10 @@ def main():
     for key in ("luac", "c", "v5"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--cpu", required=True, type=int)
+    parser.add_argument("--trial", action="store_true",
+                        help="compare frozen V5 to a candidate instead of C to V5")
     args = parser.parse_args()
+    labels = {"c": "v5", "v5": "trial"} if args.trial else {"c": "c", "v5": "v5"}
     os.sched_setaffinity(0, {args.cpu})
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["seed", "round", "route", "target", "host", "n", "cpu_s"])
@@ -44,7 +47,7 @@ def main():
                                 or int(calls) != (n if route == "method" else 0)):
                             raise ValueError((p.stdout, p.stderr))
                         times[host] = float(seconds)
-                        writer.writerow([seed, i, route, target, host, n, seconds])
+                        writer.writerow([seed, i, route, target, labels[host], n, seconds])
                     ratios[route, target].append(times["v5"]/times["c"])
             for pair, values in ratios.items():
                 print(seed, *pair, round(median(values), 3), file=sys.stderr)

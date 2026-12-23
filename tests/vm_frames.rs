@@ -118,3 +118,8 @@ fn numeric_for_reports_metatable_type_name() -> Result<()> {
 fn tail_calls_preserve_result_arity_and_yielded_arguments() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_tail_results.lua"))
 }
+
+#[test]
+fn suspended_lookup_commits_once_before_hook_rewrites_the_dynamic_call() -> Result<()> {
+    Lua::new()?.exec(include_str!("v6_chain_events.lua"))
+}
