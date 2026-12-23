@@ -132,10 +132,7 @@ impl<'a, S: StringList> LoadState<'a, S> {
     // Check opcodes once, while decoding the prototype for actual use.
     fn checked_prefix(&mut self, depth: usize) -> Result<Prefix<'a>, ChunkError> {
         let prefix = self.prefix(depth)?;
-        // A reduction over independent opcodes lets the compiler vectorize
-        // the valid case. Only malformed chunks need the exact first PC.
-        if prefix.words.iter().fold(0, |max, w| max.max(w[0] & 127)) >= 85 {
-            let pc = prefix.words.iter().position(|w| w[0] & 127 >= 85).unwrap();
+        if let Some(pc) = prefix.words.iter().position(|w| w[0] & 127 >= 85) {
             return Err(Opcode {
                 pc,
                 op: prefix.words[pc][0] & 127,

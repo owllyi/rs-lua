@@ -367,14 +367,7 @@ impl lua_State {
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 unsafe extern "C" {
     #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
-    fn rs_write_block(
-        l: *mut c_void,
-        ctx: *mut c_void,
-        p: *const u8,
-        n: usize,
-        queue: *const u8,
-        used: usize,
-    ) -> c_int;
+    fn rs_write_block(l: *mut c_void, ctx: *mut c_void, p: *const u8, n: usize) -> c_int;
 }
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
@@ -391,36 +384,11 @@ unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: 
         let proto = unsafe { (*f).prototype };
         unsafe { (*proto).snapshot(strip != 0) }
     };
-    // Pack short blocks on this side of the ABI. Every record has a
-    // one-byte length, including non-null empty line vectors.
-    let mut queue = [0u8; 128];
-    let mut used = 0;
     let mut status = LUA_OK;
-    let write = |block: &[u8], flush: bool| {
-        if !flush && block.len() < queue.len() - used {
-            queue[used] = block.len() as u8;
-            used += 1;
-            let end = used + block.len();
-            if let [byte] = block {
-                queue[used] = *byte;
-            } else {
-                queue[used..end].copy_from_slice(block);
-            }
-            used = end;
-        } else {
-            // Both buffers stay live until C catches any writer error.
-            status = unsafe {
-                rs_write_block(
-                    l.cast(),
-                    ctx,
-                    block.as_ptr(),
-                    block.len(),
-                    queue.as_ptr(),
-                    used,
-                )
-            };
-            used = 0;
-        }
+    let write = |block: &[u8]| {
+        // SAFETY: the snapshot owns the bytes until this synchronous
+        // writer returns. The C guard catches every non-local transfer.
+        status = unsafe { rs_write_block(l.cast(), ctx, block.as_ptr(), block.len()) };
         (status == LUA_OK).then_some(())
     };
     if unsafe { super::ldump::encode_host(l, write, &snapshot, strip != 0) }.is_none() {
@@ -429,9 +397,8 @@ unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: 
         }
         return super::lvm::runtime::memory(unsafe { &mut *l });
     }
-    // Drain trailing records and send EOF in the same protected frame.
-    status = unsafe { rs_write_block(l.cast(), ctx, std::ptr::null(), 0, queue.as_ptr(), used) };
-    status
+    // EOF alone uses NULL. A zero-length data block is still non-NULL.
+    unsafe { rs_write_block(l.cast(), ctx, std::ptr::null(), 0) }
 }
 
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]

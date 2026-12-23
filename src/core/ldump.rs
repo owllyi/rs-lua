@@ -75,7 +75,7 @@ impl<'a> View<'a> for &'a Proto {
 
 trait Sink {
     type Text: Copy;
-    fn block(&mut self, bytes: &[u8], flush: bool) -> Option<()>;
+    fn block(&mut self, bytes: &[u8]) -> Option<()>;
     fn string(&mut self, key: Self::Text, insert: bool) -> Option<usize>;
     fn terminated<'a>(key: &'a Self::Text, scratch: &'a mut Vec<u8>) -> Option<&'a [u8]>;
 }
@@ -85,12 +85,12 @@ struct Snapshot<'a, D, W> {
     strings: D,
     marker: std::marker::PhantomData<&'a [u8]>,
 }
-impl<'a, D: FnMut(&'a [u8], bool) -> Option<usize>, W: FnMut(&[u8], bool) -> Option<()>> Sink
+impl<'a, D: FnMut(&'a [u8], bool) -> Option<usize>, W: FnMut(&[u8]) -> Option<()>> Sink
     for Snapshot<'a, D, W>
 {
     type Text = &'a [u8];
-    fn block(&mut self, b: &[u8], flush: bool) -> Option<()> {
-        (self.write)(b, flush)
+    fn block(&mut self, b: &[u8]) -> Option<()> {
+        (self.write)(b)
     }
     fn string(&mut self, key: Self::Text, insert: bool) -> Option<usize> {
         (self.strings)(key, insert)
@@ -124,12 +124,12 @@ struct DumpState<S> {
 impl<S: Sink> DumpState<S> {
     fn block(&mut self, b: &[u8]) -> Option<()> {
         self.offset += b.len();
-        self.sink.block(b, false)
+        self.sink.block(b)
     }
     #[cfg(target_endian = "big")]
     fn flush(&mut self) -> Option<()> {
         self.offset += self.scratch.len();
-        self.sink.block(&self.scratch, true)?;
+        self.sink.block(&self.scratch)?;
         self.scratch.clear();
         Some(())
     }
@@ -160,8 +160,8 @@ impl<S: Sink> DumpState<S> {
         let n = terminated.len();
         let mut buf = [0; 10];
         let size = varint(n as u64, &mut buf);
-        self.sink.block(size, false)?;
-        self.sink.block(terminated, true)?;
+        self.sink.block(size)?;
+        self.sink.block(terminated)?;
         self.offset += size.len() + n;
         self.sink.string(data, true)?;
         Some(())
@@ -277,7 +277,7 @@ fn encode(p: &Proto, strip: bool) -> Vec<u8> {
             }
             Some(ids.get(data).copied().unwrap_or(0))
         },
-        |b, _| {
+        |b| {
             out.extend_from_slice(b);
             Some(())
         },
@@ -289,7 +289,7 @@ fn encode_with<'a>(
     p: &'a Proto,
     strip: bool,
     strings: impl FnMut(&'a [u8], bool) -> Option<usize>,
-    write: impl FnMut(&[u8], bool) -> Option<()>,
+    write: impl FnMut(&[u8]) -> Option<()>,
 ) -> Option<()> {
     emit(
         p,
@@ -333,7 +333,7 @@ impl BinaryChunk {
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 pub(super) unsafe fn encode_host(
     l: *mut super::lstate::lua_State,
-    write: impl FnMut(&[u8], bool) -> Option<()>,
+    write: impl FnMut(&[u8]) -> Option<()>,
     p: &Proto,
     strip: bool,
 ) -> Option<()> {

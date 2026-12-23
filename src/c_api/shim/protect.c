@@ -241,8 +241,7 @@ extern int rs_dump_stream(lua_State *,void *,int);
 
 /* Catch each throw here so no jump crosses the Rust encoder. A refusal
  * suppresses later writes but still permits string registration to fail. */
-int rs_write_block(void *state,void *ctx,const unsigned char *p,size_t n,
-                   const unsigned char *buf,size_t used) {
+int rs_write_block(void *state,void *ctx,const unsigned char *p,size_t n) {
   lua_State *L=state;
   DumpWriter *w=ctx;
   if (w->result) return LUA_OK;
@@ -250,14 +249,7 @@ int rs_write_block(void *state,void *ctx,const unsigned char *p,size_t n,
   enter(&g,L);
   g.boundary=WRITER;
   if (SAVE(g.env)==0) {
-    /* Each queued block has a one-byte length, including zero-length
-     * non-NULL blocks. Never coalesce the actual writer calls. */
-    for (size_t i=0;i<used && !w->result;) {
-      size_t len=buf[i++];
-      w->result=w->writer(L,buf+i,len,w->ud);
-      i+=len;
-    }
-    if (!w->result) w->result=w->writer(L,p,n,w->ud);
+    w->result=w->writer(L,p,n,w->ud);
   }
   leave(&g);
   return g.status;
