@@ -7,7 +7,7 @@ pub(crate) struct LClosure {
     tt: u8,
     marked: u8,
     count: u8,
-    pub(super) gray: *mut GCObject,
+    pub(in crate::core) gray: *mut GCObject,
     pub(in crate::core) prototype: *mut RuntimeProto,
     // A fixed-length array of cells follows the header in the allocation.
     captures: [Cell<*mut UpVal>; 0],
