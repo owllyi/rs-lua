@@ -32,12 +32,24 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
     unsafe {
         let mut trap = (*l).hookmask;
         let mut ci = (*l).ci;
+        let mut installed: Option<*mut LClosure> = None;
         'frame: loop {
-            check(!ci.is_null() && (*ci).is_lua())?;
+            // Only an immediate handoff from Target::install carries a closure.
+            // No callbacks precede its consumption. Resume always revalidates.
+            let (cl, mut code) = if let Some(cl) = installed.take() {
+                debug_assert_eq!((*(*ci).func.ptr).get().lua_closure(), Some(cl));
+                let code = Code::start(&(*(*cl).prototype).code);
+                debug_assert_eq!(code.next_address(), (*ci).state.lua.savedpc);
+                (cl, code)
+            } else {
+                check(!ci.is_null() && (*ci).is_lua())?;
+                let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
+                let code = Code::resume(&(*(*cl).prototype).code, (*ci).state.lua.savedpc)
+                    .ok_or(LUA_ERRRUN)?;
+                (cl, code)
+            };
             let func = (*ci).func.ptr;
-            let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
             let p = (*cl).prototype;
-            let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
             let mut base = if trap == 0 {
                 func.add(1)
             } else {
@@ -421,8 +433,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         }
                         save!();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
-                            Call::Lua(next) => {
-                                debug_assert_eq!(next, (*l).ci);
+                            Call::Lua(closure) => {
+                                installed = Some(closure);
                                 ci = (*l).ci;
                                 trap = (*l).hookmask;
                                 continue 'frame;
@@ -445,8 +457,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         check(ldo::can_replace(l, base))?;
                         let delta = displacement(l, ci, i.c())?;
                         match ldo::prepare_tailcall(l, func, delta)? {
-                            Call::Lua(next) => {
-                                debug_assert_eq!(ci, next);
+                            Call::Lua(closure) => {
+                                installed = Some(closure);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
