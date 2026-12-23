@@ -79,15 +79,23 @@ impl lua_State {
                 return false;
             };
             let cap = self.stack_last.ptr.offset_from_unsigned(self.stack.ptr);
-            // Error handlers can use the existing overflow reserve, but cannot
-            // grow it or create a stack above the normal limit via the API.
-            if need > LUAI_MAXSTACK && need >= cap {
-                return false;
-            }
             if cap <= need {
+                // luaD_growstack with raiseerror == 0 still attempts to
+                // allocate emergency space on the first overflow. Reject
+                // the request without extending the caller's frame grant.
+                if cap > LUAI_MAXSTACK {
+                    return false;
+                }
                 let g = self.global;
-                let size = crate::core::ldo::stack_growth(cap, need);
-                if !crate::core::ldo::luaD_reallocstack(self, (*g).alloc, &(*g).gcstopem, size) {
+                let overflow = need > LUAI_MAXSTACK;
+                let size = if overflow {
+                    ERRORSTACKSIZE
+                } else {
+                    crate::core::ldo::stack_growth(cap, need)
+                };
+                if !crate::core::ldo::luaD_reallocstack(self, (*g).alloc, &(*g).gcstopem, size)
+                    || overflow
+                {
                     return false;
                 }
             }
