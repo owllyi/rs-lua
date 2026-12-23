@@ -106,3 +106,7 @@ The full release matched the 12 frame hosts, five frame scripts, search_edges an
 The full release also passed the 26 reviewed upstream scripts. C API Release at 404708f passed check-p0 including ten million coroutine lifecycles and the eleven targeted Memcheck scenarios listed for C8. These are partial checks. Standalone all.lua, ABI and long runs are separate.
 
 See the [checkpoint report in Chinese](progress-404708f.md) and raw [C8](f458657-ir.txt) and [C9](404708f-ir.txt) measurements. Rebuilding C8 in isolation reproduced all four C9 spans (203, 126, 79, 56). Of the 24 additional instructions since C7, 19 appeared in GETUPVAL by C8. The table changes had no observable effect on those four spans. Neither workload measures typical table operations.
+
+### C10 comparison resume
+
+Lua 5.5.1 lvm.c luaV_finishOp leaves a taken JMP at savedpc after a suspended comparison. Skipping directly to the destination lost one count event. The pre-fix full release failed vm_compare.lua on the first yielded EQ (3 events instead of 4). Both engines now pass all 32 combinations of EQ in both senses, LT, LE, LTI, LEI, GTI and GEI with two outcomes, suspended or uninterrupted. The full release also matched 12 C hosts, seven Lua controls and 26 reviewed scripts. The separate vm_return.lua compares transfer offsets and values before caller-side padding. Its pre-change control already matched the official interpreter.

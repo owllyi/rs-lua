@@ -78,9 +78,18 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
                 unsafe { luaV_concat(l, a, n)? }
             }
             OP_EQ | OP_LT | OP_LE | OP_LTI | OP_LEI | OP_GTI | OP_GEI => {
+                // luaV_finishOp does not execute a taken JMP here. Its
+                // ordinary fetch after resume must remain visible to hooks.
+                // SAFETY: the suspended frame roots the immutable prototype.
+                if s.top <= ci.base()
+                    || !unsafe { (&*p).code.get(next) }.is_some_and(|j| j.op() == OP_JMP)
+                {
+                    return Err(bad(s));
+                }
                 s.top -= 1;
-                let take = s.slot(s.top).truth() == (w.0 & 0x8000 != 0);
-                next = branch(s, p, next, take)?;
+                if s.slot(s.top).truth() != (w.0 & 0x8000 != 0) {
+                    next += 1;
+                }
             }
             OP_GETTABUP | OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF | OP_UNM | OP_BNOT
             | OP_LEN | OP_MMBIN | OP_MMBINI | OP_MMBINK => {
