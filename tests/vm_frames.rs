@@ -35,3 +35,8 @@ fn return_hook_sees_closed_variables_and_unpadded_results() -> Result<()> {
 fn resumed_comparison_fetches_a_taken_jump_once() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_compare.lua"))
 }
+
+#[test]
+fn hidden_and_materialized_varargs_keep_nil_holes_and_object_identity() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_varargs.lua"))
+}
