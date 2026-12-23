@@ -152,7 +152,15 @@ pub(in crate::core) unsafe fn luaV_execute(
                     // resumed or replaced frame passes the entry check again.
                     code.fetch_present(&(*p).code)
                 };
+                // SAFETY: checked and hooked fetches reject data above.
+                // For immutable published programs, validate::word rejects
+                // every reserved opcode and every transfer to EXTRAARG.
+                // EXTRAARG can follow only LOADKX, NEWTABLE or SETLIST-k.
+                // They consume the extra word before a continuation can
+                // be published. A hook replay retries the primary word.
                 let op = i.op();
+                debug_assert!(op < OP_EXTRAARG);
+                std::hint::assert_unchecked(op < OP_EXTRAARG);
                 // SAFETY: use only fields/spans proved by validate::word for
                 // this opcode. CLOSE admits the one-past index, MMBIN uses
                 // another word and TFOR can consume a second stage. Each has

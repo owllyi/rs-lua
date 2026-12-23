@@ -115,21 +115,13 @@ impl<'a> Code<'a> {
         Some(pair[0])
     }
 
-    /// A primary instruction from an immutable terminal program. In
-    /// addition to a live PC, the caller must prove this is not operand
-    /// data. The verifier forbids branches to EXTRAARG and requires each
-    /// such word to follow LOADKX, NEWTABLE or SETLIST with k. Those three
-    /// consumers advance over the operand before saving a continuation.
-    /// Hook replay retries the primary word, never an extra operand.
+    /// Precondition: the PC is derived from this rooted allocation and
+    /// strictly before end under the dispatch loop's terminal invariant.
     #[inline]
     pub(super) unsafe fn fetch_present(&mut self, words: &[Instruction]) -> Instruction {
         debug_assert!(self.has_next(words));
         unsafe {
             let i = self.pc.read();
-            // SAFETY: the precondition excludes EXTRAARG. All higher
-            // encodings were rejected before publication.
-            debug_assert!(i.op() < OP_EXTRAARG);
-            std::hint::assert_unchecked(i.op() < OP_EXTRAARG);
             self.pc = self.pc.add(1);
             i
         }
