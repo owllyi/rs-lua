@@ -111,7 +111,6 @@ fn open(s: &mut lua_State) -> Option<()> {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(super) unsafe extern "C" fn rs_db_open(l: *mut lua_State) -> c_int {
-    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if open(s).is_some() { 1 } else { -memory(s) }
 }
@@ -212,7 +211,7 @@ impl Target {
     }
     fn get(self, s: &mut lua_State) -> &mut lua_State {
         match self.other {
-            Some(t) => unsafe { &mut *crate::core::active::resolve(t) },
+            Some(t) => unsafe { &mut *t },
             None => s,
         }
     }
@@ -222,7 +221,7 @@ impl Target {
         let Some(t) = self.other else { return run(s) };
         // SAFETY: rooted_debug keeps t alive. No caller access spans run,
         // and the result type cannot borrow the temporary target.
-        unsafe { crate::core::active::scope(s, &[], || run(&mut *crate::core::active::resolve(t))) }
+        unsafe { crate::core::active::scope(s, &[], || run(&mut *t)) }
     }
     fn check(self, s: &mut lua_State, extra: usize) -> Result<(), c_int> {
         if self.other.is_some() && !self.with(s, |source| source.api_reserve(extra)) {
@@ -770,7 +769,6 @@ fn gethook_inner(s: &mut lua_State) -> Results {
 /// inherit the trigger settings without a Lua hook in the registry yet.
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 unsafe extern "C" fn rs_db_hook(l: *mut lua_State, ar: *const lua_Debug) -> c_int {
-    let l = crate::core::active::resolve(l);
     const EVENTS: [&[u8]; 5] = [b"call", b"return", b"line", b"count", b"tail call"];
     let s = unsafe { &mut *l };
     let Some((table, f)) = hook_lookup(s, s.identity()) else {
@@ -816,7 +814,7 @@ fn traceback_inner(s: &mut lua_State) -> Results {
     };
     let level = optional_integer(s, arg + 1, c_int::from(target.other.is_none()))?;
     let l = ptr::from_mut(s);
-    let from = target.other.map(crate::core::active::resolve).unwrap_or(l);
+    let from = target.other.unwrap_or(l);
     unsafe { trace::build(l, from, msg.as_ref().map(c_bytes), level)? };
     Ok(1)
 }
@@ -840,7 +838,6 @@ unsafe extern "C" {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 unsafe extern "C" fn rs_db_debug(l: *mut lua_State) -> c_int {
-    let l = crate::core::active::resolve(l);
     let mut buf = [0 as c_char; 250];
     loop {
         let line = unsafe {

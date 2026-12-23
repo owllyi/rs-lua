@@ -62,13 +62,6 @@ impl LuaThread {
         self.0
             .get(cx)?
             .as_thread()
-            .map(|t| {
-                if t == cx.ptr.as_ptr() {
-                    cx.ptr.as_ptr()
-                } else {
-                    crate::core::active::resolve(t)
-                }
-            })
             .ok_or_else(|| Error::conversion("thread required"))
     }
     fn inspect(&self, cx: &Context<'_>) -> Result<(*mut lua_State, ThreadStatus)> {

@@ -50,7 +50,6 @@ unsafe extern "C" fn rs_l_getmetafield(
     idx: c_int,
     event: *const c_char,
 ) -> c_int {
-    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     let object = s.value(idx).unwrap_or(TValue::NIL);
     let event = unsafe { CStr::from_ptr(event) }.to_bytes();
@@ -82,7 +81,6 @@ pub(crate) unsafe fn callmeta(l: *mut lua_State, idx: c_int, event: &[u8]) -> Re
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_l_callmeta(l: *mut lua_State, idx: c_int, event: *const c_char) -> c_int {
-    let l = crate::core::active::resolve(l);
     let event = unsafe { CStr::from_ptr(event) }.to_bytes();
     unsafe { callmeta(l, idx, event) }.map_or_else(|rc| -rc, c_int::from)
 }
@@ -164,7 +162,6 @@ unsafe extern "C" fn rs_l_tolstring(
     len: *mut usize,
     result: *mut *const c_char,
 ) -> c_int {
-    let l = crate::core::active::resolve(l);
     match unsafe { tolstring(l, idx) } {
         Err(rc) => rc,
         Ok(v) => {

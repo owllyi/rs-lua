@@ -35,7 +35,6 @@ pub(crate) fn callback_result(value: c_int) -> Result<usize, c_int> {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_prepare_panic(l: *mut lua_State, status: c_int) -> Option<lua_CFunction> {
-    let l = crate::core::active::resolve(l);
     unsafe { crate::core::ldo::luaD_unprotected(l, status) };
     // A closer may have installed a different panic callback.
     let s = unsafe { &*l };
@@ -65,7 +64,6 @@ unsafe extern "C" fn rs_load(
     name: *const c_char,
     mode: *const c_char,
 ) -> c_int {
-    let l = crate::core::active::resolve(l);
     // The collector can run finalizers before the first reader invocation.
     // Do not pay new debt set by a reader at EOF on the way out.
     unsafe { (*l).luaC_checkGC() };

@@ -63,13 +63,6 @@ unsafe fn thread(l: *mut lua_State, optional: bool) -> Result<*mut lua_State, c_
     }
     s.stack_value(1)
         .and_then(TValue::as_thread)
-        .map(|co| {
-            if co == l {
-                l
-            } else {
-                crate::core::active::resolve(co)
-            }
-        })
         .ok_or_else(|| unsafe { type_error(l, 1, b"thread") })
 }
 
@@ -198,13 +191,6 @@ unsafe fn resume(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
     let co = if wrap {
         s.value(LUA_REGISTRYINDEX - 1)
             .and_then(TValue::as_thread)
-            .map(|co| {
-                if co == l {
-                    l
-                } else {
-                    crate::core::active::resolve(co)
-                }
-            })
             .ok_or_else(|| error(unsafe { &mut *l }, b"invalid wrapped coroutine"))?
     } else {
         unsafe { thread(l, false)? }
@@ -291,7 +277,6 @@ unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_co_run(l: *mut lua_State, op: c_int) -> c_int {
-    let l = crate::core::active::resolve(l);
     unsafe { rs_co_run_impl(l, op) }
 }
 

@@ -240,3 +240,108 @@ const _: () = {
     assert!(std::mem::offset_of!(lua_State, hookmask) == 196);
     assert!(size_of::<lua_State>() == if cfg!(feature = "rust-api") { 232 } else { 208 });
 };
+
+// lstate.h global_State. Threads share this allocation and never carry
+// duplicate heap state. Lists are intrusive and are initialized empty.
+use super::{
+    lgcparams::GcParams,
+    lstring::{StringTable, TString},
+    ltable::Table,
+};
+use crate::defs::lobject::TValue;
+use crate::ffi::lua::{lua_CFunction, lua_WarnFunction};
+use std::cell::Cell;
+
+pub(super) struct SharedState {
+    pub(super) alloc: Allocator,
+    pub(super) gcmarked: usize,
+    pub(super) gcmajorminor: usize,
+    pub(super) gcdebt: isize,
+    pub(super) strings: StringTable,
+    pub(super) registry: TValue,
+    pub(super) seed: u32,
+    pub(super) gcparams: GcParams,
+    pub(super) currentwhite: u8,
+    pub(super) gcstate: u8,
+    pub(super) gckind: u8,
+    pub(super) gcstopem: Cell<u8>,
+    pub(super) gcstp: u8,
+    pub(super) gcemergency: bool,
+    pub(super) allgc: *mut GCObject,
+    pub(super) sweepgc: *mut *mut GCObject,
+    pub(super) finobj: *mut GCObject,
+    pub(super) gray: *mut GCObject,
+    pub(super) grayagain: *mut GCObject,
+    pub(super) weak: *mut GCObject,
+    pub(super) ephemeron: *mut GCObject,
+    pub(super) allweak: *mut GCObject,
+    pub(super) tobefnz: *mut GCObject,
+    pub(super) fixedgc: *mut GCObject,
+    pub(super) survival: *mut GCObject,
+    pub(super) old1: *mut GCObject,
+    pub(super) reallyold: *mut GCObject,
+    pub(super) firstold1: *mut GCObject,
+    pub(super) finobjsur: *mut GCObject,
+    pub(super) finobjold1: *mut GCObject,
+    pub(super) finobjrold: *mut GCObject,
+    pub(super) twups: *mut lua_State,
+    pub(super) panic: Option<lua_CFunction>,
+    pub(super) memerrmsg: *mut TString,
+    pub(super) tm_names: [TValue; 25],
+    pub(super) mt: [*mut Table; 9],
+    pub(super) warnf: Option<lua_WarnFunction>,
+    pub(super) ud_warn: *mut c_void,
+    pub(super) mainthread: *mut lua_State,
+    pub(super) active: *const super::active::Entry,
+    #[cfg(feature = "rust-api")]
+    pub(super) roots: Option<std::rc::Rc<crate::rust_api::Roots>>,
+}
+
+impl SharedState {
+    pub(super) fn new(alloc: Allocator, seed: u32) -> Self {
+        Self {
+            alloc,
+            seed,
+            gcmarked: 0,
+            gcmajorminor: 0,
+            gcdebt: 0,
+            strings: StringTable::new(),
+            registry: TValue::NIL,
+            gcparams: GcParams::default(),
+            currentwhite: 1 << 3,
+            gcstate: 8,
+            gckind: 0,
+            gcstopem: Cell::new(0),
+            gcstp: 2,
+            gcemergency: false,
+            allgc: null_mut(),
+            sweepgc: null_mut(),
+            finobj: null_mut(),
+            gray: null_mut(),
+            grayagain: null_mut(),
+            weak: null_mut(),
+            ephemeron: null_mut(),
+            allweak: null_mut(),
+            tobefnz: null_mut(),
+            fixedgc: null_mut(),
+            survival: null_mut(),
+            old1: null_mut(),
+            reallyold: null_mut(),
+            firstold1: null_mut(),
+            finobjsur: null_mut(),
+            finobjold1: null_mut(),
+            finobjrold: null_mut(),
+            twups: null_mut(),
+            panic: None,
+            memerrmsg: null_mut(),
+            tm_names: [TValue::NIL; 25],
+            mt: [null_mut(); 9],
+            warnf: None,
+            ud_warn: null_mut(),
+            mainthread: null_mut(),
+            active: std::ptr::null(),
+            #[cfg(feature = "rust-api")]
+            roots: None,
+        }
+    }
+}

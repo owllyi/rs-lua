@@ -234,7 +234,6 @@ unsafe extern "C" fn rs_os_fileresult(
     status: c_int,
     fname: *const c_char,
 ) -> c_int {
-    let l = crate::core::active::resolve(l);
     let code = errno();
     let name = (status == 0 && !fname.is_null()).then(|| unsafe { CStr::from_ptr(fname) });
     file_result(unsafe { &mut *l }, status != 0, name, code).unwrap_or_else(|rc| -rc)
@@ -243,7 +242,6 @@ unsafe extern "C" fn rs_os_fileresult(
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_os_execresult(l: *mut lua_State, status: c_int) -> c_int {
-    let l = crate::core::active::resolve(l);
     let code = errno();
     exec_result(unsafe { &mut *l }, status, code).unwrap_or_else(|rc| -rc)
 }
@@ -690,7 +688,6 @@ fn register(s: &mut lua_State) -> Option<()> {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(super) unsafe extern "C" fn rs_os_open(l: *mut lua_State) -> c_int {
-    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if register(s).is_some() { 1 } else { -memory(s) }
 }

@@ -228,7 +228,6 @@ unsafe extern "C" fn rs_newuserdatauv(
     n: c_int,
     out: *mut *mut c_void,
 ) -> c_int {
-    let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
     if len > isize::MAX as usize - Udata::offset(n.clamp(0, i16::MAX as c_int) as u32)
         && let Some(v) = s.luaS_newlstr(b"memory allocation error: block too big")
@@ -304,7 +303,6 @@ pub(crate) unsafe extern "C" fn rs_aux_udata(
     check: c_int,
     out: *mut *mut c_void,
 ) -> c_int {
-    let l = crate::core::active::resolve(l);
     unsafe { rs_aux_udata_impl(l, idx, name, check, out) }
 }
 

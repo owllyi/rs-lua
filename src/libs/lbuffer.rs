@@ -366,7 +366,6 @@ impl Buffer {
 #[cfg(feature = "c-api")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn luaL_buffinit(l: *mut lua_State, b: *mut luaL_Buffer) {
-    let l = crate::core::active::resolve(l);
     unsafe { luaL_buffinit_impl(l, b) }
 }
 

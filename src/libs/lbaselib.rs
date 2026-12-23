@@ -869,6 +869,5 @@ unsafe fn register(l: *mut lua_State) -> Results {
 
 #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
 pub(super) unsafe extern "C" fn rs_base_open(l: *mut lua_State) -> c_int {
-    let l = crate::core::active::resolve(l);
     unsafe { register(l) }.unwrap_or_else(|rc| -rc)
 }
