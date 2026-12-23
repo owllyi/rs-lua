@@ -347,12 +347,15 @@ unsafe fn resume_body(l: *mut lua_State, n: usize) -> VmResult<()> {
                 finish(l, ci, results)?;
                 return unroll(l);
             }
-            let n = if (*ci).state.host.k.is_some() {
-                continuation(l, ci, LUA_YIELD)?
+            if (*ci).state.host.k.is_some() {
+                let results = continuation(l, ci, LUA_YIELD)?;
+                finish(l, ci, results)?;
             } else {
-                n
-            };
-            finish(l, ci, n)?;
+                // resume_thread checked n against this frame's live arguments.
+                // No callback or stack mutation intervenes on a plain resume.
+                // poscall still validates the frame and handles hooks and close.
+                ldo::poscall(l, ci, n)?;
+            }
         }
         unroll(l)
     }
