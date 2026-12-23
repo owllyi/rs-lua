@@ -298,6 +298,40 @@ mod tests {
     }
 
     #[test]
+    fn publication_proves_direct_and_companion_control_edges() {
+        let ret = abc(OP_RETURN0, 0, 0, 0);
+        let before_start = abc(OP_JMP, 0, 0, 0);
+        let past_end = Instruction(u32::from(OP_JMP) | (16_777_216 << 7));
+        // The first return ensures a rejected edge was found by publication,
+        // never by attempting to run a malformed instruction.
+        for (bad, at) in [
+            (vec![before_start], 1),
+            (vec![past_end], 1),
+            (vec![abc(OP_LFALSESKIP, 0, 0, 0)], 1),
+            (vec![abc(OP_FORPREP, 0, 0, 0)], 1),
+            (vec![abc(OP_FORLOOP, 0, 2, 0)], 1),
+            (vec![abc(OP_TFORPREP, 0, 0, 0)], 1),
+            (vec![abc(OP_EQ, 0, 0, 0), past_end], 2),
+            (
+                vec![abc(OP_TFORCALL, 0, 0, 1), abc(OP_TFORLOOP, 0, 2, 0)],
+                2,
+            ),
+            (vec![abc(OP_ADD, 0, 0, 0)], 1),
+            (vec![abc(OP_ADD, 0, 0, 0), abc(OP_MMBINI, 0, 0, 6)], 1),
+        ] {
+            let mut code = vec![ret];
+            code.extend(bad);
+            code.push(ret);
+            let proto = Proto {
+                slots: 8,
+                code,
+                ..Default::default()
+            };
+            assert_eq!(proto.execute_integer(), Err(InvalidOperand(at)));
+        }
+    }
+
+    #[test]
     fn nonterminal_programs_remain_checked_after_hook_replay() {
         let first = abc(OP_LOADI, 0, 0, 0);
         let mut proto = Proto {
