@@ -192,7 +192,7 @@ impl lua_State {
         // SAFETY: both private constructors compute their size using this
         // descriptor, then populate the complete object before linking it.
         unsafe {
-            let p = self.alloc.object::<Udata>(LUA_TUSERDATA, size);
+            let p = self.allocator().object::<Udata>(LUA_TUSERDATA, size);
             if p.is_null() {
                 return None;
             }
@@ -205,7 +205,7 @@ impl lua_State {
                 metatable: null_mut(),
             });
             init(p);
-            Some(self.heap.link(p.cast()))
+            Some(self.link(p.cast()))
         }
     }
 }
@@ -257,7 +257,7 @@ pub(crate) fn set_user_value(s: &mut lua_State, idx: c_int, n: c_int) -> c_int {
     {
         let v = s.slot(s.top);
         unsafe {
-            s.alloc.remember_write(p.cast(), v);
+            s.allocator().remember_write(p.cast(), v);
             Udata::slot(p, n as usize - 1).write(v);
         }
         // SAFETY: p is the userdata validated above. It remains rooted.

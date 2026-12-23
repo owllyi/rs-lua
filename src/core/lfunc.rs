@@ -118,7 +118,7 @@ impl lua_State {
         // before it becomes visible to the collector. No upvalue tail exists.
         unsafe {
             let p = self.try_alloc(|s| {
-                let p = s.alloc.new_block::<NativeClosure>(LUA_VCCL);
+                let p = s.allocator().new_block::<NativeClosure>(LUA_VCCL);
                 (!p.is_null()).then_some(p)
             })?;
             p.write(NativeClosure {
@@ -133,7 +133,7 @@ impl lua_State {
                 },
                 function,
             });
-            Some(self.heap.link(p.cast()))
+            Some(self.link(p.cast()))
         }
     }
 }
@@ -194,10 +194,10 @@ impl lua_State {
                 tt: LUA_VLCF,
             });
         }
-        let start = self.top - usize::from(n);
+        let start = self.top_index().checked_sub(usize::from(n))?;
         let size = size_of::<CClosure>() + usize::from(n) * size_of::<TValue>();
         unsafe {
-            let p = self.alloc.object::<CClosure>(LUA_VCCL, size);
+            let p = self.allocator().object::<CClosure>(LUA_VCCL, size);
             if p.is_null() {
                 return None;
             }
@@ -213,8 +213,8 @@ impl lua_State {
             for i in 0..usize::from(n) {
                 CClosure::slot(p, i).write(self.slot(start + i))
             }
-            self.top = start;
-            Some(self.heap.link(p.cast()))
+            self.set_top(start);
+            Some(self.link(p.cast()))
         }
     }
     pub fn value(&self, idx: i32) -> Option<TValue> {
@@ -226,11 +226,11 @@ impl lua_State {
     #[inline(never)]
     fn pseudo(&self, idx: i32) -> Option<TValue> {
         if idx == LUA_REGISTRYINDEX {
-            return Some(self.registry);
+            return Some(self.registry());
         }
         if idx < LUA_REGISTRYINDEX {
             let pos = self
-                .slot(self.base - 1)
+                .slot(self.base_index() - 1)
                 .c_upvalue(LUA_REGISTRYINDEX - idx)?;
             return Some(unsafe { pos.read() });
         }
@@ -397,13 +397,13 @@ impl lua_State {
         })
     }
     pub(crate) fn vector<T: Copy>(&mut self, n: usize, init: T) -> Option<Vector<T>> {
-        self.try_alloc(|s| Vector::allocate(s.alloc, n, init))
+        self.try_alloc(|s| Vector::allocate(s.allocator(), n, init))
     }
     pub(super) fn proto_vector<T: Copy>(&mut self, n: usize, init: T) -> Option<ProtoVector<T>> {
-        self.try_alloc(|s| ProtoVector::allocate(s.alloc, n, init))
+        self.try_alloc(|s| ProtoVector::allocate(s.allocator(), n, init))
     }
     pub(super) fn copy_items<T: Copy>(&mut self, from: &[T]) -> Option<ProtoVector<T>> {
-        self.try_alloc(|s| ProtoVector::copy_from(s.alloc, from))
+        self.try_alloc(|s| ProtoVector::copy_from(s.allocator(), from))
     }
     pub fn constant(&mut self, k: &Constant) -> Option<TValue> {
         Some(match k {
@@ -427,7 +427,7 @@ impl lua_State {
         let last = u32::try_from(last).ok()?;
         unsafe {
             let ptr = self.try_alloc(|s| {
-                let ptr = s.alloc.new_block::<RuntimeProto>(LUA_TPROTO);
+                let ptr = s.allocator().new_block::<RuntimeProto>(LUA_TPROTO);
                 (!ptr.is_null()).then_some(ptr)
             })?;
             ptr.write(RuntimeProto {
@@ -447,7 +447,7 @@ impl lua_State {
                 abs: ProtoSlice::default(),
                 locals: ProtoVector::default(),
             });
-            Some(self.heap.link(ptr.cast()))
+            Some(self.link(ptr.cast()))
         }
     }
     #[cfg(test)]

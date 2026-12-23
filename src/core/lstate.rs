@@ -362,6 +362,7 @@ impl lua_State {
     /// initialization also makes the optional Rust continuation droppable.
     pub(super) unsafe fn preinit(t: *mut Self, g: *mut SharedState) {
         unsafe {
+            (*g).alloc.universe.set(g);
             t.write(Self {
                 next: null_mut(),
                 tt: crate::ffi::lua::LUA_TTHREAD,
@@ -446,6 +447,52 @@ impl lua_State {
             let block = t.byte_sub(size_of::<usize>()).cast::<ThreadBlock>();
             std::ptr::drop_in_place(t);
             alloc.resize(block, 1, 0);
+        }
+    }
+}
+
+mod stack;
+pub(crate) use stack::move_values;
+
+impl lua_State {
+    pub(crate) fn allocator(&self) -> Allocator {
+        unsafe { (*self.global).alloc }
+    }
+    pub(crate) fn seed(&self) -> u32 {
+        unsafe { (*self.global).seed }
+    }
+    pub(crate) fn registry(&self) -> TValue {
+        unsafe { (*self.global).registry }
+    }
+    pub(crate) fn try_alloc<T>(
+        &mut self,
+        mut request: impl FnMut(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        if let Some(v) = request(self) {
+            return Some(v);
+        }
+        unsafe {
+            let g = self.global;
+            if !(*g).complete || (*g).gcstopem.get() != 0 || (*g).gcemergency {
+                return None;
+            }
+            super::lgc::emergency(self);
+        }
+        request(self)
+    }
+    pub(crate) fn building<T>(&mut self, v: TValue, f: impl FnOnce(&mut Self) -> T) -> T {
+        let l = self as *mut Self;
+        unsafe { super::active::scope(l, &[v], || f(&mut *l)) }
+    }
+    /// Install an initialized, previously unpublished object. No
+    /// allocation or API entry may interrupt the link operation.
+    pub(super) unsafe fn link(&mut self, p: *mut GCObject) -> TValue {
+        unsafe {
+            let g = self.global;
+            (*p).marked = (*g).currentwhite;
+            (*p).next = (*g).allgc;
+            (*g).allgc = p;
+            TValue::object(p)
         }
     }
 }

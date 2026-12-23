@@ -16,7 +16,7 @@ unsafe extern "C" fn lua_gettop(l: *mut lua_State) -> c_int {
 
 unsafe fn lua_gettop_impl(l: *mut lua_State) -> c_int {
     let s = unsafe { &*l };
-    (s.top - s.base) as c_int
+    (s.top_index() - s.base_index()) as c_int
 }
 
 #[unsafe(no_mangle)]
@@ -39,10 +39,10 @@ unsafe extern "C" fn lua_settop(l: *mut lua_State, idx: c_int) {
     let s = unsafe { &mut *l };
     if idx < 0 {
         let n = (-1 - idx) as usize;
-        assert!(n <= s.top - s.base);
-        s.top -= n;
+        assert!(n <= s.top_index() - s.base_index());
+        s.set_top(s.top_index() - n);
     } else {
-        s.set_top(s.base + idx as usize)
+        s.set_top(s.base_index() + idx as usize)
     }
 }
 
@@ -69,9 +69,9 @@ unsafe extern "C" fn lua_rotate(l: *mut lua_State, idx: c_int, n: c_int) {
     let mid = if n < 0 {
         lo + n.unsigned_abs() as usize
     } else {
-        s.top - n as usize
+        s.top_index() - n as usize
     };
     reverse(s, lo, mid);
-    reverse(s, mid, s.top);
-    reverse(s, lo, s.top);
+    reverse(s, mid, s.top_index());
+    reverse(s, lo, s.top_index());
 }
