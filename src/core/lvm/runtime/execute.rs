@@ -33,14 +33,14 @@ unsafe fn poll(
     pending: bool,
     trap: i32,
     has_next: bool,
-) -> VmResult<i32> {
+) -> VmResult<()> {
     unsafe {
         if pending && crate::CLI_INTERRUPT.swap(false, Relaxed) {
             (*ci).state.lua.savedpc = pc;
             return Err(ldebug::run_error(l, b"interrupted!"));
         }
         if trap == 0 {
-            return Ok(0);
+            return Ok(());
         }
         check(has_next)?;
         lhooks::traceexec(l, ci, pc)
@@ -104,21 +104,19 @@ pub(in crate::core) unsafe fn luaV_execute(
             let mut window = if trap == 0 {
                 Window::installed(l, func, slots)
             } else {
-                trap = lhooks::tracecall(l, ci)?;
+                lhooks::tracecall(l, ci)?;
                 Window::restore(l, ci, cl, slots)?
             };
-            // tracecall and traceexec return a boolean trap (0 or 1).
-            // The publication mask is sticky across all trap changes.
-            let mut events = (trap as u8) | (*p).publication.events();
             loop {
-                // The storage classification belongs to the program and
-                // cannot be cleared by a hook resetting its trap bit.
+                // Only the active frame owns the hook and fetch state.
+                // No cached mask survives a call, callback or branch.
+                let events = (*ci).state.lua.trap.events();
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
                 let i = if events | (pending as u8) != 0 {
                     let checked = events & validate::CHECKED;
                     if pending || events & 1 != 0 {
                         window.retire();
-                        let trace = poll(
+                        poll(
                             l,
                             ci,
                             code.save(),
@@ -126,7 +124,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                             i32::from(events & 1),
                             code.has_next(&(*p).code),
                         )?;
-                        events = checked | trace as u8;
                         window = Window::restore(l, ci, cl, slots)?;
                     }
                     let i = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
@@ -185,7 +182,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                 macro_rules! refresh {
                     () => {{
                         window = Window::restore(l, ci, cl, slots)?;
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }};
                 }
                 macro_rules! protect {
@@ -231,7 +227,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                             return Ok(());
                         };
                         (ci, cl, p, code) = resume!(caller);
-                        trap = (*caller).state.lua.trap;
+                        trap = (*caller).state.lua.trap.hook();
                         continue 'frame;
                     }};
                 }
@@ -448,7 +444,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                     }
                     OP_JMP => {
                         primary_jump!(i.sj());
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
                     OP_EQ..=OP_TESTSET => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
@@ -495,7 +490,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                         check(j.op() == OP_JMP)?;
                         if cond == k {
                             paired_jump!(j.sj());
-                            events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                         }
                     }
                     OP_CALL => {
@@ -573,7 +567,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                             store!(a + 2, next);
                             primary_jump!(-(i.bx() as isize));
                         }
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
                     OP_FORPREP => {
                         let a = i.a();
@@ -590,7 +583,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                                 return Err(ldebug::for_error(l, reason));
                             }
                         }
-                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
                     OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP => {
                         let a = i.a();
@@ -679,7 +671,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                         save!();
                         window.retire();
                         ltm::adjust_varargs(l, ci, p)?;
-                        if (*ci).state.lua.trap != 0 {
+                        if (*ci).state.lua.trap.after_varargs() {
                             lhooks::call_event(l, ci)?;
                             (*l).oldpc = 1;
                         }

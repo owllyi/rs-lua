@@ -89,7 +89,7 @@ pub(crate) fn install_hook(s: &mut lua_State, f: Option<Hook>, mask: i32, count:
         let mut ci = s.ci;
         while !ci.is_null() {
             if (*ci).is_lua() {
-                (*ci).state.lua.trap = 1
+                (*ci).state.lua.trap.set_hook(true)
             }
             ci = (*ci).previous;
         }
@@ -236,19 +236,20 @@ pub(super) unsafe fn return_event(l: *mut lua_State, ci: *mut CallInfo, n: usize
     }
 }
 
-pub(super) unsafe fn tracecall(l: *mut lua_State, ci: *mut CallInfo) -> VmResult<i32> {
+pub(super) unsafe fn tracecall(l: *mut lua_State, ci: *mut CallInfo) -> VmResult<()> {
     unsafe {
         let p = proto(ci)?;
-        (*ci).state.lua.trap = 1;
+        (*ci).state.lua.trap.set_hook(true);
         if (*ci).state.lua.savedpc.address() == (*p).code.as_ptr() {
             if (*p).flags & 3 != 0 {
-                return Ok(0);
+                (*ci).state.lua.trap.defer_call();
+                return Ok(());
             }
             if (*ci).status & CallInfo::HOOKYIELD == 0 {
                 call_event(l, ci)?
             }
         }
-        Ok(1)
+        Ok(())
     }
 }
 
@@ -256,12 +257,12 @@ pub(super) unsafe fn traceexec(
     l: *mut lua_State,
     ci: *mut CallInfo,
     pc: super::lvm::runtime::SavedPc,
-) -> VmResult<i32> {
+) -> VmResult<()> {
     unsafe {
         let mask = (*l).hookmask as u8;
         if mask & (MASKLINE | MASKCOUNT) == 0 {
-            (*ci).state.lua.trap = 0;
-            return Ok(0);
+            (*ci).state.lua.trap.set_hook(false);
+            return Ok(());
         }
         let p = proto(ci)?;
         let pos = position(p, pc)?;
@@ -275,11 +276,11 @@ pub(super) unsafe fn traceexec(
         if count {
             (*l).hookcount = (*l).basehookcount
         } else if mask & MASKLINE == 0 {
-            return Ok(1);
+            return Ok(());
         }
         if (*ci).status & CallInfo::HOOKYIELD != 0 {
             (*ci).status &= !CallInfo::HOOKYIELD;
-            return Ok(1);
+            return Ok(());
         }
         let consumes_top = match i.op() {
             OP_SETLIST => i.b() & 63 == 0,
@@ -309,7 +310,7 @@ pub(super) unsafe fn traceexec(
             (*ci).status |= CallInfo::HOOKYIELD;
             return Err(LUA_YIELD);
         }
-        Ok(1)
+        Ok(())
     }
 }
 

@@ -24,7 +24,54 @@ enum Fetch {
 
 pub(super) const CHECKED: u8 = Fetch::Checked as u8;
 
+/// The frame owns both the fetch policy and the mutable hook request.
+/// Reinstalling a frame replaces both. Changing hooks or relocating the
+/// stack must never turn a checked program into an unchecked one.
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub(in crate::core) struct Trap(std::ffi::c_int);
+
+impl Trap {
+    // VARARGPREP is executed without a count or line event. Its call
+    // event becomes observable only after the register window moves.
+    const DEFERRED: i32 = 4;
+
+    #[inline]
+    pub(in crate::core) fn set_hook(&mut self, on: bool) {
+        self.0 = (self.0 & i32::from(CHECKED)) | i32::from(on);
+    }
+
+    #[inline]
+    pub(in crate::core) fn defer_call(&mut self) {
+        self.0 = (self.0 & i32::from(CHECKED)) | Self::DEFERRED;
+    }
+
+    #[inline]
+    pub(super) fn after_varargs(&mut self) -> bool {
+        // Stack growth can switch a deferred request to an active one.
+        let active = self.0 & (Self::DEFERRED | 1) != 0;
+        self.set_hook(active);
+        active
+    }
+
+    #[inline]
+    pub(super) fn hook(self) -> i32 {
+        self.0 & 1
+    }
+
+    #[inline]
+    pub(super) fn events(self) -> u8 {
+        self.0 as u8
+    }
+}
+
 impl Publication {
+    #[inline]
+    pub(in crate::core) fn trap(&self) -> Trap {
+        debug_assert!(self.0.get() != Fetch::Unpublished);
+        Trap(i32::from(self.events() & CHECKED))
+    }
+
     pub(super) fn events(&self) -> u8 {
         self.0.get() as u8
     }
@@ -247,6 +294,38 @@ pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_hook_changes_preserve_the_fetch_policy() {
+        let publication = Publication::default();
+        let ret = abc(OP_RETURN0, 0, 0, 0);
+        let mov = abc(OP_MOVE, 0, 0, 0);
+        for (flags, last, policy) in [
+            (0, ret, 0),
+            (0, mov, CHECKED),
+            (crate::core::lfunc::PF_FIXED, ret, CHECKED),
+        ] {
+            publication.publish(flags, &[last]);
+            let mut trap = publication.trap();
+            assert_eq!(trap.events(), policy);
+            assert!(!trap.after_varargs());
+            for moved in [false, true] {
+                trap.defer_call();
+                assert_eq!(trap.hook(), 0);
+                assert_eq!(trap.events() & CHECKED, policy);
+                if moved {
+                    trap.set_hook(true);
+                }
+                assert!(trap.after_varargs());
+                assert_eq!(trap.events(), policy | 1);
+            }
+            for on in [true, true, false, false, true, false] {
+                trap.set_hook(on);
+                assert_eq!(trap.hook(), i32::from(on));
+                assert_eq!(trap.events(), policy | u8::from(on));
+            }
+        }
+    }
 
     fn abc(op: u8, a: u8, b: u8, c: u8) -> Instruction {
         Instruction(op as u32 | (a as u32) << 7 | (b as u32) << 16 | (c as u32) << 24)
