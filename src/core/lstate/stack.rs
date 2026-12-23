@@ -75,13 +75,18 @@ impl lua_State {
     pub(crate) fn api_reserve(&mut self, n: usize) -> bool {
         unsafe {
             let used = self.top_index();
-            let Some(need) = used.checked_add(n).filter(|&x| x <= LUAI_MAXSTACK) else {
+            let Some(need) = used.checked_add(n) else {
                 return false;
             };
             let cap = self.stack_last.ptr.offset_from_unsigned(self.stack.ptr);
-            if cap < need {
+            // Error handlers can use the existing overflow reserve, but cannot
+            // grow it or create a stack above the normal limit via the API.
+            if need > LUAI_MAXSTACK && need >= cap {
+                return false;
+            }
+            if cap <= need {
                 let g = self.global;
-                let size = need.max((cap * 2).min(LUAI_MAXSTACK));
+                let size = crate::core::ldo::stack_growth(cap, need);
                 if !crate::core::ldo::luaD_reallocstack(self, (*g).alloc, &(*g).gcstopem, size) {
                     return false;
                 }

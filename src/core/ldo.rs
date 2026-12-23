@@ -124,13 +124,19 @@ pub(super) unsafe fn successor(l: *mut lua_State) -> VmResult<*mut CallInfo> {
     }
 }
 
+/// Lua 5.5.1 luaD_growstack. Both callers check the ordinary stack
+/// limit before requesting a new capacity.
+pub(super) fn stack_growth(current: usize, need: usize) -> usize {
+    (current + (current >> 1)).min(LUAI_MAXSTACK).max(need)
+}
+
 /// Return a relocated slot after reserving room above top. No slot
 /// borrow or CI field reference can survive this call.
 pub(super) unsafe fn reserve(l: *mut lua_State, slot: StkId, count: usize) -> VmResult<StkId> {
     unsafe {
         let last = (*l).stack_last.ptr;
         let top = (*l).top.ptr;
-        if top <= last && last.offset_from_unsigned(top) >= count {
+        if top <= last && last.offset_from_unsigned(top) > count {
             return Ok(slot);
         }
         let stack = (*l).stack.ptr;
@@ -143,7 +149,7 @@ pub(super) unsafe fn reserve(l: *mut lua_State, slot: StkId, count: usize) -> Vm
         let capacity = if need > LUAI_MAXSTACK {
             ERRORSTACKSIZE
         } else {
-            (current * 2).min(LUAI_MAXSTACK).max(need)
+            stack_growth(current, need)
         };
         let g = (*l).global;
         if !luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, capacity) {

@@ -75,7 +75,7 @@ pub(super) unsafe fn ready(l: *mut lua_State) -> bool {
                 l,
                 (*g).alloc,
                 &(*g).gcstopem,
-                need.max((capacity * 2).min(LUAI_MAXSTACK)),
+                ldo::stack_growth(capacity, need),
             )
     }
 }
