@@ -108,7 +108,7 @@ struct Image<'a> {
 }
 impl Sink for Image<'_> {
     type Text = TValue;
-    fn block(&mut self, b: &[u8], _: bool) -> Option<()> {
+    fn block(&mut self, b: &[u8]) -> Option<()> {
         self.bytes.try_reserve(b.len()).ok()?;
         self.bytes.extend_from_slice(b);
         Some(())
