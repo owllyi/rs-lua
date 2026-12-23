@@ -128,3 +128,8 @@ fn suspended_lookup_commits_once_before_hook_rewrites_the_dynamic_call() -> Resu
 fn installation_and_resume_retain_the_exact_closure_after_reentry() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_activation.lua"))
 }
+
+#[test]
+fn result_adjustment_matches_fixed_open_and_tail_returns() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_result_contract.lua"))
+}

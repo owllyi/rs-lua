@@ -291,12 +291,89 @@ impl Target {
     }
 }
 
-/// Normal and tail calls share target resolution. For a tail call delta
-/// identifies the hidden argument displacement of the outgoing frame.
+/// The low byte has exactly the encoding of CALL.C: 0 accepts all,
+/// 1 discards, and k+1 requests k results. Only the API takes a signed
+/// count. Tail replacement inherits the existing caller's demand.
+#[derive(Clone, Copy)]
+struct Demand(u8);
+
+impl Demand {
+    #[inline]
+    fn from_host(wanted: i32) -> VmResult<Self> {
+        if !(LUA_MULTRET..=250).contains(&wanted) {
+            return Err(LUA_ERRRUN);
+        }
+        Ok(Self((wanted + 1) as u8))
+    }
+
+    #[inline]
+    fn from_call(c: usize) -> VmResult<Self> {
+        if c > 251 {
+            return Err(LUA_ERRRUN);
+        }
+        Ok(Self(c as u8))
+    }
+
+    #[inline]
+    fn installed(ci: &CallInfo) -> Self {
+        Self(ci.status as u8)
+    }
+
+    #[inline]
+    fn count(self, produced: usize) -> usize {
+        match self.0 {
+            0 => produced,
+            k => usize::from(k - 1),
+        }
+    }
+
+    /// Source is readable for n consecutive results. It can start at
+    /// dest or above it, so forward moves preserve overlapping ranges.
+    /// The caller has checked open captures and pending closes. Dest is
+    /// writable for at least one slot if any results are requested.
+    /// Check every larger span before writing.
+    #[inline(always)]
+    unsafe fn place(
+        self,
+        l: *mut lua_State,
+        dest: StkId,
+        source: StkId,
+        n: usize,
+    ) -> VmResult<StkId> {
+        unsafe {
+            let wanted = self.count(n);
+            match wanted {
+                0 => Ok(dest),
+                1 => {
+                    if n == 0 {
+                        (*dest).set_nil();
+                    } else {
+                        StackValue::move_value(dest, source);
+                    }
+                    Ok(dest.add(1))
+                }
+                _ => {
+                    if wanted > (*l).stack_last.ptr.offset_from_unsigned(dest) {
+                        return Err(LUA_ERRRUN);
+                    }
+                    let copied = n.min(wanted);
+                    for j in 0..copied {
+                        StackValue::move_value(dest.add(j), source.add(j));
+                    }
+                    for j in copied..wanted {
+                        (*dest.add(j)).set_nil();
+                    }
+                    Ok(dest.add(wanted))
+                }
+            }
+        }
+    }
+}
+
 /// The caller supplies a live function slot below top, and saves next PC.
 #[inline(always)]
-pub(super) unsafe fn prepare_call(l: *mut lua_State, func: StkId, wanted: i32) -> VmResult<Call> {
-    unsafe { prepare::<false>(l, func, wanted, 0) }
+pub(super) unsafe fn prepare_call(l: *mut lua_State, func: StkId, c: usize) -> VmResult<Call> {
+    unsafe { prepare::<false>(l, func, Demand::from_call(c)?, 0) }
 }
 
 pub(super) unsafe fn prepare_tailcall(
@@ -304,7 +381,7 @@ pub(super) unsafe fn prepare_tailcall(
     func: StkId,
     delta: usize,
 ) -> VmResult<Call> {
-    unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
+    unsafe { prepare::<true>(l, func, Demand(0), delta) }
 }
 
 // Reentry and argument expansion must not leave a stack pointer live in
@@ -332,13 +409,10 @@ unsafe fn resolve_other(l: *mut lua_State, func: StkId, status: &mut u32) -> VmR
 unsafe fn prepare<const TAIL: bool>(
     l: *mut lua_State,
     mut func: StkId,
-    wanted: i32,
+    demand: Demand,
     delta: usize,
 ) -> VmResult<Call> {
-    if !(LUA_MULTRET..=250).contains(&wanted) {
-        return Err(LUA_ERRRUN);
-    }
-    let mut status = (wanted + 1) as u32;
+    let mut status = u32::from(demand.0);
     unsafe {
         loop {
             if func >= (*l).top.ptr || !can_replace(l, func) {
@@ -437,20 +511,13 @@ pub(super) unsafe fn return_fixed(
         if !can_replace(l, dest) {
             return Err(LUA_ERRRUN);
         }
-        let wanted = (*ci).wanted();
-        let copy = source.is_some() && wanted != 0;
-        let mut top = dest;
-        if wanted > 1 && wanted as usize > (*l).stack_last.ptr.offset_from_unsigned(dest) {
-            return Err(LUA_ERRRUN);
-        }
-        if let Some(src) = source.filter(|_| copy) {
-            StackValue::move_value(dest, src);
-            top = top.add(1);
-        }
-        for _ in i32::from(copy)..wanted {
-            (*top).set_nil();
-            top = top.add(1);
-        }
+        let demand = Demand::installed(&*ci);
+        let top = demand.place(
+            l,
+            dest,
+            source.unwrap_or(dest),
+            usize::from(source.is_some()),
+        )?;
         Ok(Returned::commit(l, ci, top))
     }
 }
@@ -476,22 +543,13 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
         if top < dest || top.offset_from_unsigned(dest) < n || !can_replace(l, dest) {
             return Err(LUA_ERRRUN);
         }
-        let wanted = match (*ci).wanted() {
-            LUA_MULTRET => n,
-            k => k as usize,
-        };
-        if dest > (*l).stack_last.ptr || wanted > (*l).stack_last.ptr.offset_from_unsigned(dest) {
+        let demand = Demand::installed(&*ci);
+        let last = (*l).stack_last.ptr;
+        if dest > last || (dest == last && demand.count(n) != 0) {
             return Err(LUA_ERRRUN);
         }
-        let first = top.sub(n);
-        let copied = n.min(wanted);
-        for j in 0..copied {
-            StackValue::move_value(dest.add(j), first.add(j));
-        }
-        for j in copied..wanted {
-            (*dest.add(j)).set_nil();
-        }
-        Ok(Returned::commit(l, ci, dest.add(wanted)))
+        let new_top = demand.place(l, dest, top.sub(n), n)?;
+        Ok(Returned::commit(l, ci, new_top))
     }
 }
 
@@ -504,7 +562,7 @@ unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<(
         if top <= func || nargs >= top.offset_from_unsigned(func) - 1 {
             return Err(LUA_ERRRUN);
         }
-        match prepare_call(l, top.sub(nargs + 1), wanted)? {
+        match prepare::<false>(l, top.sub(nargs + 1), Demand::from_host(wanted)?, 0)? {
             Call::Host(_) => Ok(()),
             Call::Lua(active) => {
                 (*active.ci()).status |= CallInfo::FRESH;

@@ -79,6 +79,7 @@ impl CallInfo {
     pub(super) const HOOKYIELD: u32 = 1 << 23;
     pub(super) const FIN: u32 = 1 << 24;
 
+    #[cfg(feature = "stack-probe")]
     #[inline]
     pub(super) fn wanted(&self) -> c_int {
         (self.status & 255) as c_int - 1
