@@ -222,3 +222,11 @@ validate.rs 在发布原型前验证 A、B、C。执行时仍保留边界检查�
 p07 配对中位数下降约 12% 和 8%。p05 两批方向不一致，尾调用和访问器的离散度高于变化幅度，不认定稳定加速。没有一项达到 C 的 1.10 倍要求。这是候选筛选，未比较 main 或 0.1.1，未使用 PGO。
 
 保留 87b84e6。full 加 stack-probe 调试构建通过 50 项单元和 19 项调用帧测试。对应 release 构建通过五组行为对照、2826 次堆检查、26 个官方脚本、2 个辅助脚本和 1 个项目用例。未覆盖私有 testC。普通 full 下仅对 vm_tail_results.lua 做了 Memcheck，零错误，三类丢失均为零。
+
+## 新帧起点与恢复地址
+
+Lua 5.5.1 的 lvm.c:1213–1219 在 startfunc 刷新 trap，再与 returning 共用 savedpc 加载。ldo.rs 中普通调用与尾调用紧接 Target::install 返回 Call::Lua，两者的 savedpc 都是原型起始地址。3efcdcb 尝试只在这两条边直接取得代码首址，其他入口继续检查 savedpc。未修改 Hook、协程的 finishOp 或栈容量校验。
+
+两批普通 full 每层 388.98465、388.9925。相对 87b84e6，MOVE 38→40、GETUPVAL 42→44、CALL 184→186、RETURN1 105→119。条件分支和比较各少 1 条，栈操作从 46 增至 58，净增 20 条。未进入耗时验收。撤回分流，保留与 C 一致的统一 savedpc 入口。
+
+tests/vm_tail_results.lua 增加带逐指令和调用返回 Hook 的两次挂起与恢复。C、87b84e6 和 3efcdcb 均返回 25，副作用顺序均为 2,5,7,11，未重复执行入口。

@@ -23,3 +23,27 @@ local a,b,c,d=coroutine.resume(co)
 assert(a and b==11 and c==nil and d==33)
 local a,b,c=coroutine.resume(co,17,19)
 assert(a and b==17 and c==19)
+
+-- Return from a yielding tail chain into a suspended Lua caller twice.
+-- Restarting either saved PC would repeat an observable side effect.
+local steps = {}
+local function pause(n)
+  steps[#steps+1] = n
+  local answer = coroutine.yield(n)
+  steps[#steps+1] = answer
+  return answer + n
+end
+local function caller()
+  local first = nested(4, pause, 2)
+  local second = nested(4, pause, first)
+  return first + second
+end
+local worker = coroutine.create(caller)
+debug.sethook(worker, function() end, 'cr', 1)
+local ok, result = coroutine.resume(worker)
+assert(ok and result == 2)
+ok, result = coroutine.resume(worker, 5)
+assert(ok and result == 7)
+ok, result = coroutine.resume(worker, 11)
+assert(ok and result == 25 and coroutine.status(worker) == 'dead')
+assert(table.concat(steps, ',') == '2,5,7,11')
