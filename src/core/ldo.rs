@@ -97,7 +97,7 @@ pub(super) unsafe fn can_replace(l: *mut lua_State, first: StkId) -> bool {
 /// Allocate the missing successor without exposing half an activation.
 /// The active CI is stable, but its spare successors and stack may change
 /// during emergency collection. Re-read both after that boundary.
-unsafe fn successor(l: *mut lua_State) -> VmResult<*mut CallInfo> {
+pub(super) unsafe fn successor(l: *mut lua_State) -> VmResult<*mut CallInfo> {
     unsafe {
         let ci = (*l).ci;
         if !(*ci).next.is_null() {

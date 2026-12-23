@@ -30,9 +30,9 @@ struct luaL_Reg {
 /// reads and writes in this protocol deliberately bypass metamethods.
 #[cfg(feature = "c-api")]
 pub(super) fn reference(s: &mut lua_State, index: c_int) -> Lua<c_int> {
-    let value = s.slot(s.top - 1);
+    let value = s.slot(s.top_index() - 1);
     if value.tt == LUA_TNIL {
-        s.top -= 1;
+        s.pop_slots(1);
         return Ok(LUA_REFNIL);
     }
     let t = s
@@ -57,7 +57,7 @@ pub(super) fn reference(s: &mut lua_State, index: c_int) -> Lua<c_int> {
         (unsafe { (*t).luaH_getn(s.seed) } as c_int).wrapping_add(1)
     };
     api_raw_put(s, t, TValue::integer(i64::from(id)), value)?;
-    s.top -= 1;
+    s.pop_slots(1);
     Ok(id)
 }
 
@@ -99,11 +99,11 @@ impl Register {
         // A freshly created name or a weak globals entry may have no
         // other root while the field name is interned.
         let s = self.state();
-        let top = s.top;
+        let top = s.top_index();
         s.push(obj);
         s.push(value);
         let key = s.api_string(name);
-        s.top = top;
+        s.set_top(top);
         let key = key.ok_or_else(|| memory(s))?;
         unsafe { luaV_set(self.0, obj, key, value) }
     }
@@ -111,7 +111,7 @@ impl Register {
     fn new_table(&mut self, fields: usize) -> Lua<TValue> {
         let s = self.state();
         // Keep room for an error while the newly allocated table is rooted.
-        if !s.reserve(2) {
+        if !s.api_reserve(2) {
             return Err(memory(s));
         }
         let table = s.create_table::<true>(0, fields).ok_or_else(|| memory(s))?;
@@ -124,7 +124,7 @@ impl Register {
         let s = self.state();
         let abs = s
             .index(index)
-            .map_or(index, |at| (at - s.base + 1) as c_int);
+            .map_or(index, |at| (at - s.base_index() + 1) as c_int);
         let obj = s.value(abs).unwrap_or(TValue::NIL);
         let old = self.field(obj, name)?;
         if old.table().is_some() {
@@ -139,7 +139,7 @@ impl Register {
     }
 
     fn new_metatable(&mut self, name: &[u8]) -> Lua<bool> {
-        let registry = self.state().registry;
+        let registry = self.state().registry();
         let old = self.field(registry, name)?;
         if old.tt != LUA_TNIL {
             self.state().push(old);
@@ -153,13 +153,13 @@ impl Register {
     }
 
     fn set_metatable(&mut self, name: &[u8]) -> Lua<()> {
-        let registry = self.state().registry;
+        let registry = self.state().registry();
         let mt = self.field(registry, name)?;
         let s = self.state();
         if mt.tt != LUA_TNIL && mt.table().is_none() {
             return Err(error(s, b"invalid metatable"));
         }
-        s.set_metatable(s.slot(s.top - 1), mt);
+        s.set_metatable(s.slot(s.top_index() - 1), mt);
         Ok(())
     }
 
@@ -174,14 +174,14 @@ impl Register {
     fn require(&mut self, name: &[u8], open: Option<lua_CFunction>, global: bool) -> Lua<()> {
         self.subtable(LUA_REGISTRYINDEX, LUA_LOADED_TABLE)?;
         let s = self.state();
-        let at = s.top - 1;
+        let at = s.top_index() - 1;
         let loaded = s.slot(at);
         let cached = self.field(loaded, name)?;
         if cached.truth() {
             self.state().put(at, cached);
         } else {
             let s = self.state();
-            if !s.reserve(3) {
+            if !s.api_reserve(3) {
                 return Err(memory(s));
             }
             let loader = match open {
@@ -202,11 +202,11 @@ impl Register {
             self.set_field(loaded, name, module)?;
             let s = self.state();
             s.put(at, module);
-            s.top = at + 1;
+            s.set_top(at + 1);
         }
         if global {
             let s = self.state();
-            let globals = unsafe { (*s.registry.table().unwrap()).luaH_getint(LUA_RIDX_GLOBALS) };
+            let globals = unsafe { (*s.registry().table().unwrap()).luaH_getint(LUA_RIDX_GLOBALS) };
             let module = s.slot(at);
             self.set_field(globals, name, module)?;
         }
@@ -217,8 +217,8 @@ impl Register {
     unsafe fn set_funcs(&mut self, mut list: *const luaL_Reg, nup: c_int) -> Lua<()> {
         let s = self.state();
         let n = u8::try_from(nup).map_err(|_| error(s, b"too many upvalues"))?;
-        let top = s.top;
-        if top - s.base <= usize::from(n) || !s.reserve(usize::from(n).max(2)) {
+        let top = s.top_index();
+        if top - s.base_index() <= usize::from(n) || !s.api_reserve(usize::from(n).max(2)) {
             return Err(error(s, b"stack overflow (too many upvalues)"));
         }
         let first = top - usize::from(n);
@@ -233,7 +233,7 @@ impl Register {
                     s.push(s.slot(i));
                 }
                 let Some(closure) = s.try_alloc(|s| s.luaF_newCclosure(f, n)) else {
-                    s.top = top;
+                    s.set_top(top);
                     return Err(memory(s));
                 };
                 closure
@@ -247,7 +247,7 @@ impl Register {
             }
             let target = s.slot(first - 1);
             self.set_field(target, name, value)?;
-            self.state().top = top;
+            self.state().set_top(top);
             list = unsafe { list.add(1) };
         }
         if first <= self.state().tbclist() {
@@ -414,20 +414,20 @@ impl Register {
     fn selected(&mut self, load: c_int, preload: c_int) -> Lua<()> {
         self.subtable(LUA_REGISTRYINDEX, b"_PRELOAD")?;
         let s = self.state();
-        let preloaded = s.slot(s.top - 1);
+        let preloaded = s.slot(s.top_index() - 1);
         for (bit, (name, open)) in STANDARD_LIBS.into_iter().enumerate() {
             let Some(open) = open else { continue };
             let mask = 1 << bit;
             if load & mask != 0 {
                 self.require(name, Some(open), true)?;
-                self.state().top -= 1;
+                self.state().pop_slots(1);
             } else if preload & mask != 0 {
                 let s = self.state();
                 let loader = s.luaF_newCclosure(open, 0).ok_or_else(|| memory(s))?;
                 self.set_field(preloaded, name, loader)?;
             }
         }
-        self.state().top -= 1;
+        self.state().pop_slots(1);
         Ok(())
     }
 }

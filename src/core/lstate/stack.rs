@@ -64,6 +64,14 @@ impl lua_State {
             self.top.ptr = target;
         }
     }
+    pub(crate) fn pop_slots(&mut self, n: usize) {
+        let target = self.top_index().checked_sub(n).expect("stack underflow");
+        assert!(target >= self.base_index());
+        self.set_top(target);
+    }
+    pub(crate) fn reserve_call(&mut self) -> Option<()> {
+        unsafe { crate::core::ldo::successor(self).ok().map(|_| ()) }
+    }
     pub(crate) fn api_reserve(&mut self, n: usize) -> bool {
         unsafe {
             let used = self.top_index();

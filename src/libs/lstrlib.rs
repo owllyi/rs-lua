@@ -107,7 +107,7 @@ impl Op {
         let mut buf = [0; 64];
         if let Some(n) = v.luaO_tostringbuff(&mut buf) {
             v = s.api_string(&buf[..n]).ok_or_else(|| memory(s))?;
-            s.put(s.base + idx as usize - 1, v);
+            s.put(s.base_index() + idx as usize - 1, v);
             s.luaC_checkGC();
         }
         if v.string().is_none() {
@@ -168,7 +168,7 @@ impl Buffer {
             s.vector(size, 0).ok_or_else(|| memory(s))?
         };
         Ok(Self {
-            alloc: s.alloc,
+            alloc: s.allocator(),
             local: [0; SMALL],
             storage,
             used: 0,
@@ -262,7 +262,7 @@ fn slice_range(bytes: &[u8], first: i64, last: i64) -> &[u8] {
 fn byte(s: &mut lua_State, bytes: &[u8]) -> Results {
     let part = interval(s, Op::Byte, bytes)?;
     let n = c_int::try_from(part.len()).map_err(|_| error(s, b"string slice too long"))?;
-    if !s.reserve(part.len()) {
+    if !s.api_reserve(part.len()) {
         return Err(error(s, b"stack overflow (string slice too long)"));
     }
     for &b in part {
@@ -272,7 +272,7 @@ fn byte(s: &mut lua_State, bytes: &[u8]) -> Results {
 }
 
 fn chr(s: &mut lua_State) -> Results {
-    let n = s.top - s.base;
+    let n = s.top_index() - s.base_index();
     let l = s as *mut lua_State;
     let fill = |buf: &mut super::lbuffer::Buffer| {
         let mut failed = None;
@@ -280,7 +280,7 @@ fn chr(s: &mut lua_State) -> Results {
             if n == 0 {
                 return Some(());
             }
-            let slots = s.live_slots(s.base, s.base + n);
+            let slots = s.live_slots(s.base_index(), s.base_index() + n);
             for (i, (slot, dst)) in slots.iter().zip(out).enumerate() {
                 let v = slot.get();
                 let integer = v.as_integer().or_else(|| v.numeric()?.to_integer());
@@ -765,7 +765,7 @@ mod pattern {
         }
 
         fn push(&self, s: &mut lua_State, start: usize, end: usize, count: usize) -> Results {
-            if !s.reserve(count + 2) {
+            if !s.api_reserve(count + 2) {
                 return Err(error(s, b"stack overflow (too many captures)"));
             }
             for n in 1..=count {
@@ -889,7 +889,7 @@ mod pattern {
             if let Some(end) = matcher.at(s, start)?
                 && (cursor >= 0 || end != init)
             {
-                let Some(slot) = s.slot(s.base - 1).c_upvalue(3) else {
+                let Some(slot) = s.slot(s.base_index() - 1).c_upvalue(3) else {
                     return Err(error(s, b"invalid gmatch state"));
                 };
                 unsafe { slot.write(TValue::integer(!(end as i64))) };
@@ -948,13 +948,13 @@ mod pattern {
         end: usize,
     ) -> Result<(), c_int> {
         let s = unsafe { &mut *l };
-        let replacement = s.slot(s.base + 2);
+        let replacement = s.slot(s.base_index() + 2);
         if replacement.table().is_some() {
             matcher.push(s, start, end, 1)?;
-            let key = s.slot(s.top - 1);
+            let key = s.slot(s.top_index() - 1);
             let value = unsafe { luaV_get(l, replacement, key) }?;
             let s = unsafe { &mut *l };
-            s.put(s.top - 1, value);
+            s.put(s.top_index() - 1, value);
         } else {
             s.push(replacement);
             let count = matcher.push(s, start, end, matcher.used.max(1))?;
@@ -993,7 +993,7 @@ mod pattern {
                 if dynamic_value {
                     unsafe { dynamic(l, &matcher, pos, end) }?;
                     let s = unsafe { &mut *l };
-                    let value = s.slot(s.top - 1);
+                    let value = s.slot(s.top_index() - 1);
                     if value.truth() {
                         out.append(s, &src[copied..pos])?;
                         if value.string().is_some() {
@@ -1012,7 +1012,7 @@ mod pattern {
                         changed = true;
                         copied = end;
                     }
-                    s.top -= 1;
+                    s.pop_slots(1);
                 } else {
                     let s = unsafe { &mut *l };
                     let replacement = Op::Gsub.text(s, 3)?;
@@ -1276,7 +1276,7 @@ mod formatting {
             field.validate(s, b"-", true)?.text(s, out, bytes)?;
         }
         if mt.tt != LUA_TNIL {
-            s.top -= 1;
+            s.pop_slots(1);
         }
         Ok(())
     }
@@ -1372,7 +1372,7 @@ mod formatting {
 
     pub(super) unsafe fn format(l: *mut lua_State, mut rest: &[u8]) -> Results {
         let s = unsafe { &mut *l };
-        let top = (s.top - s.base) as c_int;
+        let top = (s.top_index() - s.base_index()) as c_int;
         let mut out = Buffer::new(s, 0)?;
         let mut arg = 1;
         while let Some(mark) = rest.iter().position(|&c| c == b'%') {
@@ -1742,7 +1742,7 @@ mod binary {
         if pos > src.len() {
             return Err(op.arg_error(s, 3, "initial position out of string"));
         }
-        let top = s.top;
+        let top = s.top_index();
         while !fmt.rest.is_empty() {
             let (kind, size, pad) = fmt.details(s, pos)?;
             if size + pad > src.len() - pos {
@@ -1751,7 +1751,7 @@ mod binary {
             pos += pad;
             let data = &src[pos..pos + size];
             pos += size;
-            if !s.reserve(2) {
+            if !s.api_reserve(2) {
                 return Err(error(s, b"stack overflow (too many results)"));
             }
             match kind {
@@ -1791,7 +1791,7 @@ mod binary {
             }
         }
         s.push(TValue::integer(pos as i64 + 1));
-        Ok((s.top - top) as c_int)
+        Ok((s.top_index() - top) as c_int)
     }
 }
 
@@ -1873,7 +1873,7 @@ fn register(s: &mut lua_State) -> Option<()> {
     s.push(meta);
     let set = |s: &mut lua_State, into: TValue, key: &str, value: TValue| {
         let k = s.api_string(key.as_bytes())?;
-        unsafe { (*into.table()?).luaH_set(s.alloc, k, value)? };
+        unsafe { (*into.table()?).luaH_set(s.allocator(), k, value)? };
         s.heap.barrier(k);
         s.heap.barrier(value);
         Some(())
@@ -1886,7 +1886,7 @@ fn register(s: &mut lua_State) -> Option<()> {
     set(s, meta, "__index", lib)?;
     let dummy = s.api_string(b"")?;
     s.set_metatable(dummy, meta);
-    s.top -= 1;
+    s.pop_slots(1);
     s.luaC_checkGC();
     Some(())
 }

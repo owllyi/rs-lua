@@ -16,3 +16,25 @@ pub(crate) fn memory(s: &mut lua_State) -> i32 {
 pub(crate) fn bad(s: &mut lua_State) -> i32 {
     error(s, b"invalid bytecode")
 }
+
+pub(crate) unsafe fn concat_api(
+    l: *mut lua_State,
+    start: usize,
+    n: usize,
+) -> super::super::ldo::VmResult<()> {
+    unsafe {
+        if start.checked_add(n) != Some((*l).top_index()) || start < (*l).base_index() {
+            return Err(crate::ffi::lua::LUA_ERRRUN);
+        }
+        if n == 0 {
+            let Some(empty) = (*l).api_string(b"") else {
+                return Err(memory(&mut *l));
+            };
+            (*l).push(empty);
+        } else {
+            crate::core::ltm::luaV_concat(l, n)?;
+        }
+        (*l).luaC_checkGC();
+        Ok(())
+    }
+}

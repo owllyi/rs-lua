@@ -13,7 +13,7 @@ impl Context<'_> {
     pub fn globals(&mut self) -> Result<LuaTable> {
         let registry = self
             .state()
-            .registry
+            .registry()
             .table()
             .ok_or_else(|| Error::runtime("missing Lua registry"))?;
         // SAFETY: the registry is always a root. Read without invoking user code.
@@ -80,11 +80,11 @@ impl roots::Handle {
     fn push_field(&self, cx: &mut Context<'_>, key: impl IntoLua) -> Result<TValue> {
         let object = self.get(cx)?;
         cx.push(key)?;
-        let slot = cx.state().top - 1;
+        let slot = cx.state().top_index() - 1;
         let k = cx.state().slot(slot);
         // SAFETY: this handle pins the receiver and the stack roots the key.
         let v = unsafe { native_protected(cx.ptr.as_ptr(), |l| luaV_get(l, object, k)) }
-            .map_err(|rc| cx.failure(rc, cx.state().slot(cx.state().top - 1)))?;
+            .map_err(|rc| cx.failure(rc, cx.state().slot(cx.state().top_index() - 1)))?;
         cx.state_mut().put(slot, v);
         Ok(object)
     }
@@ -113,7 +113,7 @@ impl roots::Handle {
         // SAFETY: the receiver remains pinned while __len runs. Capture
         // the result before allowing conversion to re-enter Lua.
         let value = unsafe { native_protected(cx.ptr.as_ptr(), |l| luaV_objlen(l, object)) }
-            .map_err(|rc| cx.failure(rc, cx.state().slot(cx.state().top - 1)))?;
+            .map_err(|rc| cx.failure(rc, cx.state().slot(cx.state().top_index() - 1)))?;
         R::from_lua(cx.capture(value), &mut cx.context())
     }
 }
@@ -151,7 +151,7 @@ impl LuaTable {
         let _stack = cx.frame();
         let object = self.0.get(&cx)?;
         cx.push(key)?;
-        let k = cx.state().slot(cx.state().top - 1);
+        let k = cx.state().slot(cx.state().top_index() - 1);
         // SAFETY: the handle pins the live table on this VM.
         let v = unsafe { (*object.table().unwrap()).luaH_get(k) };
         R::from_lua(cx.capture(v), &mut cx.context())
@@ -223,7 +223,7 @@ impl LuaTable {
             // is pinned by this handle, including across metamethod calls.
             unsafe { native_protected(cx.ptr.as_ptr(), |l| luaV_set(l, object, k, v)) }
         };
-        result.map_err(|rc| cx.failure(rc, cx.state().slot(cx.state().top - 1)))
+        result.map_err(|rc| cx.failure(rc, cx.state().slot(cx.state().top_index() - 1)))
     }
 
     /// Lua raw length (an array border), not the number of map entries.

@@ -63,7 +63,7 @@ impl UBox {
     // transferred, its owner will also call this exact host function directly.
     fn resize(&mut self, s: &mut lua_State, size: usize) -> Lua<*mut u8> {
         if self.size != size {
-            let alloc = s.alloc;
+            let alloc = s.allocator();
             let data = unsafe { (alloc.f)(alloc.ud, self.data.cast(), self.size, size) };
             if data.is_null() && size != 0 {
                 // Preserve the previous allocation until __close runs.
@@ -84,8 +84,8 @@ fn box_at(s: &lua_State, slot: usize) -> Option<*mut UBox> {
 // __close and __gc share one idempotent, allocation-free callback.
 unsafe extern "C" fn box_gc(l: *mut lua_State) -> c_int {
     let s = unsafe { &mut *l };
-    if s.top > s.base
-        && let Some(p) = box_at(s, s.base)
+    if s.top_index() > s.base_index()
+        && let Some(p) = box_at(s, s.base_index())
     {
         let _ = unsafe { (*p).resize(s, 0) };
     }
@@ -95,14 +95,14 @@ unsafe extern "C" fn box_gc(l: *mut lua_State) -> c_int {
 unsafe fn box_metatable(l: *mut lua_State) -> Lua<TValue> {
     const KEY: &[u8] = b"_UBOX*";
     let s = unsafe { &mut *l };
-    let registry = s.registry;
+    let registry = s.registry();
     let key = s.api_string(KEY).ok_or_else(|| memory(s))?;
     // A missing registry entry leaves no other reference to this key.
     s.push(key);
     let cached = unsafe { luaV_get(l, registry, key) }?;
     let s = unsafe { &mut *l };
     if cached.tt != LUA_TNIL {
-        s.top -= 1;
+        s.pop_slots(1);
         return Ok(cached);
     }
     let mt = s.create_table::<true>(0, 2).ok_or_else(|| memory(s))?;
@@ -115,7 +115,7 @@ unsafe fn box_metatable(l: *mut lua_State) -> Lua<TValue> {
     // Publish only a complete metatable. Registry metamethods can move
     // the stack or run the collector, so keep MT rooted until the write.
     unsafe { luaV_set(l, registry, key, mt) }?;
-    unsafe { (*l).top -= 2 };
+    unsafe { (*l).pop_slots(2) };
     Ok(mt)
 }
 
@@ -124,7 +124,7 @@ unsafe fn new_box(l: *mut lua_State, slot: usize) -> Lua<*mut UBox> {
     // Leave space for the error object and a close call even if the host
     // rejects all future growth. Reserve a nested call record as well.
     // Value-stack growth keeps Lua's no-emergency-retry contract.
-    if !s.reserve(LUA_MINSTACK + 6) {
+    if !s.api_reserve(LUA_MINSTACK + 6) {
         return Err(memory(s));
     }
     s.reserve_call().ok_or_else(|| memory(s))?;
@@ -227,7 +227,7 @@ impl Buffer {
         };
         let size = grown.max(n + extra + 1);
         // luaL_addvalue keeps the value rooted even during box creation.
-        let slot = unsafe { (*l).top } - 1 - usize::from(below_value);
+        let slot = unsafe { (*l).top_index() } - 1 - usize::from(below_value);
         let inline = src == self.inline();
         let p = if inline {
             unsafe { new_box(l, slot) }?
@@ -329,7 +329,7 @@ impl Buffer {
         let b = self.0;
         let (l, data, n) = unsafe { ((*b).L, (*b).b, (*b).n) };
         let s = unsafe { &mut *l };
-        let slot = s.top - 1;
+        let slot = s.top_index() - 1;
         let inline = data == self.inline();
         if n > unsafe { (*b).size } {
             return Err(TOO_LARGE);
@@ -344,7 +344,7 @@ impl Buffer {
             let dst = unsafe { (*p).resize(s, n + 1) }?;
             // Detach exactly once. The shared API retries the header with
             // the same live payload and releases it on terminal failure.
-            let (owner, ud) = (s.alloc.f, s.alloc.ud);
+            let (owner, ud) = (s.allocator().f, s.allocator().ud);
             unsafe {
                 dst.add(n).write(0);
                 p.write(UBox::EMPTY);
@@ -357,8 +357,8 @@ impl Buffer {
             }
         }
         let s = unsafe { &mut *l };
-        s.put(slot, s.slot(s.top - 1));
-        s.top -= 1;
+        s.put(slot, s.slot(s.top_index() - 1));
+        s.pop_slots(1);
         Ok(())
     }
 }

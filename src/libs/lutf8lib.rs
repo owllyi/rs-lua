@@ -131,7 +131,7 @@ fn converted_string(s: &mut lua_State, value: TValue) -> Result<TValue, Failure>
         return Err(Failure::Type(1, b"string"));
     };
     let string = s.api_string(&buffer[..n]).ok_or(Failure::Memory)?;
-    s.put(s.base, string);
+    s.put(s.base_index(), string);
     s.luaC_checkGC();
     Ok(string)
 }
@@ -191,10 +191,10 @@ fn codepoint(s: &mut lua_State, bytes: &[u8]) -> Results {
     if bound > c_int::MAX as usize {
         return Err(Failure::Message(b"string slice too long"));
     }
-    if !s.reserve(bound) {
+    if !s.api_reserve(bound) {
         return Err(Failure::Message(b"stack overflow (string slice too long)"));
     }
-    let top = s.top;
+    let top = s.top_index();
     let mut pos = start - 1;
     // The interval limits starting positions. Its last sequence can
     // continue past the end of the requested interval.
@@ -205,12 +205,12 @@ fn codepoint(s: &mut lua_State, bytes: &[u8]) -> Results {
         s.push(TValue::integer(code.into()));
         pos += width;
     }
-    Ok((s.top - top) as c_int)
+    Ok((s.top_index() - top) as c_int)
 }
 
 fn encode_args(s: &mut lua_State, out: &mut [u8]) -> Results {
     let mut used = 0;
-    for arg in 1..=(s.top - s.base) as c_int {
+    for arg in 1..=(s.top_index() - s.base_index()) as c_int {
         let code = integer(s, arg)?;
         if !(0..=0x7fff_ffff).contains(&code) {
             return Err(Failure::Argument(arg, b"value out of range"));
@@ -226,14 +226,14 @@ fn encode_args(s: &mut lua_State, out: &mut [u8]) -> Results {
 fn utfchar(s: &mut lua_State) -> Results {
     // Each argument occupies a stack slot, so the stack limit also
     // bounds this multiplication. Large buffers use the host allocator.
-    let size = (s.top - s.base) * 6;
+    let size = (s.top_index() - s.base_index()) * 6;
     let mut small = [0; 96];
     if size <= small.len() {
         return encode_args(s, &mut small);
     }
     let mut buf = s.vector(size, 0).ok_or(Failure::Memory)?;
     let result = encode_args(s, &mut buf);
-    buf.release(s.alloc);
+    buf.release(s.allocator());
     result
 }
 
@@ -322,7 +322,7 @@ fn codes(s: &mut lua_State, bytes: &[u8]) -> Results {
     };
     let iterator = s.luaF_newCclosure(f, 0).ok_or(Failure::Memory)?;
     s.push(iterator);
-    s.push(s.slot(s.base));
+    s.push(s.slot(s.base_index()));
     s.push(TValue::integer(0));
     Ok(3)
 }
@@ -345,15 +345,15 @@ fn open(s: &mut lua_State) -> Results {
     for (name, func) in funcs {
         let key = s.api_string(name).ok_or(Failure::Memory)?;
         let value = s.luaF_newCclosure(func, 0).ok_or(Failure::Memory)?;
-        unsafe { (*table).luaH_set(s.alloc, key, value) }.ok_or(Failure::Memory)?;
+        unsafe { (*table).luaH_set(s.allocator(), key, value) }.ok_or(Failure::Memory)?;
         s.heap.barrier(key);
     }
     let key = s.api_string(b"charpattern").ok_or(Failure::Memory)?;
     // The key has not yet been inserted when allocating the pattern.
     s.push(key);
     let value = s.api_string(PATTERN).ok_or(Failure::Memory)?;
-    s.top -= 1;
-    unsafe { (*table).luaH_set(s.alloc, key, value) }.ok_or(Failure::Memory)?;
+    s.pop_slots(1);
+    unsafe { (*table).luaH_set(s.allocator(), key, value) }.ok_or(Failure::Memory)?;
     s.heap.barrier(key);
     s.heap.barrier(value);
     s.luaC_checkGC();

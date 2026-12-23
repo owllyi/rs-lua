@@ -24,13 +24,13 @@ pub(crate) fn metafield(
     }
     // lua_pushstring checks GC while both the metatable and event are on
     // the stack. Finalizers can relocate the stack and update the field.
-    if !s.reserve(2) {
+    if !s.api_reserve(2) {
         return Err(memory(s));
     }
-    let top = s.top;
+    let top = s.top_index();
     s.push(meta);
     let Some(key) = s.api_string(event) else {
-        s.top = top;
+        s.set_top(top);
         return Err(memory(s));
     };
     s.push(key);
@@ -39,7 +39,7 @@ pub(crate) fn metafield(
         // SAFETY: both operands are rooted and raw lookup cannot collect.
         unsafe { (*mt).luaH_get(s.slot(top + 1)) }
     });
-    s.top = top;
+    s.set_top(top);
     Ok((field.tt != LUA_TNIL).then_some(field))
 }
 
@@ -116,7 +116,7 @@ pub(crate) unsafe fn tolstring(l: *mut lua_State, idx: c_int) -> Result<TValue, 
     let called = unsafe { callmeta(l, idx, b"__tostring")? };
     let s = unsafe { &mut *l };
     let v = if called {
-        s.slot(s.top - 1)
+        s.slot(s.top_index() - 1)
     } else {
         s.value(idx).unwrap_or(TValue::NIL)
     };
@@ -130,7 +130,7 @@ pub(crate) unsafe fn tolstring(l: *mut lua_State, idx: c_int) -> Result<TValue, 
     } else if let Some(len) = v.luaO_tostringbuff(&mut buffer) {
         let result = s.api_string(&buffer[..len]).ok_or_else(|| memory(s))?;
         if called {
-            s.put(s.top - 1, result);
+            s.put(s.top_index() - 1, result);
         } else {
             s.push(result);
         }
@@ -151,7 +151,7 @@ pub(crate) unsafe fn tolstring(l: *mut lua_State, idx: c_int) -> Result<TValue, 
         }
     }
     s.luaC_checkGC();
-    Ok(s.slot(s.top - 1))
+    Ok(s.slot(s.top_index() - 1))
 }
 
 #[cfg(feature = "c-api")]

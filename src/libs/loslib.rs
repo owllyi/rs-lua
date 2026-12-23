@@ -134,7 +134,7 @@ struct Buffer {
 impl Buffer {
     fn new(s: &lua_State) -> Self {
         Self {
-            alloc: s.alloc,
+            alloc: s.allocator(),
             small: [0; 256],
             large: Vector::default(),
             len: 0,
@@ -326,7 +326,7 @@ fn string(s: &mut lua_State, arg: c_int) -> Result<(*const c_char, usize), c_int
     let mut buf = [0; 64];
     if let Some(n) = v.luaO_tostringbuff(&mut buf) {
         v = s.api_string(&buf[..n]).ok_or_else(|| memory(s))?;
-        s.put(s.base + arg as usize - 1, v);
+        s.put(s.base_index() + arg as usize - 1, v);
         s.luaC_checkGC();
     }
     let str = v.string().ok_or_else(|| wrong_type(s, arg, b"string"))?;
@@ -403,11 +403,11 @@ unsafe fn os_time(l: *mut lua_State) -> Results {
     let stamp = if absent(s, 1) {
         unsafe { time(null_mut()) }
     } else {
-        let table = s.slot(s.base);
+        let table = s.slot(s.base_index());
         if table.table().is_none() {
             return Err(wrong_type(s, 1, b"table"));
         }
-        s.set_top(s.base + 1);
+        s.set_top(s.base_index() + 1);
         let mut tm = Tm {
             year: unsafe { get_int(l, table, "year", None, 1900) }?,
             mon: unsafe { get_int(l, table, "month", None, 1) }?,
@@ -678,7 +678,7 @@ fn register(s: &mut lua_State) -> Option<()> {
     for &(op, callback) in FUNCTIONS {
         let key = s.api_string(op.name().as_bytes())?;
         let value = s.luaF_newCclosure(callback, 0)?;
-        unsafe { (*table).luaH_set(s.alloc, key, value)? };
+        unsafe { (*table).luaH_set(s.allocator(), key, value)? };
         s.heap.barrier(key);
         s.heap.barrier(value);
     }

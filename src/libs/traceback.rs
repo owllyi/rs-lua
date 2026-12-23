@@ -27,13 +27,13 @@ unsafe fn exported(
         return Ok(false);
     }
     let s = unsafe { &mut *l };
-    if !s.reserve(2) {
+    if !s.api_reserve(2) {
         return Err(fail_memory(s));
     }
-    let top = s.top;
+    let top = s.top_index();
     s.push(f);
     let found = unsafe { loaded_name(l, f, out, b"function '")? };
-    unsafe { (*l).top = top };
+    unsafe { (*l).set_top(top) };
     Ok(found)
 }
 

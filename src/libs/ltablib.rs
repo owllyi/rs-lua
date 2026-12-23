@@ -95,10 +95,8 @@ impl Call {
     }
 
     fn put(&mut self, dest: c_int, key: i64) -> Lua<()> {
-        unsafe {
-            luaV_set(self.0, self.arg(dest), TValue::integer(key), self.arg(-1))
-        }?;
-        self.state().top -= 1;
+        unsafe { luaV_set(self.0, self.arg(dest), TValue::integer(key), self.arg(-1)) }?;
+        self.state().pop_slots(1);
         Ok(())
     }
 
@@ -124,7 +122,7 @@ impl Call {
     fn insert(&mut self) -> Lua<c_int> {
         let end = self.length(READ | WRITE)?.wrapping_add(1);
         let s = self.state();
-        let pos = match s.top - s.base {
+        let pos = match s.top_index() - s.base_index() {
             2 => end,
             3 => {
                 let pos = self.integer(2)?;
@@ -194,16 +192,16 @@ impl Call {
 
     fn pack(&mut self) -> Lua<c_int> {
         let s = self.state();
-        let n = s.top - s.base;
+        let n = s.top_index() - s.base_index();
         // ltablib.c tpack uses the API table constructor, then inserts
         // the table before the arguments and consumes them from the top.
         s.push_table(n, 1).ok_or_else(|| memory(s))?;
         s.luaC_checkGC();
-        let table = s.slot(s.top - 1);
-        for i in (s.base..s.top - 1).rev() {
+        let table = s.slot(s.top_index() - 1);
+        for i in (s.base_index()..s.top_index() - 1).rev() {
             s.put(i + 1, s.slot(i));
         }
-        s.put(s.base, table);
+        s.put(s.base_index(), table);
         for i in (1..=n).rev() {
             self.put(1, i as i64)?;
         }
@@ -213,7 +211,7 @@ impl Call {
         // SAFETY: both operands are rooted. No stack borrow crosses the
         // assignment, which uses the library's ordinary setfield path.
         unsafe { luaV_set(self.0, self.arg(1), key, self.arg(-1))? };
-        self.state().top -= 1;
+        self.state().pop_slots(1);
         Ok(1)
     }
 
@@ -225,7 +223,7 @@ impl Call {
             return Ok(0);
         }
         let diff = last.abs_diff(first);
-        if diff >= c_int::MAX as u64 || !self.state().reserve_results(diff as usize + 1) {
+        if diff >= c_int::MAX as u64 || !self.state().api_reserve(diff as usize + 1) {
             return Err(error(self.state(), b"too many results to unpack"));
         }
         for i in first..=last {
@@ -265,7 +263,7 @@ impl Call {
                 // As in luaL_addvalue, keep the element above the buffer
                 // during box creation, including any emergency collection.
                 buf.append_slot(-1)?;
-                self.state().top -= 1;
+                self.state().pop_slots(1);
                 if i != last && separator {
                     buf.append_slot(2)?;
                 }
@@ -308,7 +306,7 @@ impl Call {
                 if i == hi - 1 {
                     return Err(error(self.state(), INVALID_ORDER));
                 }
-                self.state().top -= 1;
+                self.state().pop_slots(1);
             }
             loop {
                 j -= 1;
@@ -319,10 +317,10 @@ impl Call {
                 if j < i {
                     return Err(error(self.state(), INVALID_ORDER));
                 }
-                self.state().top -= 1;
+                self.state().pop_slots(1);
             }
             if j < i {
-                self.state().top -= 1;
+                self.state().pop_slots(1);
                 self.set_pair(hi - 1, i)?;
                 return Ok(i);
             }
@@ -339,7 +337,7 @@ impl Call {
             if self.less(-1, -2)? {
                 self.set_pair(lo, hi)?;
             } else {
-                self.state().top -= 2;
+                self.state().pop_slots(2);
             }
             if hi - lo == 1 {
                 return Ok(());
@@ -355,12 +353,12 @@ impl Call {
             if self.less(-2, -1)? {
                 self.set_pair(mid, lo)?;
             } else {
-                self.state().top -= 1;
+                self.state().pop_slots(1);
                 self.get(hi)?;
                 if self.less(-1, -2)? {
                     self.set_pair(mid, hi)?;
                 } else {
-                    self.state().top -= 2;
+                    self.state().pop_slots(2);
                 }
             }
             if hi - lo == 2 {
@@ -397,7 +395,7 @@ impl Call {
                 return Err(self.type_error(2, "function"));
             }
             let s = self.state();
-            s.set_top(s.base + 2);
+            s.set_top(s.base_index() + 2);
             self.quicksort(1, n, 0)?;
         }
         Ok(0)
@@ -414,7 +412,7 @@ impl Call {
         for (name, func) in funcs {
             let key = s.api_string(name).ok_or_else(|| memory(s))?;
             let value = s.luaF_newCclosure(func, 0).ok_or_else(|| memory(s))?;
-            unsafe { (*table).luaH_set(s.alloc, key, value) }.ok_or_else(|| memory(s))?;
+            unsafe { (*table).luaH_set(s.allocator(), key, value) }.ok_or_else(|| memory(s))?;
             s.heap.barrier(key);
         }
         s.luaC_checkGC();

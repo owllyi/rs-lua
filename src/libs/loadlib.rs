@@ -220,7 +220,7 @@ impl Package {
         // The caller keeps module and file names in argument/result slots.
         let msg = s
             .try_alloc(|s| {
-                let mut msg = Buffer::new(s.alloc);
+                let mut msg = Buffer::new(s.allocator());
                 msg.parts(parts)?;
                 Some(msg)
             })
@@ -235,7 +235,7 @@ impl Package {
     #[cold]
     fn fail(&mut self, parts: &[&[u8]]) -> c_int {
         let s = self.state();
-        let mut msg = Buffer::new(s.alloc);
+        let mut msg = Buffer::new(s.allocator());
         if let Some((name, line)) = s.caller_location(1) {
             let n = name.iter().position(|&b| b == 0).unwrap_or(name.len());
             if msg
@@ -261,7 +261,7 @@ impl Package {
         // Keep newly constructed path/config strings live across key allocation.
         s.push(value);
         let key = s.api_string(key);
-        s.top -= 1;
+        s.pop_slots(1);
         let key = key.ok_or_else(|| memory(s))?;
         unsafe { luaV_set(self.0, obj, key, value) }
     }
@@ -318,7 +318,7 @@ impl Package {
 
     fn set_path(&mut self, package: TValue, key: &[u8], env: &str, default: &[u8]) -> Lua<()> {
         let path = std::env::var_os(format!("{env}_5_5")).or_else(|| std::env::var_os(env));
-        let registry = self.state().registry;
+        let registry = self.state().registry();
         let value = if let Some(path) = path
             && !self.field(registry, b"LUA_NOENV")?.truth()
         {
@@ -335,7 +335,7 @@ impl Package {
                 let path = self
                     .state()
                     .try_alloc(|s| {
-                        let mut path = Buffer::new(s.alloc);
+                        let mut path = Buffer::new(s.allocator());
                         path.parts(&[before, default, after])?;
                         Some(path)
                     })
@@ -363,7 +363,7 @@ impl Package {
         let name = if converted {
             module = s
                 .try_alloc(|s| {
-                    let mut expanded = PathBuffer::new(s.alloc);
+                    let mut expanded = PathBuffer::new(s.allocator());
                     expanded.replace(name, sep, dir)?;
                     Some(expanded)
                 })
@@ -376,7 +376,7 @@ impl Package {
         };
         let names = s
             .try_alloc(|s| {
-                let mut names = PathBuffer::new(s.alloc);
+                let mut names = PathBuffer::new(s.allocator());
                 names.replace(path, b"?", name)?;
                 Some(names)
             })
@@ -412,8 +412,9 @@ impl Package {
             })
         }?;
         let s = self.state();
-        s.top -= 1;
-        Ok((false, s.slot(s.top)))
+        let error = s.slot(s.top_index() - 1);
+        s.pop_slots(1);
+        Ok((false, error))
     }
 
     fn searchpath(&mut self) -> Lua<c_int> {
@@ -437,7 +438,7 @@ impl Package {
 
     fn preload(&mut self) -> Lua<c_int> {
         self.checked_string(1)?;
-        let registry = self.state().registry;
+        let registry = self.state().registry();
         let preload = self.field(registry, b"_PRELOAD")?;
         self.state().push(preload);
         let arg = self.checked_string(1)?;
@@ -513,7 +514,7 @@ impl Package {
     #[cfg(feature = "c-api")]
     fn keep_library(&mut self, clibs: TValue, path: &CStr, handle: *mut c_void) -> Lua<()> {
         let s = self.state();
-        let record = unsafe { s.alloc.new_block::<Library>(0) };
+        let record = unsafe { s.allocator().new_block::<Library>(0) };
         if record.is_null() {
             unsafe { dlclose(handle) };
             return Err(memory(s));
@@ -536,7 +537,7 @@ impl Package {
             // luaS_newextlstr has already called retire on allocation failure.
             unsafe {
                 dlclose(handle);
-                s.alloc.resize(record, 1, 0);
+                s.allocator().resize(record, 1, 0);
             }
             return Err(memory(s));
         };
@@ -553,7 +554,7 @@ impl Package {
     #[cfg(feature = "c-api")]
     fn lookup(&mut self, path: &CStr, symbol: &CStr) -> Lua<Lookup> {
         let global = symbol.to_bytes().first() == Some(&b'*');
-        let registry = self.state().registry;
+        let registry = self.state().registry();
         let clibs = self.field(registry, b"_CLIBS")?;
         self.state().push(clibs);
         let cached = self.field(clibs, path.to_bytes())?;
@@ -567,13 +568,13 @@ impl Package {
         } else {
             let p = unsafe { dlopen(path.as_ptr(), rs_package_dlopen_flags[usize::from(global)]) };
             if p.is_null() {
-                self.state().top -= 1;
+                self.state().pop_slots(1);
                 return self.loader_message().map(Lookup::OpenError);
             }
             self.keep_library(clibs, path, p)?;
             p
         };
-        self.state().top -= 1;
+        self.state().pop_slots(1);
         if global {
             return Ok(Lookup::Found(TValue::boolean(true)));
         }
@@ -612,7 +613,7 @@ impl Package {
 
     #[cfg(feature = "c-api")]
     fn open_symbol(&mut self, file: TValue, name: &[u8]) -> Lua<Lookup> {
-        let mut symbol = Buffer::new(self.state().alloc);
+        let mut symbol = Buffer::new(self.state().allocator());
         symbol
             .append(b"luaopen_")
             .and_then(|()| symbol.replace(name, b".", b"_"))
@@ -720,7 +721,7 @@ impl Package {
             message.add_format(s, part);
         }
         message.push(s);
-        let at = s.top - 2;
+        let at = s.top_index() - 2;
         // SAFETY: detail and location remain rooted even on a failed push.
         unsafe { concat_api(self.0, at, 2) }?;
         Err(LUA_ERRRUN)
@@ -750,16 +751,16 @@ impl Package {
             if result.tt & 15 == LUA_TFUNCTION {
                 return Ok(Some(()));
             }
-            self.state().top -= 1;
+            self.state().pop_slots(1);
             if self.as_string(-1)?.is_some() {
                 if result.tt & 15 == LUA_TNUMBER {
                     self.state().luaC_checkGC();
                 }
                 messages.append_slot(-1)?;
-                self.state().top -= 1;
+                self.state().pop_slots(1);
                 messages.append(PREFIX)?;
             } else {
-                self.state().top -= 1;
+                self.state().pop_slots(1);
             }
             index += 1;
         }
@@ -768,8 +769,8 @@ impl Package {
     fn require_module(&mut self) -> Lua<c_int> {
         self.checked_string(1)?;
         let s = self.state();
-        s.set_top(s.base + 1);
-        let registry = s.registry;
+        s.set_top(s.base_index() + 1);
+        let registry = s.registry();
         let loaded = self.field(registry, b"_LOADED")?;
         self.state().push(loaded);
         let key = self.module_key()?;
@@ -783,7 +784,7 @@ impl Package {
         // can collect, re-enter require or install its own cache entry.
         let name = self.arg(1);
         let s = self.state();
-        let at = s.top - 2;
+        let at = s.top_index() - 2;
         let loader = s.slot(at);
         let data = s.slot(at + 1);
         s.put(at, data);
@@ -796,7 +797,7 @@ impl Package {
             let key = self.module_key()?;
             unsafe { luaV_set(self.0, self.arg(2), key, value) }?;
         }
-        self.state().top -= 1;
+        self.state().pop_slots(1);
         let key = self.module_key()?;
         let mut result = unsafe { luaV_get(self.0, self.arg(2), key) }?;
         if result.tt == LUA_TNIL {
@@ -826,7 +827,7 @@ impl Package {
         #[cfg(feature = "c-api")]
         {
             self.subtable(c"_CLIBS")?;
-            self.state().top -= 1;
+            self.state().pop_slots(1);
         }
         let s = self.state();
         let package = s.create_table::<true>(0, 8).ok_or_else(|| memory(s))?;
@@ -849,7 +850,7 @@ impl Package {
             unsafe { luaV_set(self.0, searchers, TValue::integer(i as i64 + 1), closure) }?;
         }
         self.set(package, b"searchers", searchers)?;
-        self.state().top -= 1;
+        self.state().pop_slots(1);
         #[cfg(feature = "c-api")]
         let funcs = unsafe {
             [
@@ -877,15 +878,15 @@ impl Package {
                 &b"preload"[..]
             };
             self.set(package, key, table)?;
-            self.state().top -= 1;
+            self.state().pop_slots(1);
         }
         let s = self.state();
-        let globals = unsafe { (*s.registry.table().unwrap()).luaH_getint(LUA_RIDX_GLOBALS) };
+        let globals = unsafe { (*s.registry().table().unwrap()).luaH_getint(LUA_RIDX_GLOBALS) };
         let require = self.capture(unsafe { rs_package_fn_require } as lua_CFunction, package)?;
         self.state().push(require);
         self.set(globals, b"require", require)?;
         let s = self.state();
-        s.top -= 1;
+        s.pop_slots(1);
         Ok(1)
     }
 }

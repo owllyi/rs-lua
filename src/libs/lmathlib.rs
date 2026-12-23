@@ -94,7 +94,7 @@ fn integral(n: f64) -> TValue {
 }
 
 unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
-    let (mut best, top) = unsafe { ((*l).base, (*l).top) };
+    let (mut best, top) = unsafe { ((*l).base_index(), (*l).top_index()) };
     if best == top {
         return Err(op.arg_error(unsafe { &mut *l }, 1, "value expected"));
     }
@@ -266,7 +266,7 @@ impl RanState {
         // Lua advances the state even when the arguments are rejected.
         let state = random_state::address(s)?;
         let bits = unsafe { (*state).next() };
-        let (low, high) = match s.top - s.base {
+        let (low, high) = match s.top_index() - s.base_index() {
             0 => {
                 const DIGITS: u32 = f64::MANTISSA_DIGITS;
                 let mantissa = bits >> (u64::BITS - DIGITS);
@@ -289,7 +289,7 @@ impl RanState {
 
     fn reseed(s: &mut lua_State) -> Result<(i64, i64), c_int> {
         let state = random_state::address(s)?;
-        let (a, b) = if s.top == s.base {
+        let (a, b) = if s.top_index() == s.base_index() {
             let seed = luaL_makeseed(s);
             (i64::from(seed), unsafe { (*state).next() } as i64)
         } else {
@@ -330,7 +330,7 @@ mod random_state {
     #[inline]
     pub(super) fn address(s: &mut lua_State) -> Result<*mut RanState, c_int> {
         let p = s
-            .slot(s.base - 1)
+            .slot(s.base_index() - 1)
             .c_upvalue(1)
             .and_then(|up| unsafe { up.read().userdata() })
             .filter(|&p| unsafe { (*p).is_rng() })
@@ -353,8 +353,8 @@ fn register(s: &mut lua_State) -> Option<()> {
         // A newly created random closure may only be held by this local.
         s.push(value);
         let k = s.api_string(name.as_bytes())?;
-        s.top -= 1;
-        unsafe { (*table).luaH_set(s.alloc, k, value)? };
+        s.pop_slots(1);
+        unsafe { (*table).luaH_set(s.allocator(), k, value)? };
         s.heap.barrier(k);
         s.heap.barrier(value);
         Some(())
@@ -369,7 +369,7 @@ fn register(s: &mut lua_State) -> Option<()> {
         let f = s.try_alloc(|s| s.luaF_newCclosure(callback, u8::from(shared)))?;
         set(s, op.name(), f)?;
     }
-    s.top -= 1; // both closures now keep their shared state alive
+    s.pop_slots(1); // both closures now keep their shared state alive
     for (name, value) in constants {
         set(s, name, value)?;
     }

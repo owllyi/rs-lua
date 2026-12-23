@@ -98,17 +98,17 @@ impl Context<'_> {
     pub(super) fn push(&mut self, value: impl IntoLua) -> Result<()> {
         // Keys, field values and constants occupy exactly one slot. A
         // custom writer must not be able to change the operand layout.
-        let start = self.state().top;
+        let start = self.state().top_index();
         value.write_one(&mut Results::new(self.context()))?;
-        if self.state().top != start + 1 {
+        if self.state().top_index() != start + 1 {
             return Err(Error::conversion("expected exactly one Lua value"));
         }
         Ok(())
     }
     pub(super) fn write(&mut self, values: impl IntoLuaMulti) -> Result<usize> {
-        let start = self.state().top;
+        let start = self.state().top_index();
         values.write(&mut Results { cx: self.context() })?;
-        Ok(self.state().top - start)
+        Ok(self.state().top_index() - start)
     }
     pub(super) fn read<T: FromLuaMulti>(&mut self, start: usize) -> Result<T> {
         self.read_with(start, T::read)
@@ -119,7 +119,7 @@ impl Context<'_> {
         start: usize,
         read: impl FnOnce(&mut Arguments<'_>) -> Result<R>,
     ) -> Result<R> {
-        let end = self.state().top;
+        let end = self.state().top_index();
         read(&mut Arguments {
             cx: self.context(),
             start,
@@ -574,7 +574,7 @@ impl Context<'_> {
         start: usize,
         callback: impl FnOnce(&mut Arguments<'_>, &mut Results<'_>) -> Result<()>,
     ) -> Result<usize> {
-        let end = self.state().top;
+        let end = self.state().top_index();
         // Neither view contains a borrowed slot or reference to the VM.
         // The reader has a fixed upper bound and the writer only appends.
         let mut input = Arguments {
@@ -589,7 +589,7 @@ impl Context<'_> {
         };
         let mut output = Results { cx: self.context() };
         callback(&mut input, &mut output)?;
-        Ok(self.state().top - end)
+        Ok(self.state().top_index() - end)
     }
 }
 impl AsContext for Arguments<'_> {

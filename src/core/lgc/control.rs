@@ -231,3 +231,14 @@ impl lua_State {
         }
     }
 }
+
+impl lua_State {
+    pub(crate) fn gc_due(&self) -> bool {
+        unsafe { (*self.global).alloc.bytes() >= (*self.global).gc_threshold }
+    }
+    pub(crate) fn luaC_checkGC(&mut self) {
+        unsafe {
+            Self::check_gc(self);
+        }
+    }
+}

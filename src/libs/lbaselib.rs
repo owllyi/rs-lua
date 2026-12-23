@@ -164,7 +164,7 @@ fn opt_integer(s: &mut lua_State, index: c_int, default: i64) -> Result<i64, c_i
 fn raise(s: &mut lua_State, object: TValue, level: c_int) -> c_int {
     // luaB_error keeps the message at index 1. The location and final
     // concatenation are distinct Lua allocations and GC checkpoints.
-    s.top = s.base;
+    s.set_top(s.base_index());
     s.push(object);
     if level > 0 && object.string().is_some() {
         let status = super::lcheck::push_where(s, level);
@@ -172,8 +172,8 @@ fn raise(s: &mut lua_State, object: TValue, level: c_int) -> c_int {
             return status;
         }
         // Read the rooted argument again after possible stack relocation.
-        s.push(s.slot(s.base));
-        let start = s.top - 2;
+        s.push(s.slot(s.base_index()));
+        let start = s.top_index() - 2;
         // SAFETY: both operands are live in the current C frame. No slot
         // addresses or borrowed string bytes survive concatenation.
         if let Err(status) = unsafe { concat_api(s, start, 2) } {
@@ -271,7 +271,7 @@ unsafe fn print(l: *mut lua_State) -> Results {
         fn fwrite(p: *const c_void, size: usize, count: usize, file: *mut c_void) -> usize;
         fn fflush(file: *mut c_void) -> c_int;
     }
-    let (base, top) = unsafe { ((*l).base, (*l).top) };
+    let (base, top) = unsafe { ((*l).base_index(), (*l).top_index()) };
     for i in base..top {
         let text = unsafe { tostring(l, (*l).slot(i)) }?;
         let st = text.string().unwrap();
@@ -296,7 +296,7 @@ unsafe fn print(l: *mut lua_State) -> Results {
 }
 
 fn select(s: &mut lua_State) -> Results {
-    let n = (s.top - s.base) as i64;
+    let n = (s.top_index() - s.base_index()) as i64;
     if let Some(t) = s.string_at(1)
         && t.as_bytes().first() == Some(&b'#')
     {
@@ -318,12 +318,12 @@ fn raw(s: &mut lua_State, op: Op) -> Results {
     let t = object.table().unwrap();
     let key = any(s, 2)?;
     if op == Op::RawGet {
-        s.put(s.base + 1, unsafe { (*t).luaH_get(key) });
-        s.top = s.base + 2;
+        s.put(s.base_index() + 1, unsafe { (*t).luaH_get(key) });
+        s.set_top(s.base_index() + 2);
     } else {
         let value = any(s, 3)?;
         api_raw_put(s, t, key, value)?;
-        s.top = s.base + 1;
+        s.set_top(s.base_index() + 1);
     }
     Ok(1)
 }
@@ -338,7 +338,7 @@ fn setmetatable(s: &mut lua_State) -> Results {
         return Err(failure(s, b"cannot change a protected metatable"));
     }
     s.set_metatable(object, mt);
-    s.top = s.base + 1;
+    s.set_top(s.base_index() + 1);
     Ok(1)
 }
 
@@ -346,7 +346,7 @@ fn next(s: &mut lua_State) -> Results {
     let t = check_type(s, 1, LUA_TTABLE)?.table().unwrap();
     let key = s.stack_value(2).unwrap_or(TValue::NIL);
     let next = unsafe { (*t).luaH_next(key) }.map_err(|why| error(s, why))?;
-    s.top = s.base + 1;
+    s.set_top(s.base_index() + 1);
     if let Some((k, v)) = next {
         s.push(k);
         s.push(v);
@@ -362,7 +362,7 @@ unsafe extern "C" fn return_four(_: *mut lua_State, _: c_int, _: isize) -> c_int
 }
 unsafe extern "C" fn return_values(l: *mut lua_State, _: c_int, _: isize) -> c_int {
     let s = unsafe { &*l };
-    (s.top - s.base - 1) as c_int
+    (s.top_index() - s.base_index() - 1) as c_int
 }
 unsafe fn pairs(l: *mut lua_State) -> Results {
     let s = unsafe { &mut *l };
@@ -403,24 +403,26 @@ unsafe fn ipairsaux(l: *mut lua_State) -> Results {
 
 unsafe fn protected(l: *mut lua_State, handler: bool) -> Results {
     let s = unsafe { &mut *l };
-    let n = s.top - s.base;
+    let n = s.top_index() - s.base_index();
     let (skip, nargs, errfunc) = if handler {
         check_type(s, 2, LUA_TFUNCTION)?;
         // Keep the function and handler rooted before [true, f, args...].
-        for at in (s.base + 2..s.top).rev() {
+        let end = s.top_index();
+        s.set_top(end + 2);
+        for at in (s.base_index() + 2..end).rev() {
             s.put(at + 2, s.slot(at));
         }
-        s.put(s.base + 2, TValue::boolean(true));
-        s.put(s.base + 3, s.slot(s.base));
-        s.top += 2;
+        s.put(s.base_index() + 2, TValue::boolean(true));
+        s.put(s.base_index() + 3, s.slot(s.base_index()));
         (2, n - 2, 2)
     } else {
         any(s, 1)?;
-        for at in (s.base..s.top).rev() {
+        let end = s.top_index();
+        s.set_top(end + 1);
+        for at in (s.base_index()..end).rev() {
             s.put(at + 1, s.slot(at));
         }
-        s.put(s.base, TValue::boolean(true));
-        s.top += 1;
+        s.put(s.base_index(), TValue::boolean(true));
         (0, n - 1, 0)
     };
     let status = unsafe {
@@ -443,10 +445,10 @@ unsafe extern "C" fn finish_protected(l: *mut lua_State, status: c_int, ctx: isi
     let s = unsafe { &mut *l };
     let skip = ctx as usize;
     if matches!(status, LUA_OK | LUA_YIELD) {
-        (s.top - s.base - skip) as c_int
+        (s.top_index() - s.base_index() - skip) as c_int
     } else {
         // Keep the original success flag and error below the two results.
-        let object = s.slot(s.top - 1);
+        let object = s.slot(s.top_index() - 1);
         s.push(TValue::boolean(false));
         s.push(object);
         2
@@ -490,9 +492,9 @@ fn mode(s: &mut lua_State, index: c_int) -> Result<*const c_char, c_int> {
 }
 
 fn load_result(s: &mut lua_State, rc: c_int, env: Option<TValue>) -> c_int {
-    let result = s.slot(s.top - 1);
+    let result = s.slot(s.top_index() - 1);
     if rc != LUA_OK {
-        s.put(s.top - 1, TValue::NIL);
+        s.put(s.top_index() - 1, TValue::NIL);
         s.push(result);
         return 2;
     }
@@ -509,8 +511,8 @@ unsafe fn loadfile(l: *mut lua_State, execute: bool) -> Results {
     let s = unsafe { &mut *l };
     let filename = opt_string(s, 1)?;
     if execute {
-        s.set_top(s.base + 1);
-        let start = s.top;
+        s.set_top(s.base_index() + 1);
+        let start = s.top_index();
         if unsafe { load_file(l, filename, c"bt".as_ptr()) }? != LUA_OK {
             return Err(LUA_ERRRUN);
         }
@@ -518,7 +520,7 @@ unsafe fn loadfile(l: *mut lua_State, execute: bool) -> Results {
         if rc != LUA_OK {
             return Err(rc);
         }
-        return Ok((unsafe { (*l).top } - start) as c_int);
+        return Ok((unsafe { (*l).top_index() } - start) as c_int);
     }
     let mode = mode(s, 2)?;
     let env = s.stack_value(3);
@@ -547,15 +549,15 @@ unsafe fn load_reader(l: *mut lua_State) -> c_int {
     let mut input = ReaderBuffer::new(s);
     let more = |input: &mut ReaderBuffer| -> Result<bool, c_int> {
         let s = unsafe { &mut *l };
-        s.push(s.slot(s.base));
+        s.push(s.slot(s.base_index()));
         let rc = unsafe { protected_call(l, 0, 1) };
         if rc != LUA_OK {
             return Err(rc);
         }
         let s = unsafe { &mut *l };
-        let v = s.slot(s.top - 1);
+        let v = s.slot(s.top_index() - 1);
         if v.tt == LUA_TNIL {
-            s.top -= 1;
+            s.pop_slots(1);
             return Ok(false);
         }
         if !matches!(v.tt & 15, LUA_TNUMBER | LUA_TSTRING) {
@@ -567,7 +569,7 @@ unsafe fn load_reader(l: *mut lua_State) -> c_int {
         // mode errors and any emergency collection during a buffer resize.
         let piece = unsafe { string_view(t).as_bytes() };
         if piece.is_empty() {
-            s.top -= 1;
+            s.pop_slots(1);
             return Ok(false);
         }
         if has_mode && input.bytes().is_empty() {
@@ -583,7 +585,7 @@ unsafe fn load_reader(l: *mut lua_State) -> c_int {
             return Err(memory(s));
         }
         s.luaC_checkGC();
-        s.top -= 1;
+        s.pop_slots(1);
         Ok(true)
     };
     match more(&mut input) {
@@ -625,7 +627,7 @@ unsafe fn load(l: *mut lua_State) -> Results {
         unsafe { load_reader(l) }
     };
     let s = unsafe { &mut *l };
-    let env = has_env.then(|| s.slot(s.base + 3));
+    let env = has_env.then(|| s.slot(s.base_index() + 3));
     Ok(load_result(s, rc, env))
 }
 
@@ -738,17 +740,17 @@ unsafe fn evaluate(l: *mut lua_State, op: Op) -> Results {
     let result = match op {
         Op::Assert => {
             if any(s, 1)?.truth() {
-                return Ok((s.top - s.base) as c_int);
+                return Ok((s.top_index() - s.base_index()) as c_int);
             }
             // Remove the condition before the default message's GC
             // checkpoint. Even an explicitly supplied object stays rooted.
-            for at in s.base + 1..s.top {
+            for at in s.base_index() + 1..s.top_index() {
                 s.put(at - 1, s.slot(at));
             }
-            s.top -= 1;
+            s.pop_slots(1);
             let default = result_string(s, b"assertion failed!")?;
             push_string_result(s, default);
-            return Err(raise(s, s.slot(s.base), 1));
+            return Err(raise(s, s.slot(s.base_index()), 1));
         }
         Op::CollectGarbage => unsafe { collectgarbage(l) }?,
         Op::DoFile | Op::LoadFile => return unsafe { loadfile(l, op == Op::DoFile) },
@@ -806,7 +808,7 @@ unsafe fn evaluate(l: *mut lua_State, op: Op) -> Results {
         Op::Warn => {
             // Validate all arguments before emitting even the first piece.
             // base.inc receives a piece count and calls the host from C.
-            let count = (s.top - s.base) as c_int;
+            let count = (s.top_index() - s.base_index()) as c_int;
             for i in 1..=count.max(1) {
                 argument_string(s, i)?;
             }
@@ -838,14 +840,14 @@ unsafe fn field(l: *mut lua_State, globals: TValue, key: &str, v: TValue) -> Res
     // The version string may have no other root during emergency GC.
     s.push(v);
     let k = s.api_string(key.as_bytes());
-    s.top -= 1;
+    s.pop_slots(1);
     let k = k.ok_or_else(|| memory(s))?;
     unsafe { luaV_set(l, globals, k, v) }
 }
 
 unsafe fn register(l: *mut lua_State) -> Results {
     let s = unsafe { &mut *l };
-    let registry = s.registry.table().unwrap();
+    let registry = s.registry().table().unwrap();
     let globals = unsafe { (*registry).luaH_getint(2) };
     s.push(globals);
     for &(op, name, callback) in FUNCTIONS {

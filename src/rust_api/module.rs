@@ -122,7 +122,7 @@ impl Context<'_> {
                 "package library is not available",
             )
         };
-        let registry = LuaTable(self.roots().pin(self.state().registry));
+        let registry = LuaTable(self.roots().pin(self.state().registry()));
         let Value::Table(loaded) = registry.raw_get(self, "_LOADED")? else {
             return Err(missing());
         };
@@ -180,7 +180,7 @@ impl<'vm> Module<'vm> {
         self.cx.push(value).map_err(|e| e.context(&name))?;
         let v = self
             .cx
-            .capture(self.cx.state().slot(self.cx.state().top - 1));
+            .capture(self.cx.state().slot(self.cx.state().top_index() - 1));
         if matches!(v, Value::Nil) {
             return Err(Error::conversion(format!(
                 "{name}: nil would remove this field"

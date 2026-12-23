@@ -28,7 +28,7 @@ pub(super) struct Text {
 impl Text {
     pub(super) fn new(s: &lua_State) -> Self {
         Self {
-            alloc: s.alloc,
+            alloc: s.allocator(),
             local: [0; INLINE],
             heap: ptr::null_mut(),
             capacity: INLINE,
@@ -231,7 +231,7 @@ impl Text {
     // The 5.5.1 protected formatter returns NULL without advancing the
     // top on allocation failure. Throwing entry points add the error object.
     pub(super) fn push(self, s: &mut lua_State) -> Str {
-        if self.failed || !s.reserve(1) {
+        if self.failed || !s.api_reserve(1) {
             return ptr::null();
         }
         // The bytes belong to this formatter, independent of Lua's stack
@@ -282,12 +282,13 @@ fn finish_error(s: &mut lua_State, location: Text, text: Text, reason: Option<us
         // preceding luaL_typeerror has already pushed its explanation,
         // leaving (reason, location) for lua_concat even on this path.
         // Never borrow an unrelated argument as an implicit operand.
-        if reason.is_none_or(|index| index + 2 != s.top || s.slot(index).string().is_none()) {
+        if reason.is_none_or(|index| index + 2 != s.top_index() || s.slot(index).string().is_none())
+        {
             return fail_memory(s);
         }
         s.luaC_checkGC();
     }
-    let start = s.top - 2;
+    let start = s.top_index() - 2;
     // SAFETY: both operands are rooted strings. No slot address or
     // formatter borrow crosses the concatenation or its GC checkpoint.
     unsafe { crate::core::lvm::runtime::concat_api(s, start, 2) }
@@ -297,11 +298,11 @@ fn finish_error(s: &mut lua_State, location: Text, text: Text, reason: Option<us
 
 #[cold]
 pub(super) fn fail_memory(s: &mut lua_State) -> c_int {
-    if s.reserve(1) {
+    if s.api_reserve(1) {
         s.push(s.heap.memerrmsg);
-    } else if s.top > s.base {
+    } else if s.top_index() > s.base_index() {
         // No spare slot on an exhausted stack, as in hook error dispatch.
-        s.put(s.top - 1, s.heap.memerrmsg);
+        s.put(s.top_index() - 1, s.heap.memerrmsg);
     }
     LUA_ERRMEM
 }
@@ -434,7 +435,7 @@ pub(super) unsafe fn loaded_name(
     prefix: &[u8],
 ) -> Result<bool, c_int> {
     let s = unsafe { &mut *l };
-    let registry = s.registry;
+    let registry = s.registry();
     let Some(key) = s.api_string(b"_LOADED") else {
         return Err(fail_memory(s));
     };
@@ -555,7 +556,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
         // luaL_getmetafield leaves every non-nil result on the stack,
         // even if it does not supply a string type name.
         if meta.tt != LUA_TNIL {
-            if !s.reserve(1) {
+            if !s.api_reserve(1) {
                 return fail_memory(s);
             }
             s.push(meta);
@@ -573,7 +574,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
     } else {
         type_name(tag(v)).to_bytes()
     });
-    if text.failed || !s.reserve(1) {
+    if text.failed || !s.api_reserve(1) {
         return fail_memory(s);
     }
     // luaL_typeerror pushes its formatted explanation before looking
@@ -581,7 +582,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
     let Some(reason) = s.api_string(text.bytes()) else {
         return fail_memory(s);
     };
-    let reason_slot = s.top;
+    let reason_slot = s.top_index();
     s.push(reason);
     s.luaC_checkGC();
     argument_with_reason(s, arg, text.bytes(), Some(reason_slot))

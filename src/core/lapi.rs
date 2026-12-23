@@ -17,7 +17,7 @@ unsafe extern "C" fn rs_pushcclosure(l: *mut lua_State, f: lua_CFunction, n: c_i
         }
         0
     } else {
-        s.push(s.heap.memerrmsg);
+        oom(s);
         4
     }
 }
@@ -42,7 +42,7 @@ fn finish_string_gc(s: &mut lua_State) -> *const c_char {
 
 fn finish_string(s: &mut lua_State, value: Option<TValue>) -> *const c_char {
     let Some(v) = value else {
-        s.push(s.heap.memerrmsg);
+        oom(s);
         return std::ptr::null();
     };
     push_string_result(s, v)
@@ -389,11 +389,11 @@ unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: 
 unsafe extern "C" fn rs_arith(l: *mut lua_State, op: c_int) -> c_int {
     use crate::defs::lopcodes::*;
     let s = unsafe { &mut *l };
-    let y = s.slot(s.top - 1);
+    let y = s.slot(s.top_index() - 1);
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     let event = super::ltm::TM_ADD + op as usize;
     let unary = op >= 12;
-    let x = if unary { y } else { s.slot(s.top - 2) };
+    let x = if unary { y } else { s.slot(s.top_index() - 2) };
     let op = match op {
         12 => OP_UNM,
         13 => OP_BNOT,
@@ -402,17 +402,17 @@ unsafe extern "C" fn rs_arith(l: *mut lua_State, op: c_int) -> c_int {
     let reason = match super::lobject::luaO_rawarith(op, x, y) {
         Ok(Some(v)) => {
             if !unary {
-                s.top -= 1
+                s.pop_slots(1)
             }
-            s.put(s.top - 1, v);
+            s.put(s.top_index() - 1, v);
             return 0;
         }
         #[cfg(any(feature = "c-api", feature = "rust-api"))]
         Ok(None) => match unsafe { super::ltm::luaT_trybinTM(l, x, y, event) } {
             Ok(v) => {
                 let s = unsafe { &mut *l };
-                s.top -= usize::from(!unary);
-                s.put(s.top - 1, v);
+                s.pop_slots(usize::from(!unary));
+                s.put(s.top_index() - 1, v);
                 return LUA_OK;
             }
             Err(rc) => return rc,
@@ -448,7 +448,7 @@ pub(crate) fn type_name(tag: c_int) -> &'static std::ffi::CStr {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_concat(l: *mut lua_State, n: c_int) -> c_int {
     let s = unsafe { &mut *l };
-    let start = s.top - n as usize;
+    let start = s.top_index() - n as usize;
     match unsafe { super::lvm::runtime::concat_api(l, start, n as usize) } {
         Ok(()) => LUA_OK,
         Err(status) => status,
@@ -503,35 +503,13 @@ unsafe extern "C" fn rs_len(l: *mut lua_State, idx: c_int) -> c_int {
 unsafe extern "C" fn rs_settop(l: *mut lua_State, idx: c_int) -> c_int {
     let s = unsafe { &mut *l };
     let new = if idx < 0 {
-        // The stack fits in isize. A negative adjustment cannot increase
-        // top, and the signed comparison also rejects underflow.
-        let new = s.top as isize + (idx + 1) as isize;
-        assert!(new >= s.base as isize);
-        new as usize
+        s.top_index().checked_sub((idx + 1).unsigned_abs() as usize)
     } else {
-        let new = s.base + idx as usize;
-        if new > s.top {
-            return unsafe { finish_settop(l, new) };
-        }
-        new
+        s.base_index().checked_add(idx as usize)
     };
-    if new > s.tbclist() && s.openupval.is_null() {
-        // Both forms of idx already establish base <= new <= top. No
-        // slots to initialize, close or detach when shrinking here.
-        #[cfg(feature = "vm-profile")]
-        if new < s.top {
-            count_vm!(StackShrink);
-        }
-        s.top = new;
-        return LUA_OK;
-    }
-    unsafe { finish_settop(l, new) }
-}
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[inline(never)]
-#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
-unsafe fn finish_settop(l: *mut lua_State, new: usize) -> c_int {
-    let s = unsafe { &mut *l };
+    let Some(new) = new.filter(|&i| i >= s.base_index()) else {
+        return LUA_ERRRUN;
+    };
     if new <= s.tbclist()
         && let Err(status) =
             unsafe { super::lfunc::luaF_close(l, new, crate::core::lfunc::CloseMode::KeepTop) }
