@@ -8,13 +8,16 @@ pub(super) struct Code<'a> {
 
 impl<'a> Code<'a> {
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
-        let range = words.as_ptr_range();
-        if pc < range.start || pc > range.end || !pc.is_aligned() {
+        let start = words.as_ptr();
+        // A PC below start wraps beyond the size of any valid slice.
+        // The exclusive end is valid for a saved PC but not for fetch.
+        let offset = pc.addr().wrapping_sub(start.addr());
+        if offset > size_of_val(words) || !pc.is_aligned() {
             return None;
         }
         Some(Self {
             words,
-            pc: range.start.with_addr(pc.addr()),
+            pc: start.with_addr(pc.addr()),
         })
     }
     #[inline]
@@ -49,5 +52,30 @@ impl<'a> Code<'a> {
     pub fn extra(&mut self) -> Option<usize> {
         let i = self.fetch()?;
         (i.op() == OP_EXTRAARG).then_some((i.0 >> 7) as usize)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_pc_must_be_aligned_and_inside_the_active_prototype() {
+        let storage = [
+            Instruction(0),
+            Instruction(11),
+            Instruction(22),
+            Instruction(0),
+        ];
+        let words = &storage[1..3];
+        let range = words.as_ptr_range();
+        assert!(Code::resume(words, storage.as_ptr()).is_none());
+        assert!(Code::resume(words, storage.as_ptr_range().end).is_none());
+        assert!(Code::resume(words, range.start.wrapping_byte_add(1)).is_none());
+        let mut code = Code::resume(words, range.start).unwrap();
+        assert_eq!(code.fetch().unwrap().0, 11);
+        assert_eq!(code.fetch().unwrap().0, 22);
+        assert_eq!(code.next_address(), range.end);
+        assert!(Code::resume(words, range.end).unwrap().fetch().is_none());
     }
 }

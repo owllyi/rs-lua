@@ -42,10 +42,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             }
             let mut base = (*ci).func.ptr.add(1);
             let slots = usize::from((*p).slots);
-            check(
-                base <= (*l).stack_last.ptr
-                    && slots <= (*l).stack_last.ptr.offset_from_unsigned(base),
-            )?;
+            // Both pointers belong to the current stack. A negative
+            // distance also rejects a base in the emergency reserve.
+            check((*l).stack_last.ptr.offset_from(base) >= slots as isize)?;
             loop {
                 if crate::CLI_INTERRUPT.load(Relaxed) && crate::CLI_INTERRUPT.swap(false, Relaxed) {
                     (*ci).state.lua.savedpc = code.next_address();
