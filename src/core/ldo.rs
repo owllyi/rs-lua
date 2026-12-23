@@ -350,7 +350,7 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
 
 /// Enter from a VM helper or host boundary. A Lua-to-Lua OP_CALL
 /// instead stays in the dispatch loop and never starts a fresh chain.
-unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
+pub(super) unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
     unsafe {
         let top = (*l).top.ptr;
         let func = (*(*l).ci).func.ptr;
@@ -466,7 +466,7 @@ pub(super) unsafe fn close_protected(l: *mut lua_State, at: usize, mut status: i
                     let progress = (*l).ci != ci || (*l).tbclist() != previous;
                     (*l).ci = ci;
                     (*l).allowhook = allow;
-                    if !progress || rc == lresume::FORWARD {
+                    if !progress || rc >= lresume::FORWARD {
                         return rc;
                     }
                     status = rc;
@@ -497,12 +497,12 @@ pub(super) unsafe fn pcall(
         (*l).errfunc = handler;
         let mut result = lresume::protected(l, || ccall(l, n, wanted, false));
         if let Err(rc) = result
-            && rc != lresume::FORWARD
+            && rc < lresume::FORWARD
         {
             (*l).ci = ci;
             (*l).allowhook = allow;
             let status = close_protected(l, at, rc);
-            if status != lresume::FORWARD {
+            if status < lresume::FORWARD {
                 set_error(l, status, at);
                 shrink_stack(l);
             }

@@ -223,7 +223,7 @@ pub(crate) unsafe fn rs_pcallk_impl(
         }
         if k.is_none() || !yieldable(&*l) || (*ci).is_lua() {
             let status = ldo::luaD_pcall(l, n, wanted, handler);
-            if status == FORWARD {
+            if status >= FORWARD {
                 return -status;
             }
             adjust(l, wanted);
@@ -257,5 +257,267 @@ pub(crate) unsafe fn rs_pcallk_impl(
         (*l).errfunc = (*ci).state.host.old_errfunc;
         adjust(l, wanted);
         LUA_OK
+    }
+}
+
+unsafe fn finish_pcall(l: *mut lua_State, ci: *mut CallInfo) -> VmResult<i32> {
+    unsafe {
+        let recover = ((*ci).status & RECOVERY) >> 12;
+        if recover != 0 {
+            let at = usize::try_from((*ci).transfer.funcidx).map_err(|_| LUA_ERRRUN)?
+                / size_of::<StackValue>();
+            if at == 0 || at > (*l).top_index() {
+                return Err(LUA_ERRRUN);
+            }
+            (*l).allowhook = u8::from((*ci).status & CallInfo::OAH != 0);
+            let level = (*l).stack.ptr.add(at);
+            lfunc::close_with(l, level, false, recover as i32, true)?;
+            ldo::set_error(l, recover as i32, at);
+            ldo::shrink_stack(l);
+        }
+        (*ci).status &= !(CallInfo::YPCALL | RECOVERY);
+        (*l).errfunc = (*ci).state.host.old_errfunc;
+        Ok(if recover == 0 {
+            LUA_YIELD
+        } else {
+            recover as i32
+        })
+    }
+}
+
+unsafe fn unroll(l: *mut lua_State) -> VmResult<()> {
+    unsafe {
+        while (*l).ci != (&raw mut (*l).base_ci) {
+            let ci = (*l).ci;
+            if (*ci).is_lua() {
+                runtime::luaV_finishOp(l)?;
+                runtime::luaV_execute(l)?;
+            } else {
+                let n = if (*ci).status & CallInfo::CLSRET != 0 {
+                    usize::try_from((*ci).transfer.nres).map_err(|_| LUA_ERRRUN)?
+                } else {
+                    let status = if (*ci).status & CallInfo::YPCALL != 0 {
+                        finish_pcall(l, ci)?
+                    } else {
+                        LUA_YIELD
+                    };
+                    adjust(l, LUA_MULTRET);
+                    continuation(l, ci, status)?
+                };
+                finish(l, ci, n)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+unsafe fn resume_body(l: *mut lua_State, n: usize) -> VmResult<()> {
+    unsafe {
+        if (*l).status == 0 {
+            return ldo::enter_call(l, n, LUA_MULTRET);
+        }
+        let ci = (*l).ci;
+        (*l).status = 0;
+        if (*ci).is_lua() {
+            if (*ci).status & CallInfo::HOOKYIELD == 0 {
+                return Err(LUA_ERRRUN);
+            }
+            // Only traceexec sets HOOKYIELD and does so after saving pc+1.
+            (*ci).state.lua.savedpc = (*ci).state.lua.savedpc.sub(1);
+            (*l).top.ptr = (*l).top.ptr.sub(n);
+            runtime::luaV_execute(l)?;
+        } else {
+            #[cfg(feature = "rust-api")]
+            if let Some(next) = (*l).native.next.take() {
+                // Resume arguments replace the original native call's
+                // arguments. Copy payloads only, never the close links.
+                let args = (*l).top.ptr.sub(n);
+                let dst = (*ci).func.ptr.add(1);
+                if args < dst || !ldo::can_replace(l, dst) {
+                    return Err(LUA_ERRRUN);
+                }
+                for i in 0..n {
+                    StackValue::move_value(dst.add(i), args.add(i))
+                }
+                (*l).top.ptr = dst.add(n);
+                let results = active::scope(l, &[], || crate::rust_api::resume_callback(l, next))?;
+                finish(l, ci, results)?;
+                return unroll(l);
+            }
+            let n = if (*ci).state.host.k.is_some() {
+                continuation(l, ci, LUA_YIELD)?
+            } else {
+                n
+            };
+            finish(l, ci, n)?;
+        }
+        unroll(l)
+    }
+}
+
+unsafe fn recover(l: *mut lua_State, mut result: VmResult<()>) -> VmResult<()> {
+    unsafe {
+        while let Err(rc) = result {
+            if !(LUA_ERRRUN..=LUA_ERRERR).contains(&rc) {
+                break;
+            }
+            let mut ci = (*l).ci;
+            while !ci.is_null() && (*ci).status & CallInfo::YPCALL == 0 {
+                ci = (*ci).previous
+            }
+            if ci.is_null() {
+                break;
+            }
+            (*l).ci = ci;
+            (*ci).status = ((*ci).status & !RECOVERY) | ((rc as u32) << 12);
+            result = protected(l, || unroll(l));
+        }
+        result
+    }
+}
+
+unsafe fn reject(l: *mut lua_State, n: usize, msg: &[u8]) -> i32 {
+    unsafe {
+        (*l).top.ptr = (*l).top.ptr.sub(n);
+        if let Some(v) = (*l).api_string(msg) {
+            (*l).push(v);
+            LUA_ERRRUN
+        } else {
+            super::lapi::oom(&mut *l)
+        }
+    }
+}
+
+pub(crate) unsafe fn resume_thread(
+    l: *mut lua_State,
+    from: *mut lua_State,
+    n: i32,
+    out: *mut i32,
+) -> i32 {
+    unsafe {
+        if n < 0 || out.is_null() || (!from.is_null() && (*from).global != (*l).global) {
+            return LUA_ERRRUN;
+        }
+        let n = n as usize;
+        let available = (*l).top_index().saturating_sub((*l).base_index());
+        if n > available {
+            return LUA_ERRRUN;
+        }
+        if (*l).status == 0 && (*l).ci != (&raw mut (*l).base_ci) {
+            return reject(l, n, b"cannot resume non-suspended coroutine");
+        }
+        if ((*l).status == 0 && available == n) || (*l).status > LUA_YIELD as u8 {
+            return reject(l, n, b"cannot resume dead coroutine");
+        }
+        let depth = if from.is_null() {
+            0
+        } else {
+            (*from).ncalls & 0xffff
+        };
+        if depth >= 200 {
+            return reject(l, n, b"C stack overflow");
+        }
+        (*l).ncalls = depth + 1;
+        let result = boundary(l, from, || {
+            let r = resume_body(l, n);
+            recover(l, r)
+        });
+        let status = match result {
+            Ok(()) => LUA_OK,
+            Err(FORWARD) => return FORWARD,
+            Err(code) if code >= CLOSED => code - CLOSED,
+            Err(code) => code,
+        };
+        if status > LUA_YIELD {
+            (*l).status = status as u8;
+            ldo::set_error(l, status, (*l).top_index());
+            (*(*l).ci).top.ptr = (*l).top.ptr;
+        }
+        *out = if status == LUA_YIELD {
+            (*(*l).ci).transfer.nyield
+        } else {
+            ((*l).top_index() - (*l).base_index()) as i32
+        };
+        status
+    }
+}
+
+#[cfg(feature = "rust-api")]
+pub(crate) unsafe fn resume_native(
+    l: *mut lua_State,
+    from: *mut lua_State,
+    n: i32,
+    out: *mut i32,
+) -> i32 {
+    unsafe {
+        let old = (*l).native.receiver;
+        (*l).native.receiver = true;
+        let status = resume_thread(l, from, n, out);
+        (*l).native.receiver = old;
+        status
+    }
+}
+
+const CLOSED: i32 = 0x200;
+pub(super) unsafe fn reset(l: *mut lua_State, status: i32) -> i32 {
+    unsafe {
+        let base = (*l).stack.ptr;
+        let ci = &raw mut (*l).base_ci;
+        (*l).ci = ci;
+        (*ci).func.ptr = base;
+        (*base).set_nil();
+        (*ci).top.ptr = base.add(1 + LUA_MINSTACK);
+        (*ci).state = FrameState {
+            host: HostFrame {
+                k: None,
+                old_errfunc: 0,
+                ctx: 0,
+            },
+        };
+        (*ci).status = CallInfo::C;
+        (*l).status = 0;
+        (*l).errfunc = 0;
+        #[cfg(feature = "rust-api")]
+        if let Some(next) = (*l).native.next.take() {
+            crate::rust_api::drop_at_boundary(next)
+        }
+        let status = if status == LUA_YIELD { LUA_OK } else { status };
+        let rc = protected(l, || ldo::close_protected(l, 1, status));
+        if rc >= FORWARD {
+            return rc;
+        }
+        if rc == LUA_OK {
+            (*l).top.ptr = (*l).stack.ptr.add(1)
+        } else {
+            ldo::set_error(l, rc, 1)
+        }
+        let g = (*l).global;
+        let _ = ldo::luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, 1 + LUA_MINSTACK);
+        rc
+    }
+}
+pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> i32 {
+    unsafe {
+        if !from.is_null() && (*from).global != (*l).global {
+            return LUA_ERRRUN;
+        }
+        (*l).ncalls = if from.is_null() {
+            0
+        } else {
+            (*from).ncalls & 0xffff
+        };
+        reset(l, (*l).status.into())
+    }
+}
+pub(crate) unsafe fn rs_closethread_impl(l: *mut lua_State, from: *mut lua_State) -> i32 {
+    unsafe {
+        let rc = close_thread(l, from);
+        if rc >= FORWARD {
+            -rc
+        } else if l == from {
+            -(CLOSED + rc)
+        } else {
+            rc
+        }
     }
 }
