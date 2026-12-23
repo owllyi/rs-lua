@@ -53,10 +53,32 @@ unsafe fn poll(
 /// active. The caller has marked the outermost frame FRESH.
 /// Only an immediate transfer from Target::install may supply installed.
 /// Coroutine entry supplies None even if suspended on the first word.
-pub(in crate::core) unsafe fn luaV_execute(
+#[inline]
+pub(in crate::core) unsafe fn enter(
     l: *mut lua_State,
     installed: Option<ldo::Installed>,
 ) -> VmResult<()> {
+    // Only the interpreter boundary transports a scalar Lua status. Helpers
+    // retain Result and the protection and hook protocols are unchanged.
+    match unsafe { luaV_execute(l, installed) } {
+        LUA_OK => Ok(()),
+        status => Err(status),
+    }
+}
+
+#[inline(never)]
+unsafe fn luaV_execute(l: *mut lua_State, installed: Option<ldo::Installed>) -> i32 {
+    // LUA_OK is reserved for normal completion, including fresh frames.
+    // Do not turn a malformed zero error into a successful return.
+    match unsafe { dispatch(l, installed) } {
+        Ok(()) => LUA_OK,
+        Err(LUA_OK) => LUA_ERRRUN,
+        Err(status) => status,
+    }
+}
+
+#[inline(always)]
+unsafe fn dispatch(l: *mut lua_State, installed: Option<ldo::Installed>) -> VmResult<()> {
     // SAFETY: accesses below are scoped to the current instruction.
     // All potentially relocating operations publish PC before entry and
     // refresh the register window before the next stack dereference.
