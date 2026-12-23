@@ -57,3 +57,17 @@ b6fddf9 通过 100/101。原三项已正常退出，但 io_pressure 在读取器
 - Memcheck 独立运行 io_pressure、resume_oom、hook_error 均零错误且退出时堆占用为零。
 - 01f6956 双接口调试构建的库、native_ffi、vm_frames 合计 69 项通过。b6fddf9 默认 Rust 模式库及线程、回调、恢复和运行时契约合计 74 项通过。后续删除一处未使用的导入，双接口 cargo check 通过。
 - 本轮未计时，未验证 Windows、长测或完整的 make check。
+
+## 7965371 三种接口回归
+
+Linux x86-64，Rust 1.100.1。每种模式独立执行 `cargo test --offline --locked --no-default-features --features MODE --lib --tests --no-fail-fast -- --test-threads=1`。rust-api 144、c-api 58、full 142 项通过。rust-api 和 full 各有一项默认忽略，设置 LUA_SRC 为官方 5.5.1 src 后各自补跑 `--test native_bytecode official_binary_exchange -- --ignored --exact`，两次均通过。累计 346 次通过，包含跨配置重复项。
+
+c-api 普通 release 构建，157 个 Lua 公开符号名与官方静态库集合相同。[101 个宿主](v5-hosts.csv)退出状态全为零，package_dl --deferred 通过。参考输出复用之前的官方 5.5.1 构建，已核对 tests/c、公开头文件及 Makefile 未变。101 个标准输出中 98 个逐字节一致。其余三项故障注入依赖各自的分配请求序列，输出统计不同。
+
+|宿主|官方试验次数|V5 试验次数|内部判定|
+|---|---:|---:|---|
+|emergency_load|2132|1916|两端均 0 differences|
+|compiler_retry|364|344|两端均 OK|
+|register_retry|110|130|两端均 OK|
+
+另按既有口径比对 7 份 dump 和 8 份调试相关输出，15 份均匹配，emergency_intern 排除 threshold 行。以上未证明分配行为完全一致，也未覆盖 Windows、私有 testC 或全部 ABI 行为。
