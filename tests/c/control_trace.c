@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
   lua_State *L = luaL_newstate();
   assert(L);
   luaL_openlibs(L);
-  for (int n=activation ? -1 : 0; n<=(activation ? 2 : 1); ++n) {
+  for (int n=activation ? -1 : 0; n<=2; ++n) {
     lua_State *T = lua_newthread(L);
     assert(T && luaL_loadfilex(T, argv[1], "b") == LUA_OK);
     interval = n == 2 ? 1 : n == 1 ? 7 : 0;
