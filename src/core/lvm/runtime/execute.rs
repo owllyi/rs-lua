@@ -710,38 +710,62 @@ unsafe fn run(
                     }
                     continue 'frame;
                 }
-                OP_RETURN0 | OP_RETURN1 => {
-                    // luaK_finish promotes functions needing a close to
-                    // RETURN. A zero-result range may start at the limit.
-                    if a > limit || pending_close(s, base) {
+                // luaK_finish promotes returns needing a close to RETURN.
+                // Keep separate handlers as in lvm.c lines 1791 and 1808.
+                OP_RETURN0 => {
+                    // An empty result range may begin at the frame limit.
+                    if a > limit || base != ci.func() + 1 || pending_close(s, base) {
                         return Err(badpc(s));
                     }
-                    let n = usize::from(op == OP_RETURN1);
                     if s.hooks.enabled() {
-                        s.top = a + n;
+                        s.top = a;
                         savepc!();
-                        // SAFETY: the caller and the result range remain
-                        // rooted. No reference crosses the return hook.
-                        if let Some(done) = unsafe { poscall(l, stop, n)? } {
+                        // SAFETY: the active frame is rooted. Only offsets
+                        // survive a return hook or stack relocation.
+                        if let Some(done) = unsafe { poscall(l, stop, 0)? } {
                             return Ok(done);
                         }
                     } else if s.calls.len() == stop {
-                        // A host activation owns the final result move.
-                        s.top = a + n;
-                        return Ok(n);
+                        // The host activation owns the final result move.
+                        s.top = a;
+                        return Ok(0);
                     } else {
-                        let ci = s.calls.frame();
-                        let wanted = ci.wanted();
+                        let wanted = s.calls.frame().wanted();
                         s.calls.pop_frame();
-                        s.top = ci.func();
-                        // As in RETURN1, MULTRET wants the single result.
-                        // No allocation or hook can run during these moves.
-                        if op == OP_RETURN1 && wanted != 0 {
-                            s.put(ci.func(), s.slot(a));
-                            s.top += 1;
-                        }
-                        for _ in n as c_int..wanted {
+                        s.top = base - 1;
+                        for _ in 0..wanted {
                             s.push(TValue::NIL)
+                        }
+                    }
+                    continue 'frame;
+                }
+                OP_RETURN1 => {
+                    if base != ci.func() + 1 || pending_close(s, base) {
+                        return Err(badpc(s));
+                    }
+                    if s.hooks.enabled() {
+                        s.top = a + 1;
+                        savepc!();
+                        // SAFETY: the frame and result remain rooted until
+                        // the hook returns. No stack borrow crosses it.
+                        if let Some(done) = unsafe { poscall(l, stop, 1)? } {
+                            return Ok(done);
+                        }
+                    } else if s.calls.len() == stop {
+                        s.top = a + 1;
+                        return Ok(1);
+                    } else {
+                        let wanted = s.calls.frame().wanted();
+                        s.calls.pop_frame();
+                        if wanted == 0 {
+                            s.top = base - 1;
+                        } else {
+                            // MULTRET takes the single result without padding.
+                            s.put(base - 1, s.slot(a));
+                            s.top = base;
+                            for _ in 1..wanted {
+                                s.push(TValue::NIL)
+                            }
                         }
                     }
                     continue 'frame;
