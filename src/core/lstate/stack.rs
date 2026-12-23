@@ -171,7 +171,9 @@ mod probe {
             // private probe may discard spare capacity but not these slots.
             let mut ci = (*l).ci;
             while !ci.is_null() {
-                size = size.max((*ci).top.ptr.offset_from_unsigned((*l).stack.ptr));
+                // reserve requires strictly more than the requested span.
+                let limit = (*ci).top.ptr.offset_from_unsigned((*l).stack.ptr);
+                size = size.max(limit + 1);
                 ci = (*ci).previous;
             }
             crate::core::ldo::luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, size)
