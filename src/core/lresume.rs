@@ -9,7 +9,7 @@ use super::{
     lvm::runtime,
 };
 use crate::{
-    defs::lobject::{StackValue, TValue},
+    defs::lobject::StackValue,
     ffi::{bridge, lua::*},
 };
 use std::ptr::null_mut;

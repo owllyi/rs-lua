@@ -40,3 +40,20 @@ d8f9918 在文本和二进制加载时为原型指向源名、常量、子原型
 emergency_load 在两种 GC、两种输入方式和三种加载模式的组合下全部满足宿主校验。V5 共 1916 轮，官方 2132 轮，各自报告零行为差异。分配轨迹仍不同，文本缓冲区为 110 对 138 次请求，普通二进制 reader 为 71 对 70 次。compiler_retry 分别为 344 和 364 轮。纯 Rust 禁用 CC 和 AR 后，49 项库测试和 4 项字节码测试通过，包含官方双向互换。
 
 d8f9918 的 101 个 C 宿主中 98 个正常退出。剩余 hook_error、resume_oom 和 stacklimit。指定输出对照 14/15 一致，hook_error 仍中止。Memcheck 下重新跑完 emergency_load 全部 1916 轮，零错误，退出时堆占用为零。该结果仅覆盖这一宿主。
+
+## 异常栈、Hook 与内存错误
+
+- 94e4f91 对照 luaD_growstack，在首次超出上限时尝试配置错误处理区。请求本身返回失败，不授予请求的栈空间。已有错误处理区时禁止再次扩容。原先 stacklimit 的百万槽检查通过后，后续深度断言暴露了另一个差异。
+- 7bc8081 在恢复调用深度前运行保护调用的消息处理器。此前处理器递归次数为 217，官方为 216。stacklimit、checkstack_api 和调用帧授权用例已分别复测。
+- e62b3f5 在 Hook 异常退出时保留失败帧的 HOOKED、传递信息和 Hook 权限。正常返回执行清理，保护调用在恢复处还原权限。hook_error 以及 hook_fetch、hook_grants、hook_many、hook_returns、hook_reserve 的输出与 C 一致。
+- 65e1676 修复宿主分配失败时提前压入错误消息的问题。此前只有两个参数的回调出错后返回四个槽，官方为三个。保留原操作数，由错误边界放入消息。该修改解决了 resume_oom 的回调部分。
+- b6fddf9 让基础库 error 与 C API 使用相同的保留错误字符串身份判断。携带位置前缀的字符串与原消息不同，二者的错误码应分别为 LUA_ERRRUN 与 LUA_ERRMEM。
+
+### 最终复测
+
+b6fddf9 通过 100/101。原三项已正常退出，但 io_pressure 在读取器 OOM 时以 139 退出。读取器独立处理错误，不能假定栈顶已有消息。01f6956 让该保护边界从全局状态取得已保留的消息。复测结果如下。
+
+- 仅 C API 普通 release 的 101 个宿主全部正常退出，额外 package_dl --deferred 成功。Makefile 指定的 15 组输出对照全部一致，emergency_intern 仍按原规则排除 threshold 行。未要求所有宿主的分配次数相同。
+- Memcheck 独立运行 io_pressure、resume_oom、hook_error 均零错误且退出时堆占用为零。
+- 01f6956 双接口调试构建的库、native_ffi、vm_frames 合计 69 项通过。b6fddf9 默认 Rust 模式库及线程、回调、恢复和运行时契约合计 74 项通过。后续删除一处未使用的导入，双接口 cargo check 通过。
+- 本轮未计时，未验证 Windows、长测或完整的 make check。
