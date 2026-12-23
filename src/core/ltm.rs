@@ -370,3 +370,6 @@ pub(crate) unsafe fn luaV_concat(l: *mut lua_State, mut total: usize) -> VmResul
         Ok(())
     }
 }
+
+mod vararg;
+pub(super) use vararg::{adjust_varargs, get_vararg, get_varargs};

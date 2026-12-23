@@ -108,9 +108,10 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }};
                 }
                 macro_rules! jump {
-                    ($n:expr) => {
-                        code.jump($n).ok_or(LUA_ERRRUN)?
-                    };
+                    ($n:expr) => {{
+                        code.jump($n).ok_or(LUA_ERRRUN)?;
+                        check(code.at() != 0 || (*p).flags & 3 == 0)?;
+                    }};
                 }
                 macro_rules! leave {
                     () => {{
@@ -388,6 +389,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         leave!();
                     }
                     OP_RETURN0 | OP_RETURN1 => {
+                        check((*p).flags & 1 == 0)?;
                         let n = usize::from(op == OP_RETURN1);
                         check(ldo::can_replace(l, (*ci).func.ptr))?;
                         if (*l).hookmask != 0 {
@@ -548,10 +550,14 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
 /// A vararg frame's restored function must lie strictly above the caller's
 /// function slot. The loader also checks C against the prototype signature.
 unsafe fn displacement(l: *mut lua_State, ci: *mut CallInfo, c: usize) -> VmResult<usize> {
-    if c == 0 {
-        return Ok(0);
-    }
     unsafe {
+        let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
+        let p = (*cl).prototype;
+        if (*p).flags & 1 == 0 {
+            check(c == 0)?;
+            return Ok(0);
+        }
+        check(c == usize::from((*p).params) + 1)?;
         let n = usize::try_from((*ci).state.lua.nextraargs).map_err(|_| LUA_ERRRUN)?;
         let delta = n.checked_add(c).ok_or(LUA_ERRRUN)?;
         let prev = (*ci).previous;

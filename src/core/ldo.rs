@@ -200,6 +200,13 @@ impl Target {
             if p.params > p.slots || p.slots == 0 || p.code.is_empty() {
                 return None;
             }
+            if p.flags & 3 != 0
+                && (p.flags & 3 == 3
+                    || p.params >= p.slots
+                    || p.code[0].op() != crate::defs::lopcodes::OP_VARARGPREP)
+            {
+                return None;
+            }
             Some(Self {
                 pc: p.code.as_ptr(),
                 slots: p.slots as usize,
