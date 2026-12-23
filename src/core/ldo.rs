@@ -441,6 +441,18 @@ pub(super) unsafe fn ccall(
     wanted: i32,
     yieldable: bool,
 ) -> VmResult<()> {
+    unsafe { ccall_with(l, nargs, wanted, yieldable, |rc| rc) }
+}
+
+// luaG_errormsg invokes a protected call's handler before luaD_rawrunprotected
+// restores the entry depth. Keep the failing call charged until then.
+unsafe fn ccall_with(
+    l: *mut lua_State,
+    nargs: usize,
+    wanted: i32,
+    yieldable: bool,
+    on_error: impl FnOnce(i32) -> i32,
+) -> VmResult<()> {
     unsafe {
         let prior = (*l).ncalls;
         let increment = if yieldable { 1 } else { 0x10001 };
@@ -448,7 +460,7 @@ pub(super) unsafe fn ccall(
             .checked_add(increment)
             .ok_or_else(|| error_in_handler(l))?;
         (*l).ncalls = next;
-        let result = checked_entry(l, nargs, wanted);
+        let result = checked_entry(l, nargs, wanted).map_err(on_error);
         (*l).ncalls = prior;
         result
     }
@@ -556,7 +568,9 @@ pub(super) unsafe fn pcall(
             .checked_sub(n + 1)
             .filter(|&i| i >= (*l).base_index())
             .ok_or(LUA_ERRRUN)?;
-        protected_at(l, at, handler, |l| ccall(l, n, wanted, false))
+        protected_at(l, at, handler, |l| {
+            ccall_with(l, n, wanted, false, |rc| handle_error(l, rc))
+        })
     }
 }
 
@@ -565,7 +579,11 @@ pub(crate) unsafe fn native_protected<T>(
     l: *mut lua_State,
     op: impl FnOnce(*mut lua_State) -> VmResult<T>,
 ) -> VmResult<T> {
-    unsafe { protected_at(l, (*l).top_index(), 0, op) }
+    unsafe {
+        protected_at(l, (*l).top_index(), 0, |l| {
+            op(l).map_err(|rc| handle_error(l, rc))
+        })
+    }
 }
 
 // Like luaD_pcall, the protected operation owns any slots from at
@@ -581,7 +599,7 @@ unsafe fn protected_at<T>(
         let allow = (*l).allowhook;
         let previous = (*l).errfunc;
         (*l).errfunc = handler;
-        let mut result = lresume::protected(l, || op(l).map_err(|rc| handle_error(l, rc)));
+        let mut result = lresume::protected(l, || op(l));
         if let Err(rc) = result
             && rc < lresume::FORWARD
         {
