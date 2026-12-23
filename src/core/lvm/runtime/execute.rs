@@ -123,6 +123,41 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         continue 'frame;
                     }};
                 }
+                // lvm.c RETURN0 and RETURN1 share the hook contract. Keep
+                // the arity constant in each handler, including MULTRET.
+                macro_rules! fixed_return {
+                    ($n:literal) => {{
+                        let a = i.a();
+                        check((*p).flags & 1 == 0)?;
+                        let n: usize = $n;
+                        check(ldo::can_replace(l, (*ci).func.ptr))?;
+                        if (*l).hookmask != 0 {
+                            check(a + n <= slots)?;
+                            (*l).top.ptr = base.add(a + n);
+                            save!();
+                            ldo::poscall(l, ci, n)?;
+                        } else {
+                            let dest = (*ci).func.ptr;
+                            let count = match (*ci).wanted() {
+                                LUA_MULTRET => n,
+                                wanted => wanted as usize,
+                            };
+                            check(count <= (*l).stack_last.ptr.offset_from_unsigned(dest))?;
+                            if n == 1 {
+                                check(a < slots)?;
+                            }
+                            (*l).ci = (*ci).previous;
+                            if n == 1 && count != 0 {
+                                StackValue::move_value(dest, base.add(a));
+                            }
+                            for idx in n..count {
+                                (*dest.add(idx)).set_nil();
+                            }
+                            (*l).top.ptr = dest.add(count);
+                        }
+                        leave!();
+                    }};
+                }
                 match op {
                     OP_MOVE => StackValue::move_value(reg!(i.a()), reg!(i.b())),
                     OP_LOADI => store!(i.a(), TValue::integer(i.sbx())),
@@ -413,37 +448,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         ldo::poscall(l, ci, n)?;
                         leave!();
                     }
-                    OP_RETURN0 | OP_RETURN1 => {
-                        let a = i.a();
-                        check((*p).flags & 1 == 0)?;
-                        let n = usize::from(op == OP_RETURN1);
-                        check(ldo::can_replace(l, (*ci).func.ptr))?;
-                        if (*l).hookmask != 0 {
-                            check(a + n <= slots)?;
-                            (*l).top.ptr = base.add(a + n);
-                            save!();
-                            ldo::poscall(l, ci, n)?;
-                        } else {
-                            let dest = (*ci).func.ptr;
-                            let count = match (*ci).wanted() {
-                                LUA_MULTRET => n,
-                                wanted => wanted as usize,
-                            };
-                            check(count <= (*l).stack_last.ptr.offset_from_unsigned(dest))?;
-                            if n == 1 {
-                                check(a < slots)?;
-                            }
-                            (*l).ci = (*ci).previous;
-                            if n == 1 && count != 0 {
-                                StackValue::move_value(dest, base.add(a));
-                            }
-                            for idx in n..count {
-                                (*dest.add(idx)).set_nil();
-                            }
-                            (*l).top.ptr = dest.add(count);
-                        }
-                        leave!();
-                    }
+                    OP_RETURN0 => fixed_return!(0),
+                    OP_RETURN1 => fixed_return!(1),
                     OP_FORLOOP => {
                         let a = i.a();
                         // A hook may have edited the control slots. Check the
