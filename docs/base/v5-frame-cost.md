@@ -1,0 +1,132 @@
+# V5 帧切换与返回成本
+
+从 71690be 开始，比较普通 release full，无 PGO。Lua 5.5.1 作为参考，固定为相同 luac 编译的 depth4 和 depth8。每层指令按 tools/base_ir.py 的双差分计算，并以 Lackey 校验重复地址。每个处理器包括到下一条分派的路径。原始记录附后。
+
+|提交|处理方式|MOVE|GETUPVAL|CALL|RETURN1|合计|
+|---|---|---:|---:|---:|---:|---:|
+|参考|C Lua|21|22|97|43|183|
+|71690be|原始对照|38|43|204|116|401|
+|8a4e41c|沿调用帧链切换|38|43|200|116|397|
+|8c66968|固定返回数量|38|43|200|109|390|
+|327bd4d|改变边界判断表达式，已撤回|38|43|202|110|393|
+|32e0ae6|在 8c66968 基础上分开普通调用和尾调用|39|43|187|108|377|
+
+## 改动及保护条件
+
+- 对照 lvm.c 的 startfunc、returning 和 ret，解释器沿子帧和 previous 切换。线程仍发布当前帧，调试版本检查两者一致。普通调用的动态栈顶由 prepare 在读取函数前检查。尾调用在关闭上值前检查栈顶。
+- RETURN0 和 RETURN1 按固定返回数展开同一段逻辑。保留返回 Hook、可关闭槽和开放上值检测、多返回值协议、补 nil 和结果容量检查。
+- 范围判断实验减少比较和条件跳转，同时增加移动与地址计算指令。总指令多 3 条，恢复原检查，保留 PC 边界测试。
+- 对照 luaD_precall 和 luaD_pretailcall。调用入口分别处理返回数量和隐藏参数位移，编译期区分是否复用当前帧。目标解析、元方法、栈扩容、分配后重定位仍共用一份实现。没有增加按脚本内容或热度选择的分支。
+
+重复路径成本下降约 6%。与 C 相差的 194 条里，CALL 多 90，RETURN1 多 65，另两项共多 39。路径中包含共享的下一次分派，不能把全部差额归因于调用帧结构。目标仍为每层不超过 200 条。
+
+## 原始记录
+
+```text
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host v5-lua14 dedb41536bb6c5bbd07e1c67750fc7d1a9dd0aa98a32edb892a6cdf94a9f2d43
+batch 1 {(4, 1000): 3508469, (4, 11000): 30417162, (8, 1000): 5144129, (8, 11000): 48090329} Ir/layer 400.937675
+class {'move_address': 126.0, 'conditional': 70.0, 'compare': 69.0, 'other': 63.0, 'stack': 59.0, 'transfer': 14.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 316.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual -0.062325
+paths including next dispatch {'MOVE': 38, 'RETURN1': 116, 'CALL': 204, 'GETUPVAL': 43}
+batch 2 {(4, 1000): 3507981, (4, 11000): 30418030, (8, 1000): 5145898, (8, 11000): 48092758} Ir/layer 400.920275
+class {'move_address': 126.0, 'conditional': 70.0, 'compare': 69.0, 'other': 63.0, 'stack': 59.0, 'transfer': 14.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 316.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual -0.079725
+paths including next dispatch {'MOVE': 38, 'RETURN1': 116, 'CALL': 204, 'GETUPVAL': 43}
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host v5-lua15 32100f04d65880db9342bddc5a4a0fbe0d837e4568bb9e1dc1f99ef818b1b98f
+batch 1 {(4, 1000): 3487684, (4, 11000): 30189871, (8, 1000): 5106199, (8, 11000): 47686414} Ir/layer 396.9507
+class {'move_address': 127.0, 'conditional': 69.0, 'compare': 68.0, 'other': 63.0, 'stack': 58.0, 'transfer': 12.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 312.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual -0.0493
+paths including next dispatch {'MOVE': 38, 'RETURN1': 116, 'CALL': 200, 'GETUPVAL': 43}
+batch 2 {(4, 1000): 3488490, (4, 11000): 30186420, (8, 1000): 5106981, (8, 11000): 47686231} Ir/layer 397.033
+class {'move_address': 127.0, 'conditional': 69.0, 'compare': 68.0, 'other': 63.0, 'stack': 58.0, 'transfer': 12.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 312.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual 0.033
+paths including next dispatch {'MOVE': 38, 'RETURN1': 116, 'CALL': 200, 'GETUPVAL': 43}
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host v5-lua16 39a8052be3d2b8724d026bee5149c03d6f2ca11830b35f749f1eb75a8a9f5213
+batch 1 {(4, 1000): 3460706, (4, 11000): 29889726, (8, 1000): 5051663, (8, 11000): 47080781} Ir/layer 390.00245
+class {'move_address': 127.0, 'conditional': 68.0, 'compare': 66.0, 'other': 61.0, 'stack': 57.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 305.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual 0.00245
+paths including next dispatch {'MOVE': 38, 'RETURN1': 109, 'CALL': 200, 'GETUPVAL': 43}
+batch 2 {(4, 1000): 3460322, (4, 11000): 29890458, (8, 1000): 5048767, (8, 11000): 47081453} Ir/layer 390.06375
+class {'move_address': 127.0, 'conditional': 68.0, 'compare': 66.0, 'other': 61.0, 'stack': 57.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 305.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual 0.06375
+paths including next dispatch {'MOVE': 38, 'RETURN1': 109, 'CALL': 200, 'GETUPVAL': 43}
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host v5-lua17 cf380eca3c14797858154fde8f42d584a1aee70c527cd30978404d399096730b
+batch 1 {(4, 1000): 3468051, (4, 11000): 29980633, (8, 1000): 5069945, (8, 11000): 47301255} Ir/layer 392.9682
+class {'move_address': 133.0, 'other': 65.0, 'conditional': 64.0, 'compare': 62.0, 'stack': 58.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 308.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual -0.0318
+paths including next dispatch {'MOVE': 38, 'RETURN1': 110, 'CALL': 202, 'GETUPVAL': 43}
+batch 2 {(4, 1000): 3467922, (4, 11000): 29977742, (8, 1000): 5071973, (8, 11000): 47298825} Ir/layer 392.9258
+class {'move_address': 133.0, 'other': 65.0, 'conditional': 64.0, 'compare': 62.0, 'stack': 58.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 308.0, 'rs_lua::core::ldo::prepare_call': 85.0}
+residual -0.0742
+paths including next dispatch {'MOVE': 38, 'RETURN1': 110, 'CALL': 202, 'GETUPVAL': 43}
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host v5-lua18 ed0b0f030797ba98bf6bf0b3bae536abf3dbae4b5027e75201dbeb6b30154b80
+batch 1 {(4, 1000): 3390239, (4, 11000): 29097267, (8, 1000): 4930541, (8, 11000): 45719251} Ir/layer 377.04205
+class {'move_address': 121.0, 'conditional': 66.0, 'compare': 63.0, 'other': 60.0, 'stack': 56.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 297.0, 'rs_lua::core::ldo::prepare::<false>': 80.0}
+residual 0.04205
+paths including next dispatch {'MOVE': 39, 'RETURN1': 108, 'CALL': 187, 'GETUPVAL': 43}
+batch 2 {(4, 1000): 3388089, (4, 11000): 29098215, (8, 1000): 4929152, (8, 11000): 45716315} Ir/layer 376.925925
+class {'move_address': 121.0, 'conditional': 66.0, 'compare': 63.0, 'other': 60.0, 'stack': 56.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::luaV_execute': 297.0, 'rs_lua::core::ldo::prepare::<false>': 80.0}
+residual -0.074075
+paths including next dispatch {'MOVE': 39, 'RETURN1': 108, 'CALL': 187, 'GETUPVAL': 43}
+```
+
+## CPU 时间对照
+
+tools/runtime_matrix.py 绑定 CPU 2，使用 801、802 两个种子，每批 12 轮。每轮用 C Lua 校验结果，按同轮比值取中位数和绝对中位差。当前为 32e0ae6，此前为 71690be。前四行对应 v5-frame-801.csv，后四行对应 v5-frame-802.csv。p05、p07 属于正式矩阵，另外两项为专项诊断。未在这里对照冻结 main 和 0.1.1。
+
+|用例|轮次|当前/此前|MAD|慢超 5% 次数|当前/C|MAD|慢超 5% 次数|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|p05|12|0.917|0.097|2|1.745|0.257|12|
+|p07|12|0.898|0.099|2|1.550|0.170|11|
+|tail_switch|12|1.113|0.142|7|2.701|0.229|12|
+|accessors|12|0.924|0.124|3|2.148|0.574|12|
+|p05|12|0.941|0.059|1|1.523|0.404|9|
+|p07|12|0.919|0.133|4|1.625|0.168|12|
+|tail_switch|12|1.016|0.099|6|2.436|0.511|12|
+|accessors|12|0.864|0.080|1|2.256|0.143|12|
+
+两批普通及闭包调用的耗时中位数均有下降。tail_switch 两批反向，需额外检查。取 tests/lua/tail_switch.lua，将递归深度改为命令行参数，保持四参数轮换及断言，用相同 luac 编译一次后分别运行 1003 和 11003 层。每多一层完整循环，C Lua 约 328 条，基线约 715 条，当前约 709 条。该测试还执行轮换、比较和减法，不能与上文非尾调用的基准直接相减。计数下降没有保证时间下降。
+
+```text
+lua 1003 totals: 858212
+lua 11003 totals: 4137004
+v5-lua14 1003 totals: 1498510
+v5-lua14 11003 totals: 8648826
+v5-lua16 1003 totals: 1497107
+v5-lua16 11003 totals: 8648794
+v5-lua18 1003 totals: 1493890
+v5-lua18 11003 totals: 8584013
+```
+
+单独复测 tail_switch，保持相同 CPU 和主机，改用种子 803、804。原始数据在 v5-frame-803.csv 和 v5-frame-804.csv。两次配对中位数分别为 1.054 和 0.961，12 轮中分别有 7 轮和 4 轮慢超 5%。未确认稳定改善，仍有回退风险。
+
+## 回归与后续
+
+32e0ae6 在 full 加 stack-probe 的调试构建通过 50 项单元测试和 19 项调用帧测试。新增 tests/vm_tail_results.lua 单独在 C Lua 和普通 release full 运行通过。覆盖返回零值和单个 nil、补位、调用宿主、可调用对象、调用与返回 Hook、协程让出再恢复。full 加 stack-probe 的 release 构建通过 26 个官方脚本、2 个辅助脚本和 1 个项目用例，gc.lua、gengc.lua 未使用私有 testC。五组行为对照一致，堆检查 2826 次通过。
+
+把四条 Lackey 路径从末尾按地址逆序比较，V5 四者共享最后 21 条，CALL 与 RETURN1 还共享此前 42 条。C 的 CALL 与 RETURN1 共享最后 15 条。编译器可在不同地址重复生成相同工作，因此不能将共享长度直接视为可删除的成本。下一步优先检查换帧后重建栈基址、代码边界、Hook 状态的指令，保留外部重入和栈迁移后的动态检查。
