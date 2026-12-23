@@ -57,11 +57,13 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
     // refresh the register window before the next stack dereference.
     unsafe {
         let mut trap = (*l).hookmask;
+        let mut ci = (*l).ci;
+        check(!ci.is_null() && (*ci).is_lua())?;
         'frame: loop {
-            // A call or return has already installed its frame. Neither a
-            // previous stack base nor a second CI is carried around this edge.
-            let ci = (*l).ci;
-            check(!ci.is_null() && (*ci).is_lua())?;
+            // Host/resume and caller restoration check the frame kind.
+            // Ordinary CALL consumes Installed. Tail calls reuse this CI.
+            debug_assert_eq!((*l).ci, ci);
+            debug_assert!(!ci.is_null() && (*ci).is_lua());
             let func = (*ci).func.ptr;
             let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
             let p = (*cl).prototype;
@@ -69,7 +71,6 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             // reserved for this program, even after a debug callback.
             check((*ci).state.lua.program.matches(p))?;
             let mut code = Code::restore(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
-            let external = i32::from((*p).flags & lfunc::PF_FIXED);
             let slots = usize::from((*p).slots);
             let mut window = if trap == 0 {
                 Window::installed(l, func, slots)
@@ -79,16 +80,24 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             };
             // tracecall and traceexec return a boolean trap (0 or 1).
             // PF_FIXED occupies bit 2 only in this local event mask.
-            trap |= external;
+            let mut events = (trap as u8) | ((*p).flags & lfunc::PF_FIXED);
             loop {
                 // The storage classification belongs to the program and
                 // cannot be cleared by a hook resetting its trap bit.
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
-                let i = if pending | (trap != 0) {
-                    if pending || trap & 1 != 0 {
+                let i = if events | (pending as u8) != 0 {
+                    let external = events & lfunc::PF_FIXED;
+                    if pending || events & 1 != 0 {
                         window.retire();
-                        trap = poll(l, ci, code.save(), pending, trap & 1, code.has_next())?
-                            | external;
+                        let trace = poll(
+                            l,
+                            ci,
+                            code.save(),
+                            pending,
+                            i32::from(events & 1),
+                            code.has_next(),
+                        )?;
+                        events = external | trace as u8;
                         window = Window::restore(l, ci, cl, slots)?;
                     }
                     let i = code.fetch().ok_or(LUA_ERRRUN)?;
@@ -140,7 +149,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 macro_rules! refresh {
                     () => {{
                         window = Window::restore(l, ci, cl, slots)?;
-                        trap = (*ci).state.lua.trap | external;
+                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
                     }};
                 }
                 macro_rules! protect {
@@ -167,7 +176,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         // Both poscall and the fixed return commit the caller
                         // before we resume. Never keep its stack base across hooks.
                         debug_assert_eq!((*ci).previous, (*l).ci);
-                        trap = (*(*l).ci).state.lua.trap;
+                        ci = (*l).ci;
+                        check(!ci.is_null() && (*ci).is_lua())?;
+                        trap = (*ci).state.lua.trap;
                         continue 'frame;
                     }};
                 }
@@ -398,7 +409,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }
                     OP_JMP => {
                         jump!(i.sj());
-                        trap = (*ci).state.lua.trap | external;
+                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
                     }
                     OP_EQ..=OP_TESTSET => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
@@ -445,7 +456,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         check(j.op() == OP_JMP)?;
                         if cond == k {
                             jump!(j.sj());
-                            trap = (*ci).state.lua.trap | external;
+                            events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
                         }
                     }
                     OP_CALL => {
@@ -462,7 +473,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         save!();
                         window.retire();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
-                            Call::Lua => {
+                            Call::Lua(active) => {
+                                ci = active.into_ci();
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
@@ -522,7 +534,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             store!(a + 2, next);
                             jump!(-(i.bx() as isize));
                         }
-                        trap = (*ci).state.lua.trap | external;
+                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
                     }
                     OP_FORPREP => {
                         let a = i.a();
@@ -539,7 +551,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                                 return Err(ldebug::for_error(l, reason));
                             }
                         }
-                        trap = (*ci).state.lua.trap | external;
+                        events = (events & lfunc::PF_FIXED) | (*ci).state.lua.trap as u8;
                     }
                     OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP => {
                         let a = i.a();

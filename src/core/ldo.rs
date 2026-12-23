@@ -213,8 +213,18 @@ unsafe fn expand_call(l: *mut lua_State, func: StkId, status: &mut u32) -> VmRes
 
 pub(super) enum Call {
     // Target::install has already committed the new current CI.
-    Lua,
+    Lua(Installed),
     Host(usize),
+}
+
+/// Only installation can produce a successful frame transfer. This is
+/// the same CI already committed in lua_State, not another owner.
+pub(super) struct Installed(*mut CallInfo);
+
+impl Installed {
+    pub(super) fn into_ci(self) -> *mut CallInfo {
+        self.0
+    }
 }
 
 struct Target {
@@ -235,7 +245,14 @@ impl Target {
 
     /// No allocation between writing func and publishing ci. Caller reserved
     /// maxstacksize and verified closure identity after the last safepoint.
-    unsafe fn install(self, l: *mut lua_State, ci: *mut CallInfo, func: StkId, status: u32) {
+    #[inline(always)]
+    unsafe fn install(
+        self,
+        l: *mut lua_State,
+        ci: *mut CallInfo,
+        func: StkId,
+        status: u32,
+    ) -> Call {
         unsafe {
             let p = &*self.proto;
             let base = func.add(1);
@@ -258,6 +275,7 @@ impl Target {
                 top = top.add(1);
             }
             (*l).top.ptr = top;
+            Call::Lua(Installed(ci))
         }
     }
 }
@@ -338,8 +356,7 @@ unsafe fn prepare<const TAIL: bool>(
                         StackValue::move_value(dst.add(j), func.add(j));
                     }
                     (*l).top.ptr = dst.add(n);
-                    target.install(l, ci, dst, (*ci).status | CallInfo::TAIL);
-                    return Ok(Call::Lua);
+                    return Ok(target.install(l, ci, dst, (*ci).status | CallInfo::TAIL));
                 }
                 // An existing successor is already linked. Only allocating
                 // one can trigger emergency GC and invalidate a stack address.
@@ -352,8 +369,7 @@ unsafe fn prepare<const TAIL: bool>(
                         continue;
                     }
                 }
-                target.install(l, ci, func, status);
-                return Ok(Call::Lua);
+                return Ok(target.install(l, ci, func, status));
             }
             match resolve_other(l, func, &mut status)? {
                 Resolution::Retry(slot) => func = slot,
@@ -416,8 +432,8 @@ unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<(
         }
         match prepare_call(l, top.sub(nargs + 1), wanted)? {
             Call::Host(_) => Ok(()),
-            Call::Lua => {
-                (*(*l).ci).status |= CallInfo::FRESH;
+            Call::Lua(active) => {
+                (*active.into_ci()).status |= CallInfo::FRESH;
                 super::lvm::runtime::luaV_execute(l)
             }
         }

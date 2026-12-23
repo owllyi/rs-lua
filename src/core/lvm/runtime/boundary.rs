@@ -40,7 +40,8 @@ pub(super) unsafe fn tail(
         check(ldo::can_replace(l, base))?;
         let delta = displacement(l, ci, i.c())?;
         match ldo::prepare_tailcall(l, func, delta)? {
-            Call::Lua => {
+            Call::Lua(active) => {
+                debug_assert_eq!(ci, active.into_ci());
                 debug_assert_eq!(ci, (*l).ci);
                 Ok(Tail::Reused)
             }

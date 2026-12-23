@@ -14,17 +14,21 @@ pub(in crate::core) struct Publication(std::cell::Cell<bool>);
 /// of FrameState. Never dereference it: the live closure is the GC root.
 #[repr(transparent)]
 #[derive(Clone, Copy)]
-pub(in crate::core) struct Program(*const RuntimeProto);
+pub(in crate::core) struct Program(*const ());
 
 impl Program {
     #[inline]
     pub(in crate::core) fn published(proto: &RuntimeProto) -> Option<Self> {
-        proto.publication.0.get().then_some(Self(proto))
+        proto
+            .publication
+            .0
+            .get()
+            .then_some(Self(std::ptr::from_ref(proto).cast()))
     }
 
     #[inline]
     pub(super) fn matches(self, live: *const RuntimeProto) -> bool {
-        self.0 == live
+        self.0 == live.cast()
     }
 }
 
