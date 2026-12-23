@@ -49,7 +49,7 @@ pub(super) unsafe fn apply<'a>(
                 (*l).top.ptr = (*ci).top.ptr;
                 window.retire();
                 let result = $call?;
-                window = Window::restore(l, ci, cl, slots)?;
+                window = Window::restore(l, ci, cl)?;
                 result
             }};
         }
@@ -77,7 +77,7 @@ pub(super) unsafe fn apply<'a>(
                 let extra = code.extra(&(*p).code).ok_or(LUA_ERRRUN)?;
                 window.retire();
                 boundary::table(l, i, slots, extra, code.save())?;
-                window = Window::restore(l, ci, cl, slots)?;
+                window = Window::restore(l, ci, cl)?;
             }
             OP_MMBIN..=OP_MMBINK => {
                 let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
@@ -113,7 +113,7 @@ pub(super) unsafe fn apply<'a>(
                 window.retire();
                 ltm::luaV_concat(l, b)?;
                 lua_State::check_gc(l);
-                window = Window::restore(l, ci, cl, slots)?;
+                window = Window::restore(l, ci, cl)?;
             }
             OP_CLOSE => {
                 let a = i.a();
@@ -150,7 +150,7 @@ pub(super) unsafe fn apply<'a>(
                     (*ci).state.lua.savedpc = code.save();
                     window.retire();
                     ldo::call_yieldable(l, 2, stage.c() as i32)?;
-                    window = Window::restore(l, ci, cl, slots)?;
+                    window = Window::restore(l, ci, cl)?;
                     stage = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
                     check(stage.op() == OP_TFORLOOP && stage.a() == a)?;
                 }
@@ -186,12 +186,12 @@ pub(super) unsafe fn apply<'a>(
                 (*ci).state.lua.savedpc = code.save();
                 window.retire();
                 crate::core::ltable::runtime::set_list(l, table, a, offset, count)?;
-                window = Window::restore(l, ci, cl, slots)?;
+                window = Window::restore(l, ci, cl)?;
             }
             OP_CLOSURE => {
                 window.retire();
                 boundary::closure(l, cl, i, code.save())?;
-                window = Window::restore(l, ci, cl, slots)?;
+                window = Window::restore(l, ci, cl)?;
             }
             OP_VARARG => {
                 let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
@@ -207,7 +207,7 @@ pub(super) unsafe fn apply<'a>(
                     lhooks::call_event(l, ci)?;
                     (*l).oldpc = 1;
                 }
-                window = Window::restore(l, ci, cl, slots)?;
+                window = Window::restore(l, ci, cl)?;
             }
             _ => {
                 (*ci).state.lua.savedpc = code.save();

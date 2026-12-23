@@ -56,17 +56,23 @@ impl Window {
         l: *mut lua_State,
         ci: *mut CallInfo,
         cl: *mut LClosure,
-        slots: usize,
     ) -> VmResult<Self> {
         unsafe {
             if (*l).ci != ci || !(*ci).is_lua() {
                 return Err(LUA_ERRRUN);
             }
             let func = (*ci).func.ptr;
-            if (*func).get().lua_closure() != Some(cl) {
+            // Resolve through the live root before reading prototype data.
+            // Do not dereference a cached closure or prototype on mismatch.
+            let live = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
+            if live != cl {
                 return Err(LUA_ERRRUN);
             }
-            Self::enter(l, func, slots)
+            let proto = (*live).prototype;
+            if !(*ci).state.lua.program.matches(proto) {
+                return Err(LUA_ERRRUN);
+            }
+            Self::enter(l, func, usize::from((*proto).slots))
         }
     }
 

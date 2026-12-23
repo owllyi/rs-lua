@@ -6,7 +6,7 @@ use crate::core::{
     lfunc::{LClosure, UpVal},
     lgc, lhooks,
     lobject::luaO_rawarith,
-    lstate::{CallInfo, lua_State},
+    lstate::lua_State,
     ltm,
 };
 use crate::defs::{
@@ -50,7 +50,7 @@ unsafe fn checked_fetch<'a>(
                 check(code.has_next(&(*p).code))?;
                 events = checked | lhooks::traceexec(l, ci, code.save())? as u8;
             }
-            window = Window::restore(l, ci, cl, usize::from((*p).slots))?;
+            window = Window::restore(l, ci, cl)?;
         }
         let i = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
         if checked != 0 {
@@ -119,7 +119,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                 Window::installed(l, func, usize::from((*entry).slots))
             } else {
                 trap = lhooks::tracecall(l, ci)?;
-                Window::restore(l, ci, cl, usize::from((*entry).slots))?
+                Window::restore(l, ci, cl)?
             };
             // tracecall and traceexec return a boolean trap (0 or 1).
             // The publication mask is sticky across all trap changes.
@@ -185,7 +185,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                 }
                 macro_rules! refresh {
                     () => {{
-                        window = Window::restore(l, ci, cl, usize::from((*p).slots))?;
+                        window = Window::restore(l, ci, cl)?;
                         events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }};
                 }
