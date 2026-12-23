@@ -85,6 +85,15 @@ impl LClosure {
     ) -> VmResult<TValue> {
         unsafe {
             let count = u8::try_from((&(*p).up).len()).map_err(|_| LUA_ERRRUN)?;
+            Self::allocate_count(l, p, count)
+        }
+    }
+    unsafe fn allocate_count(
+        l: *mut lua_State,
+        p: *mut RuntimeProto,
+        count: u8,
+    ) -> VmResult<TValue> {
+        unsafe {
             let cl = lgc::new_object(l, LUA_VLCL, Self::bytes(count))?.cast::<Self>();
             (*cl).count = count;
             (*cl).gray = null_mut();
@@ -157,5 +166,39 @@ pub(crate) unsafe fn push_closure(
             lgc::object_barrier(l, cl.cast(), uv.cast());
         }
         Ok(())
+    }
+}
+
+// The loader knows the main closure arity before reading its descriptors.
+// Leave its cells null while decoding, then initialize after the arity check.
+impl lua_State {
+    pub(in crate::core) fn allocate_lclosure(&mut self, proto: TValue, n: u8) -> Option<TValue> {
+        unsafe { LClosure::allocate_count(self, proto.proto()?, n).ok() }
+    }
+    pub(in crate::core) fn init_lclosure(&mut self, f: TValue) -> Option<TValue> {
+        let cl = f.lua_closure()?;
+        self.building(f, |s| unsafe {
+            let n = LClosure::count(cl);
+            if n != (&(*(*cl).prototype).up).len() {
+                return None;
+            }
+            for i in 0..n {
+                let uv = lgc::new_object(s, LUA_TUPVAL, size_of::<UpVal>())
+                    .ok()?
+                    .cast::<UpVal>();
+                UpVal::init_closed(uv, TValue::NIL);
+                LClosure::bind(cl, i, uv)?;
+                lgc::object_barrier(s, cl.cast(), uv.cast());
+            }
+            // lapi.c lua_load assigns the registry global table to the first
+            // upvalue, even for a stripped binary with no upvalue names.
+            if n != 0 {
+                let env = (*s.registry().table()?).luaH_getint(2);
+                let uv = LClosure::capture(cl, 0)?;
+                UpVal::set(uv, env);
+                lgc::upvalue_barrier(s, uv, env);
+            }
+            Some(f)
+        })
     }
 }
