@@ -2,7 +2,9 @@
 
 提交 `c50e824753baf6d2993120ffebb898fdc41d1537`。Linux，Rust 1.100.1，普通 release，未使用 PGO。两次使用 cargo build --offline --locked --release --no-default-features --features MODE --bin lua。每次构建后独立保存候选与运行快照。
 
-## 长测启动记录，尚未验收
+## 长测已按要求停止，未计入验收
+
+停止前最后心跳为 full 第 269 轮（2455.845 CPU 秒）和 c-api 第 267 轮（2405.901 CPU 秒）。两次运行均主动中止，未产生完整验收结果。下述为历史启动记录。
 
 |模式|CPU|首轮 CPU 秒|首轮 RSS KiB|二进制 SHA-256|
 |---|---:|---:|---:|---|
