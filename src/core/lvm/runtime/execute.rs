@@ -149,27 +149,22 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             ldo::poscall(l, ci, n)?;
                         } else {
                             let dest = (*ci).func.ptr;
-                            let wanted = (*ci).wanted();
-                            let room = (*l).stack_last.ptr.offset_from_unsigned(dest);
+                            let count = match (*ci).wanted() {
+                                LUA_MULTRET => n,
+                                wanted => wanted as usize,
+                            };
+                            check(count <= (*l).stack_last.ptr.offset_from_unsigned(dest))?;
                             if n == 1 {
                                 check(a < slots)?;
                             }
-                            // MULTRET keeps exactly n values and never needs padding.
-                            let mut top = dest;
-                            if n == 1 && wanted != 0 {
-                                check(room >= 1)?;
-                                StackValue::move_value(dest, base.add(a));
-                                top = top.add(1);
-                            }
-                            if wanted > n as i32 {
-                                check(wanted as usize <= room)?;
-                                for _ in n as i32..wanted {
-                                    (*top).set_nil();
-                                    top = top.add(1);
-                                }
-                            }
                             (*l).ci = (*ci).previous;
-                            (*l).top.ptr = top;
+                            if n == 1 && count != 0 {
+                                StackValue::move_value(dest, base.add(a));
+                            }
+                            for idx in n..count {
+                                (*dest.add(idx)).set_nil();
+                            }
+                            (*l).top.ptr = dest.add(count);
                         }
                         leave!();
                     }};
