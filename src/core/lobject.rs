@@ -244,6 +244,7 @@ pub(crate) fn luai_numpow(a: f64, b: f64) -> f64 {
 
 /// Generic arithmetic for the API and constant folding (lobject.c).
 /// The interpreter selects operand forms directly in its opcode cases.
+#[inline(always)]
 pub(crate) fn luaO_rawarith(op: u8, x: TValue, y: TValue) -> Result<Option<TValue>, &'static [u8]> {
     if matches!(op, OP_BAND..=OP_SHR | OP_BNOT) {
         let (Some(a), Some(b)) = (tointegerns(x), tointegerns(y)) else {

@@ -163,6 +163,25 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         leave!();
                     }};
                 }
+                // As in lvm.c, each opcode fixes both operand forms and the
+                // operation. Keep the MMBIN companion for non-numeric inputs.
+                macro_rules! arith {
+                    ($kind:ident, $x:expr, $y:expr) => {{
+                        match luaO_rawarith($kind, $x, $y) {
+                            Ok(Some(v)) => {
+                                let mm = code.fetch().ok_or(LUA_ERRRUN)?;
+                                check(matches!(mm.op(), OP_MMBIN..=OP_MMBINK))?;
+                                store!(i.a(), v);
+                            }
+                            Ok(None) => {}
+                            Err(msg) => {
+                                save!();
+                                (*l).top.ptr = (*ci).top.ptr;
+                                return Err(ldebug::run_error(l, msg));
+                            }
+                        }
+                    }};
+                }
                 match op {
                     OP_MOVE => StackValue::move_value(reg!(i.a()), reg!(i.b())),
                     OP_LOADI => store!(i.a(), TValue::integer(i.sbx())),
@@ -250,31 +269,31 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         crate::core::ltable::runtime::new_table(l, a, array, records)?;
                         refresh!();
                     }
-                    OP_ADDI..=OP_SHR => {
-                        let (a, b, c) = (i.a(), i.b(), i.c());
-                        let x = read!(b);
-                        let imm = TValue::integer(c as i64 - 127);
-                        let (kind, x, y) = match op {
-                            OP_ADDI => (OP_ADD, x, imm),
-                            OP_ADDK..=OP_BXORK => (OP_ADD + (op - OP_ADDK), x, constant!(c)),
-                            OP_SHLI => (OP_SHL, imm, x),
-                            OP_SHRI => (OP_SHR, x, imm),
-                            _ => (op, x, read!(c)),
-                        };
-                        match luaO_rawarith(kind, x, y) {
-                            Ok(Some(v)) => {
-                                let mm = code.fetch().ok_or(LUA_ERRRUN)?;
-                                check(matches!(mm.op(), OP_MMBIN..=OP_MMBINK))?;
-                                store!(a, v);
-                            }
-                            Ok(None) => {}
-                            Err(msg) => {
-                                save!();
-                                (*l).top.ptr = (*ci).top.ptr;
-                                return Err(ldebug::run_error(l, msg));
-                            }
-                        }
-                    }
+                    OP_ADDI => arith!(OP_ADD, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
+                    OP_ADDK => arith!(OP_ADD, read!(i.b()), constant!(i.c())),
+                    OP_SUBK => arith!(OP_SUB, read!(i.b()), constant!(i.c())),
+                    OP_MULK => arith!(OP_MUL, read!(i.b()), constant!(i.c())),
+                    OP_MODK => arith!(OP_MOD, read!(i.b()), constant!(i.c())),
+                    OP_POWK => arith!(OP_POW, read!(i.b()), constant!(i.c())),
+                    OP_DIVK => arith!(OP_DIV, read!(i.b()), constant!(i.c())),
+                    OP_IDIVK => arith!(OP_IDIV, read!(i.b()), constant!(i.c())),
+                    OP_BANDK => arith!(OP_BAND, read!(i.b()), constant!(i.c())),
+                    OP_BORK => arith!(OP_BOR, read!(i.b()), constant!(i.c())),
+                    OP_BXORK => arith!(OP_BXOR, read!(i.b()), constant!(i.c())),
+                    OP_SHLI => arith!(OP_SHL, TValue::integer(i.c() as i64 - 127), read!(i.b())),
+                    OP_SHRI => arith!(OP_SHR, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
+                    OP_ADD => arith!(OP_ADD, read!(i.b()), read!(i.c())),
+                    OP_SUB => arith!(OP_SUB, read!(i.b()), read!(i.c())),
+                    OP_MUL => arith!(OP_MUL, read!(i.b()), read!(i.c())),
+                    OP_MOD => arith!(OP_MOD, read!(i.b()), read!(i.c())),
+                    OP_POW => arith!(OP_POW, read!(i.b()), read!(i.c())),
+                    OP_DIV => arith!(OP_DIV, read!(i.b()), read!(i.c())),
+                    OP_IDIV => arith!(OP_IDIV, read!(i.b()), read!(i.c())),
+                    OP_BAND => arith!(OP_BAND, read!(i.b()), read!(i.c())),
+                    OP_BOR => arith!(OP_BOR, read!(i.b()), read!(i.c())),
+                    OP_BXOR => arith!(OP_BXOR, read!(i.b()), read!(i.c())),
+                    OP_SHL => arith!(OP_SHL, read!(i.b()), read!(i.c())),
+                    OP_SHR => arith!(OP_SHR, read!(i.b()), read!(i.c())),
                     OP_MMBIN..=OP_MMBINK => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         let prev = code.previous(2).ok_or(LUA_ERRRUN)?;
