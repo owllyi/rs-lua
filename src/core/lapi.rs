@@ -34,8 +34,6 @@ pub(crate) fn push_string_result(s: &mut lua_State, v: TValue) -> *const c_char 
 }
 
 #[cold]
-// A throwing C API operation reports OOM without pushing a value.
-// The protected boundary installs the reserved message exactly once.
 fn finish_string_gc(s: &mut lua_State) -> *const c_char {
     s.luaC_checkGC();
     s.string_at(-1).expect("pushed string").as_ptr().cast()
