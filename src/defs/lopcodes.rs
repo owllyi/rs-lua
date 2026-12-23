@@ -181,6 +181,18 @@ pub fn opcode_name(id: u8) -> Option<&'static str> {
 #[repr(transparent)]
 pub(crate) struct Instruction(pub u32);
 impl Instruction {
+    /// Fixed window from the function slot, including the function itself.
+    /// B=0 takes arguments from top. C=0 returns a dynamic result count,
+    /// and TAILCALL uses C for the vararg displacement instead.
+    pub(crate) fn call_slots(self) -> usize {
+        let arguments = self.b().max(1);
+        if self.op() == OP_TAILCALL {
+            arguments
+        } else {
+            arguments.max(self.c().saturating_sub(1))
+        }
+    }
+
     pub fn c(self) -> usize {
         (self.0 >> 24) as usize
     }
