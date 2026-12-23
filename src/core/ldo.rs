@@ -274,6 +274,7 @@ impl Target {
 /// Normal and tail calls share target resolution. For a tail call delta
 /// identifies the hidden argument displacement of the outgoing frame.
 /// The caller supplies a live function slot below top, and saves next PC.
+#[inline(always)]
 pub(super) unsafe fn prepare_call(l: *mut lua_State, func: StkId, wanted: i32) -> VmResult<Call> {
     unsafe { prepare::<false>(l, func, wanted, 0) }
 }
@@ -286,6 +287,7 @@ pub(super) unsafe fn prepare_tailcall(
     unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
 }
 
+#[inline(always)]
 unsafe fn prepare<const TAIL: bool>(
     l: *mut lua_State,
     mut func: StkId,
