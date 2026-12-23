@@ -30,3 +30,8 @@ fn resumed_generic_for_fetches_the_loop_with_a_count_hook() -> Result<()> {
 fn return_hook_sees_closed_variables_and_unpadded_results() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_return.lua"))
 }
+
+#[test]
+fn resumed_comparison_fetches_a_taken_jump_once() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_compare.lua"))
+}
