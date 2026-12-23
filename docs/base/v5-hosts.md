@@ -87,3 +87,7 @@ C Lua 5.5.1 的 luaB_auxwrap 最终调用 lua_error，lapi.c 第 1264 行按保�
 
 - stack-probe 调试库运行官方 memerr.lua 第 261–268 行，两端均为 8 次分配、1330 字节、1204 个事件。
 - 仓库 tools/official_api.py --whole-memerr 完整执行第 1–309 行，两端均完成 22 组预算搜索。C 26585 个事件，V5 26623 个事件。通过代表脚本断言成立，不代表分配轨迹逐项相同。
+
+### b513b8d 调用帧 ASan 验证
+
+Linux x86-64，Rust 1.100.1，独立临时构建目录，调试配置关闭调试符号和增量编译。仅检测命令使用 RUSTC_BOOTSTRAP=1 和目标 RUSTFLAGS=-Zsanitizer=address -Cforce-frame-pointers=yes，未更改项目构建配置或重编标准库。默认 rust-api 和 full 各执行 vm_frames 19/19，单线程。full 的 CC 包装器额外传入 -fsanitize=address -fno-omit-frame-pointer，核实 protect.o 引用 __asan_init。首次 full 链接 CLI 时 ld 收到 SIGBUS，生成的测试程序单独运行通过。压缩临时文件并用 -j1 重跑完整 cargo test --test vm_frames 命令通过。仅覆盖上述测试，未覆盖独立 c-api 模式及完整官方测试集。
