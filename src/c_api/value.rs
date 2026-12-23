@@ -110,11 +110,11 @@ unsafe extern "C" fn lua_tothread(l: *mut lua_State, idx: c_int) -> *mut lua_Sta
 unsafe extern "C" fn lua_pushthread(l: *mut lua_State) -> c_int {
     let s = unsafe { &mut *l };
     s.push(s.identity());
-    (s.main == l) as c_int
+    (s.main_thread() == l) as c_int
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_status(l: *mut lua_State) -> c_int {
-    unsafe { (*l).status }
+    unsafe { (*l).status_code() }
 }
 
 #[unsafe(no_mangle)]

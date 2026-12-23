@@ -80,6 +80,19 @@ pub(super) unsafe fn ready(l: *mut lua_State) -> bool {
     }
 }
 
+#[cfg(feature = "c-api")]
+unsafe fn warn(l: *mut lua_State) {
+    unsafe extern "C" {
+        fn rs_gc_warn(l: *mut lua_State) -> i32;
+    }
+    unsafe {
+        let error = (*(*l).top.ptr.sub(1)).get();
+        crate::core::active::scope(l, &[error], || {
+            let _ = crate::ffi::bridge::invoke_c(l, rs_gc_warn);
+        });
+    }
+}
+#[cfg(not(feature = "c-api"))]
 unsafe fn warn(l: *mut lua_State) {
     unsafe {
         let g = (*l).global;

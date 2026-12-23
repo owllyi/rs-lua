@@ -186,7 +186,7 @@ impl Lua {
         // SAFETY: this is the unique, initialized main state, not yet published.
         unsafe {
             lauxlib::install_handlers(l);
-            lua.state.as_mut().heap.roots = Some(Rc::new(Roots::default()));
+            lua.state.as_mut().init_roots();
         }
         if libs != Libraries::NONE {
             let mut cx = lua.context();
@@ -298,7 +298,7 @@ impl Context<'_> {
     }
     #[inline]
     fn roots(&self) -> &Rc<Roots> {
-        self.state().heap.roots.as_ref().expect("native VM")
+        self.state().roots()
     }
     #[inline]
     fn frame(&self) -> StackGuard {

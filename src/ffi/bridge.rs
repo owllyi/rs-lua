@@ -38,7 +38,7 @@ unsafe extern "C" fn rs_prepare_panic(l: *mut lua_State, status: c_int) -> Optio
     unsafe { crate::core::ldo::luaD_unprotected(l, status) };
     // A closer may have installed a different panic callback.
     let s = unsafe { &*l };
-    s.heap.panicf
+    s.panic_handler()
 }
 
 #[cfg(feature = "c-api")]

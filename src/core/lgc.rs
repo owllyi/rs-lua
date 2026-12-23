@@ -371,3 +371,29 @@ pub(super) unsafe fn fix(l: *mut lua_State, p: *mut GCObject) {
         (*g).fixedgc = p;
     }
 }
+
+pub(super) unsafe fn shutdown(l: *mut lua_State) {
+    unsafe {
+        let g = (*l).global;
+        (*g).gcstp = 4;
+        if (*g).gckind == GEN_MINOR {
+            generation::incremental(l, 0)
+        }
+        (*g).gckind = 0;
+        atomic::separate(l, true);
+        while !(*g).tobefnz.is_null() {
+            finalizer::call(l)
+        }
+        (*g).complete = false;
+        while (*g).allgc != l.cast() {
+            let p = (*g).allgc;
+            (*g).allgc = (*p).next;
+            sweep::free(l, p);
+        }
+        while !(*g).fixedgc.is_null() {
+            let p = (*g).fixedgc;
+            (*g).fixedgc = (*p).next;
+            sweep::free(l, p);
+        }
+    }
+}

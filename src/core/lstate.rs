@@ -496,3 +496,7 @@ impl lua_State {
         }
     }
 }
+
+mod lifecycle;
+pub(crate) use lifecycle::new_thread as rs_newthread_impl;
+pub(crate) use lifecycle::{close_state, new_state, new_thread};

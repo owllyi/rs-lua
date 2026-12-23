@@ -111,7 +111,7 @@ pub(crate) unsafe fn install_handlers(l: *mut lua_State) {
     if !l.is_null() {
         unsafe {
             let s = &mut *l;
-            s.heap.panicf = Some(panic_message);
+            s.set_panic(Some(panic_message));
             (*l).set_warning(Some(warn_on), l.cast());
         }
     }
@@ -162,8 +162,8 @@ unsafe extern "C" fn luaL_loadstring(l: *mut lua_State, data: *const c_char) -> 
 #[cfg(not(feature = "c-api"))]
 pub(crate) unsafe fn emit_warning(l: *mut lua_State, msg: *const c_char, more: c_int) {
     // Only the Rust warning handlers installed by this module are available.
-    let heap = unsafe { &(*l).heap };
-    if let Some(f) = heap.warnf {
-        unsafe { f(heap.ud_warn, msg, more) }
+    let (f, ud) = unsafe { (*l).warning() };
+    if let Some(f) = f {
+        unsafe { f(ud, msg, more) }
     }
 }
