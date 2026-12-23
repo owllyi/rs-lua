@@ -219,21 +219,22 @@ pub(super) enum Call {
 
 /// Only installation can produce a successful frame transfer. This is
 /// the same CI already committed in lua_State, not another owner.
-pub(super) struct Installed(std::ptr::NonNull<CallInfo>);
+pub(super) struct Installed(*mut CallInfo, *mut super::lfunc::LClosure);
 
 impl Installed {
     pub(super) fn ci(&self) -> *mut CallInfo {
-        self.0.as_ptr()
+        self.0
     }
 
     /// Consume before the first hook. The function slot roots the closure
     /// and the transfer never carries a pointer into the relocatable stack.
-    pub(super) fn into_frame(self) -> *mut CallInfo {
-        self.0.as_ptr()
+    pub(super) fn into_frame(self) -> (*mut CallInfo, *mut super::lfunc::LClosure) {
+        (self.0, self.1)
     }
 }
 
 struct Target {
+    closure: *mut super::lfunc::LClosure,
     proto: *mut super::lfunc::RuntimeProto,
     program: super::lvm::validate::Program,
 }
@@ -245,7 +246,11 @@ impl Target {
         unsafe {
             let proto = (*cl).prototype;
             let program = super::lvm::validate::Program::published(&*proto).ok_or(LUA_ERRRUN)?;
-            Ok(Self { proto, program })
+            Ok(Self {
+                closure: cl,
+                proto,
+                program,
+            })
         }
     }
 
@@ -281,7 +286,7 @@ impl Target {
                 top = top.add(1);
             }
             (*l).top.ptr = top;
-            Call::Lua(Installed(std::ptr::NonNull::new(ci).expect("installed CI")))
+            Call::Lua(Installed(ci, self.closure))
         }
     }
 }
@@ -289,19 +294,9 @@ impl Target {
 /// Normal and tail calls share target resolution. For a tail call delta
 /// identifies the hidden argument displacement of the outgoing frame.
 /// The caller supplies a live function slot below top, and saves next PC.
-// Mirror luaD_precall. For ordinary calls a host return already placed
-// its results. Only a Lua transition needs to carry a frame back. Tail
-// replacement still needs the actual host count and uses prepare directly.
-#[inline(never)]
-pub(super) unsafe fn prepare_call(
-    l: *mut lua_State,
-    func: StkId,
-    wanted: i32,
-) -> VmResult<Option<Installed>> {
-    match unsafe { prepare::<false>(l, func, wanted, 0)? } {
-        Call::Lua(active) => Ok(Some(active)),
-        Call::Host(_) => Ok(None),
-    }
+#[inline(always)]
+pub(super) unsafe fn prepare_call(l: *mut lua_State, func: StkId, wanted: i32) -> VmResult<Call> {
+    unsafe { prepare::<false>(l, func, wanted, 0) }
 }
 
 pub(super) unsafe fn prepare_tailcall(
@@ -510,8 +505,8 @@ unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<(
             return Err(LUA_ERRRUN);
         }
         match prepare_call(l, top.sub(nargs + 1), wanted)? {
-            None => Ok(()),
-            Some(active) => {
+            Call::Host(_) => Ok(()),
+            Call::Lua(active) => {
                 (*active.ci()).status |= CallInfo::FRESH;
                 super::lvm::runtime::luaV_execute(l, Some(active))
             }

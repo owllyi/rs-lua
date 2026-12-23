@@ -9,7 +9,6 @@ use crate::ffi::lua::LUA_ERRRUN;
 
 pub(super) struct Window {
     base: StkId,
-    #[cfg(debug_assertions)]
     slots: usize,
 }
 
@@ -24,11 +23,7 @@ impl Window {
         unsafe {
             let base = func.add(1);
             debug_assert!((*l).stack_last.ptr.offset_from(base) >= slots as isize);
-            Self {
-                base,
-                #[cfg(debug_assertions)]
-                slots,
-            }
+            Self { base, slots }
         }
     }
 
@@ -41,11 +36,7 @@ impl Window {
             if (*l).stack_last.ptr.offset_from(base) < slots as isize {
                 return Err(LUA_ERRRUN);
             }
-            Ok(Self {
-                base,
-                #[cfg(debug_assertions)]
-                slots,
-            })
+            Ok(Self { base, slots })
         }
     }
 
@@ -56,23 +47,17 @@ impl Window {
         l: *mut lua_State,
         ci: *mut CallInfo,
         cl: *mut LClosure,
+        slots: usize,
     ) -> VmResult<Self> {
         unsafe {
             if (*l).ci != ci || !(*ci).is_lua() {
                 return Err(LUA_ERRRUN);
             }
             let func = (*ci).func.ptr;
-            // Resolve through the live root before reading prototype data.
-            // Do not dereference a cached closure or prototype on mismatch.
-            let live = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
-            if live != cl {
+            if (*func).get().lua_closure() != Some(cl) {
                 return Err(LUA_ERRRUN);
             }
-            let proto = (*live).prototype;
-            if !(*ci).state.lua.program.matches(proto) {
-                return Err(LUA_ERRRUN);
-            }
-            Self::enter(l, func, usize::from((*proto).slots))
+            Self::enter(l, func, slots)
         }
     }
 
@@ -80,7 +65,6 @@ impl Window {
     /// of this opcode or checked an auxiliary word's range explicitly.
     #[inline]
     pub(super) unsafe fn register(&self, index: usize) -> StkId {
-        #[cfg(debug_assertions)]
         debug_assert!(index < self.slots);
         unsafe { self.base.add(index) }
     }
@@ -88,7 +72,6 @@ impl Window {
     /// A top may be exactly at the end. Never dereference this result.
     #[inline]
     pub(super) unsafe fn limit(&self, end: usize) -> StkId {
-        #[cfg(debug_assertions)]
         debug_assert!(end <= self.slots);
         unsafe { self.base.add(end) }
     }
