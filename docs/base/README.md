@@ -212,3 +212,5 @@ The incremental case left open at 9a443a5 now agrees at all eight sample points.
 The previous sweep prepended survivors and reversed their order every cycle. The revised sweep keeps the pending and live lists disjoint, appends each survivor and still prepends fresh allocations. One pointer per heap tracks the last survivor. Registering that survivor for finalization repairs the tail before ownership changes. A unit test exercises empty and non-empty survivor lists and repeated collections. The diagnostic build checks the cursor against the end of the live list. No extra per-object bytes or Lua-visible fields were added.
 
 The regression in tests/vm_tables.lua requires observable deferral before the cycle finishes, a successful ordinary write, a second insertion on the touched table and a successful write after the cycle. The exact step numbers are observations from one Linux build. See the [instruction counts](a386e42-ir.txt) and [C-only controls](a386e42-c-controls.txt). The C19 review is limited to table access and its dependencies. Cross-module equivalence remains open.
+
+[Read the C19 structural audit and control results (Chinese)](c19-review.md).
