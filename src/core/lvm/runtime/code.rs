@@ -3,7 +3,7 @@
 // resumption recover the bounds from the currently rooted prototype.
 use crate::defs::lopcodes::{Instruction, OP_EXTRAARG};
 
-pub(super) struct Code<'a>(&'a [Instruction]);
+pub(super) struct Code<'a>(std::slice::Iter<'a, Instruction>);
 
 impl<'a> Code<'a> {
     #[inline]
@@ -12,24 +12,24 @@ impl<'a> Code<'a> {
         if !bytes.is_multiple_of(size_of::<Instruction>()) {
             return None;
         }
-        words.get(bytes / size_of::<Instruction>()..).map(Self)
+        words
+            .get(bytes / size_of::<Instruction>()..)
+            .map(|rest| Self(rest.iter()))
     }
 
     #[inline]
     pub fn next_address(&self) -> *const Instruction {
-        self.0.as_ptr()
+        self.0.as_slice().as_ptr()
     }
 
     #[inline]
     pub fn has_next(&self) -> bool {
-        !self.0.is_empty()
+        self.0.len() != 0
     }
 
     #[inline]
     pub fn fetch(&mut self) -> Option<Instruction> {
-        let (&i, rest) = self.0.split_first()?;
-        self.0 = rest;
-        Some(i)
+        self.0.next().copied()
     }
 
     #[inline]
@@ -41,7 +41,7 @@ impl<'a> Code<'a> {
     #[inline]
     pub fn jump(&mut self, words: &'a [Instruction], delta: isize) -> Option<usize> {
         let target = self.position(words)?.checked_add_signed(delta)?;
-        self.0 = words.get(target..)?;
+        self.0 = words.get(target..)?.iter();
         Some(target)
     }
 

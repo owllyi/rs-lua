@@ -1,4 +1,4 @@
-use super::{code::Code, numeric};
+use super::{boundary, code::Code, numeric};
 use crate::core::{
     ldebug,
     ldo::{self, Call, VmResult},
@@ -17,7 +17,7 @@ use crate::ffi::lua::*;
 use std::sync::atomic::Ordering::Relaxed;
 
 #[inline]
-fn check(valid: bool) -> VmResult<()> {
+pub(super) fn check(valid: bool) -> VmResult<()> {
     if valid { Ok(()) } else { Err(LUA_ERRRUN) }
 }
 
@@ -287,22 +287,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         protect!(ltm::luaV_set(l, object, key, value));
                     }
                     OP_NEWTABLE => {
-                        let (a, b, k) = (i.a(), i.b(), i.0 & 0x8000 != 0);
-                        let log = b & 63;
                         let extra = code.extra().ok_or(LUA_ERRRUN)?;
-                        check(k == (extra != 0))?;
-                        let records = if log == 0 {
-                            0
-                        } else {
-                            1u32.checked_shl((log - 1) as u32).ok_or(LUA_ERRRUN)? as usize
-                        };
-                        let array = extra
-                            .checked_mul(1024)
-                            .and_then(|n| n.checked_add((i.0 >> 22) as usize))
-                            .ok_or(LUA_ERRRUN)?;
-                        save!();
-                        (*l).top.ptr = reg!(a).add(1);
-                        crate::core::ltable::runtime::new_table(l, a, array, records)?;
+                        boundary::table(l, i, slots, extra, code.next_address())?;
                         refresh!();
                     }
                     OP_ADDI => arith!(OP_ADD, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
@@ -458,60 +444,15 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             Call::Host(_) => refresh!(),
                         }
                     }
-                    OP_TAILCALL => {
-                        let (a, b) = (i.a(), i.b());
-                        let func = reg!(a);
-                        if b != 0 {
-                            check(a + b <= slots)?;
-                            (*l).top.ptr = func.add(b);
+                    OP_TAILCALL => match boundary::tail(l, i, slots, code.next_address())? {
+                        boundary::Tail::Reused => {
+                            trap = (*l).hookmask;
+                            continue 'frame;
                         }
-                        check((*l).top.ptr > func)?;
-                        save!();
-                        if i.0 & 0x8000 != 0 {
-                            lfunc::close_upvalues(l, base);
-                        }
-                        check(ldo::can_replace(l, base))?;
-                        let delta = displacement(l, ci, i.c())?;
-                        match ldo::prepare_tailcall(l, func, delta)? {
-                            Call::Lua => {
-                                debug_assert_eq!(ci, (*l).ci);
-                                trap = (*l).hookmask;
-                                continue 'frame;
-                            }
-                            Call::Host(n) => {
-                                (*ci).func.ptr = (*ci).func.ptr.sub(delta);
-                                ldo::poscall(l, ci, n)?;
-                                leave!();
-                            }
-                        }
-                    }
+                        boundary::Tail::Returned => leave!(),
+                    },
                     OP_RETURN => {
-                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
-                        check(a <= slots)?;
-                        let first = base.add(a);
-                        let n = if b == 0 {
-                            check((*l).top.ptr >= first)?;
-                            (*l).top.ptr.offset_from_unsigned(first)
-                        } else {
-                            check(a + b - 1 <= slots)?;
-                            b - 1
-                        };
-                        save!();
-                        if k {
-                            (*ci).transfer.nres = n as i32;
-                            if (*l).top.ptr < (*ci).top.ptr {
-                                (*l).top.ptr = (*ci).top.ptr;
-                            }
-                            lfunc::close(l, base, true)?;
-                            base = (*ci).func.ptr.add(1);
-                        }
-                        check(ldo::can_replace(l, base))?;
-                        let delta = displacement(l, ci, c)?;
-                        (*ci).func.ptr = (*ci).func.ptr.sub(delta);
-                        let available = (*l).stack_last.ptr.offset_from_unsigned(base);
-                        check(a + n <= available)?;
-                        (*l).top.ptr = base.add(a + n);
-                        ldo::poscall(l, ci, n)?;
+                        boundary::return_values(l, i, slots, code.next_address())?;
                         leave!();
                     }
                     OP_RETURN0 => fixed_return!(0),
@@ -628,20 +569,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         refresh!();
                     }
                     OP_CLOSURE => {
-                        let a = i.a();
-                        check(a < slots)?;
-                        let child = (&(*p).children)
-                            .get(i.bx())
-                            .ok_or(LUA_ERRRUN)?
-                            .value()
-                            .proto()
-                            .ok_or(LUA_ERRRUN)?;
-                        save!();
-                        (*l).top.ptr = (*ci).top.ptr;
-                        lfunc::push_closure(l, child, cl, a)?;
-                        base = (*ci).func.ptr.add(1);
-                        (*l).top.ptr = base.add(a + 1);
-                        lua_State::check_gc(l);
+                        boundary::closure(l, cl, i, code.next_address())?;
                         refresh!();
                     }
                     OP_VARARG => {
@@ -679,26 +607,5 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 }
             }
         }
-    }
-}
-
-/// A vararg frame's restored function must lie strictly above the caller's
-/// function slot. The loader also checks C against the prototype signature.
-unsafe fn displacement(l: *mut lua_State, ci: *mut CallInfo, c: usize) -> VmResult<usize> {
-    unsafe {
-        let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
-        let p = (*cl).prototype;
-        if (*p).flags & 1 == 0 {
-            check(c == 0)?;
-            return Ok(0);
-        }
-        check(c == usize::from((*p).params) + 1)?;
-        let n = usize::try_from((*ci).state.lua.nextraargs).map_err(|_| LUA_ERRRUN)?;
-        let delta = n.checked_add(c).ok_or(LUA_ERRRUN)?;
-        let prev = (*ci).previous;
-        check(!prev.is_null() && (*ci).func.ptr > (*prev).func.ptr)?;
-        check(delta < (*ci).func.ptr.offset_from_unsigned((*prev).func.ptr))?;
-        check((*prev).func.ptr >= (*l).stack.ptr)?;
-        Ok(delta)
     }
 }
