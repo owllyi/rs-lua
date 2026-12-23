@@ -101,7 +101,7 @@ impl lua_State {
                         }
                         return s.api_string(&message);
                     }
-                    s.init_lclosure(closure, None)
+                    s.init_lclosure(closure)
                 })
             })
         })();

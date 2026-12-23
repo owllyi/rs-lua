@@ -201,10 +201,15 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 }};
             }
             macro_rules! constant {
-                ($r:expr) => {{ *unsafe { (&*p).constants.get($r) }.ok_or_else(|| invalid(s, pc))? }};
+                ($r:expr) => {{
+                    // SAFETY: the live prototype owns the constant vector.
+                    *unsafe { (&*p).constants.get($r) }.ok_or_else(|| invalid(s, pc))?
+                }};
             }
             macro_rules! up {
                 ($r:expr) => {{
+                    // SAFETY: cl is the active closure. Copy the checked
+                    // cell value before any possible callback or relocation.
                     unsafe { LClosure::captures(cl).get($r) }
                         .and_then(|u| s.read_upval(u))
                         .ok_or_else(|| invalid(s, pc))?
@@ -236,6 +241,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 OP_LOADF => write!(TValue::float(i.sbx() as f64)),
                 OP_LOADK => write!(constant!(i.bx())),
                 OP_LOADKX => {
+                    // SAFETY: the immutable code is rooted by cl. The extra
+                    // word is an operand and cannot trigger a second hook.
                     let extra = unsafe { (&*p).code.get(pc) }
                         .filter(|x| x.op() == OP_EXTRAARG)
                         .ok_or_else(|| badpc(s))?;
@@ -249,9 +256,10 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 OP_LOADNIL if a + b < limit => s.clear_slots(a, a + b + 1),
                 OP_GETUPVAL => write!(up!(b)),
                 OP_SETUPVAL => {
-                    savestate!();
-                    let u = unsafe { LClosure::captures(cl).get(b) }.ok_or_else(|| bad(s))?;
-                    s.write_upval(u, s.slot(a)).ok_or_else(|| bad(s))?;
+                    // SAFETY: cl is rooted by the active frame. An existing
+                    // cell write and its barrier do not allocate or call Lua.
+                    let u = unsafe { LClosure::captures(cl).get(b) }.ok_or_else(|| badpc(s))?;
+                    s.write_upval(u, s.slot(a)).ok_or_else(|| badpc(s))?;
                 }
                 OP_GETTABUP | OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF => {
                     savestate!();
@@ -525,15 +533,16 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 }
                 OP_CLOSURE => {
                     savestate!();
+                    // SAFETY: the current closure roots p and all children.
                     let sub = unsafe { (&*p).children.get(i.bx()) }
                         .ok_or_else(|| bad(s))?
                         .value();
-                    s.top = a + 1;
-                    let v = s
-                        .luaF_newLclosure(sub, Some((s.slot(base - 1), base)))
+                    s.pushclosure(sub, s.slot(base - 1), base, a)
                         .ok_or_else(|| memory(s))?;
-                    s.put(a, v);
-                    s.luaC_checkGC()
+                    if s.gc_due() {
+                        s.top = a + 1;
+                        s.luaC_checkGC();
+                    }
                 }
                 OP_VARARGPREP if pc == 1 && unsafe { (*p).flags } & (PF_VATAB | PF_VAHID) != 0 => {
                     savepc!();
@@ -577,8 +586,8 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     write!(luaT_getvararg(s, first, n, key))
                 }
                 OP_ERRNNIL => {
-                    savestate!();
                     if s.slot(a).tt != LUA_TNIL {
+                        savestate!();
                         let name = if i.bx() == 0 {
                             &b"?"[..]
                         } else {

@@ -685,6 +685,9 @@ impl lua_State {
         if level >= self.top {
             return None;
         }
+        // SAFETY: mark_thread traces this state's whole open list, even
+        // during an emergency collection in newupval. Its heap nodes do
+        // not move. Only the logical level refers to the movable stack.
         unsafe {
             let mut prev: *mut UpVal = null_mut();
             let mut current = self.openupval;
@@ -752,16 +755,58 @@ impl lua_State {
         }
         Some(())
     }
-    pub fn luaF_newLclosure(
+    // lvm.c pushclosure. The caller has published the full register window.
+    // The new closure can capture its own destination (local function f).
+    pub(super) fn pushclosure(
         &mut self,
         prototype: TValue,
-        parent: Option<(TValue, usize)>,
-    ) -> Option<TValue> {
+        parent: TValue,
+        base: usize,
+        dst: usize,
+    ) -> Option<()> {
+        if dst < base || dst >= self.top {
+            return None;
+        }
         let p = prototype.proto()?;
-        // SAFETY: the enclosing frame or loader keeps the prototype alive.
-        let count = u8::try_from(unsafe { &*p }.up.len()).ok()?;
+        let enclosing = parent.lua_closure()?;
+        // SAFETY: the active frame roots the parent and its immutable child
+        // prototype. Neither allocation moves when the stack is relocated.
+        let desc = unsafe { &(*p).up };
+        let count = u8::try_from(desc.len()).ok()?;
         let closure = self.allocate_lclosure(prototype, count)?;
-        self.init_lclosure(closure, parent)
+        self.put(dst, closure);
+        let f = closure.lua_closure()?;
+        for (i, u) in desc.iter().enumerate() {
+            let pos = usize::from(u.info[1]);
+            let captured = if u.info[0] != 0 {
+                // GC may trim top to dst + 1 after this opcode. A capture
+                // must be a live local or the recursive destination.
+                if pos > dst - base {
+                    return None;
+                }
+                self.luaF_findupval(base + pos)?
+            } else {
+                // SAFETY: the parent is live and get bounds-checks its tail.
+                unsafe { LClosure::captures(enclosing).get(pos)? }
+            };
+            // SAFETY: dst roots f through emergency collection. Every cell
+            // starts null and GC skips unfilled cells. No stack references
+            // or capture slices cross the allocating findupval call.
+            unsafe {
+                LClosure::captures(f).set(i, captured)?;
+                self.alloc.remember_write(f.cast(), captured);
+            }
+            self.heap.barrier(captured);
+        }
+        Some(())
+    }
+
+    #[cfg(test)]
+    fn test_root(&mut self, prototype: TValue) -> Option<TValue> {
+        // SAFETY: the fixture just materialized this prototype.
+        let count = u8::try_from(unsafe { &*prototype.proto()? }.up.len()).ok()?;
+        let closure = self.allocate_lclosure(prototype, count)?;
+        self.init_lclosure(closure)
     }
 
     // A binary main chunk declares its capture count before its prototype
@@ -789,43 +834,29 @@ impl lua_State {
         }
     }
 
-    pub(super) fn init_lclosure(
-        &mut self,
-        result: TValue,
-        parent: Option<(TValue, usize)>,
-    ) -> Option<TValue> {
-        // SAFETY: allocate_lclosure initialized both the prototype pointer and
-        // all the slots. A failed load cannot execute this closure.
-        unsafe {
-            let f = result.lua_closure()?;
-            let p = (*f).prototype;
-            self.building(result, |s| {
-                let slots = LClosure::captures(f);
-                if slots.len() != (&*p).up.len() {
-                    return None;
-                }
-                for i in 0..slots.len() {
-                    let u = (&(*p).up)[i];
-                    let captured = if let Some((parent, base)) = parent {
-                        let pos = usize::from(u.info[1]);
-                        if u.info[0] != 0 {
-                            s.luaF_findupval(base + pos)?
-                        } else {
-                            LClosure::captures(parent.lua_closure()?).get(pos)?
-                        }
-                    } else {
-                        let v = if i == 0 {
-                            (*s.registry.table()?).luaH_getint(2)
-                        } else {
-                            TValue::NIL
-                        };
-                        s.newupval(CLOSED, v)?
-                    };
-                    slots.set(i, captured)?;
-                }
-                Some(result)
-            })
-        }
+    // Main chunks get fresh closed cells. Until the loader publishes
+    // the closure it needs its own temporary root, unlike pushclosure.
+    pub(super) fn init_lclosure(&mut self, result: TValue) -> Option<TValue> {
+        let f = result.lua_closure()?;
+        self.building(result, |s| {
+            // SAFETY: the loader initialized the prototype and zeroed the
+            // capture tail. The temporary root survives allocation retries.
+            let slots = unsafe { LClosure::captures(f) };
+            if slots.len() != unsafe { &*(*f).prototype }.up.len() {
+                return None;
+            }
+            for i in 0..slots.len() {
+                let v = if i == 0 {
+                    // SAFETY: the registry is a permanent root of this state.
+                    unsafe { (*s.registry.table()?).luaH_getint(2) }
+                } else {
+                    TValue::NIL
+                };
+                let cell = s.newupval(CLOSED, v)?;
+                slots.set(i, cell)?;
+            }
+            Some(result)
+        })
     }
 }
 
@@ -1077,7 +1108,7 @@ mod captures {
             assert!(!l.is_null());
             let s = &mut *l;
             let root = s.luaF_newproto(&p).unwrap();
-            let closure = s.luaF_newLclosure(root, None).unwrap();
+            let closure = s.test_root(root).unwrap();
             s.push(closure);
             s.luaC_fullgc();
             let proto = &*root.proto().unwrap();
@@ -1113,7 +1144,7 @@ mod captures {
                     .unwrap()
                     .0;
                 let root = s.luaF_newproto(&p).unwrap();
-                let closure = s.luaF_newLclosure(root, None).unwrap();
+                let closure = s.test_root(root).unwrap();
                 s.push(closure);
                 s.luaC_fullgc();
                 let root = &*root.proto().unwrap();
@@ -1149,7 +1180,7 @@ mod captures {
             assert!(!l.is_null());
             let s = &mut *l;
             let root = s.luaF_newproto(&p).unwrap();
-            let closure = s.luaF_newLclosure(root, None).unwrap();
+            let closure = s.test_root(root).unwrap();
             s.push(closure);
             s.luaC_fullgc();
             let root = &*root.proto().unwrap();
@@ -1228,6 +1259,70 @@ mod captures {
     }
 
     #[test]
+    fn recursive_destination_roots_an_unfinished_closure_through_retry() {
+        #[derive(Default)]
+        struct Probe {
+            bytes: usize,
+            deny: bool,
+            refusals: usize,
+        }
+        unsafe extern "C" fn deny_cells(
+            ud: *mut c_void,
+            p: *mut c_void,
+            old: usize,
+            n: usize,
+        ) -> *mut c_void {
+            // SAFETY: the test owns the probe until close_state returns.
+            let probe = unsafe { &mut *ud.cast::<Probe>() };
+            if probe.deny && p.is_null() && old == LUA_TUPVAL as usize && n != 0 {
+                probe.refusals += 1;
+                return null_mut();
+            }
+            // SAFETY: delegate all other requests with the original layout.
+            unsafe { moving((&raw mut probe.bytes).cast(), p, old, n) }
+        }
+
+        let mut probe = Probe::default();
+        // SAFETY: the state and all inspected cells are live until close.
+        // The test only reads the incomplete closure, never executes it.
+        unsafe {
+            let l = new_state(Some(deny_cells), (&raw mut probe).cast(), 42);
+            assert!(!l.is_null());
+            let s = &mut *l;
+            let root = s.luaF_newproto(&Proto::default()).unwrap();
+            let parent = s.test_root(root).unwrap();
+            s.push(parent);
+            let dst = s.top;
+            s.push(TValue::NIL);
+            let proto = s
+                .luaF_newproto(&Proto {
+                    up: vec![[1, 0, 0]],
+                    ..Proto::default()
+                })
+                .unwrap();
+            probe.deny = true;
+            assert!(s.pushclosure(proto, parent, dst, dst).is_none());
+            probe.deny = false;
+            assert_eq!(probe.refusals, 2);
+            s.luaC_fullgc();
+            let f = s.slot(dst).lua_closure().unwrap();
+            assert_eq!((*f).prototype, proto.proto().unwrap());
+            assert!(LClosure::captures(f).get(0).is_none());
+            s.pushclosure(proto, parent, dst, dst).unwrap();
+            let complete = s.slot(dst);
+            let cell = LClosure::captures(complete.lua_closure().unwrap())
+                .get(0)
+                .unwrap();
+            assert!(s.read_upval(cell).unwrap().raw_equal(complete));
+            s.luaF_closeupval(dst);
+            s.luaC_fullgc();
+            assert!(s.read_upval(cell).unwrap().raw_equal(complete));
+            close_state(l);
+        }
+        assert_eq!(probe.bytes, 0);
+    }
+
+    #[test]
     fn shared_open_slot_moves_and_then_closes() {
         let mut bytes = 0usize;
         unsafe {
@@ -1235,7 +1330,7 @@ mod captures {
             assert!(!l.is_null());
             let s = &mut *l;
             let root = s.luaF_newproto(&Proto::default()).unwrap();
-            let parent = s.luaF_newLclosure(root, None).unwrap();
+            let parent = s.test_root(root).unwrap();
             s.push(parent);
             let level = s.top;
             s.push(TValue::integer(10));
@@ -1247,9 +1342,10 @@ mod captures {
                 .unwrap();
             let mut closures = vec![];
             for _ in 0..2 {
-                let f = s.luaF_newLclosure(proto, Some((parent, level))).unwrap();
-                s.push(f);
-                closures.push(f);
+                let dst = s.top;
+                s.push(TValue::NIL);
+                s.pushclosure(proto, parent, level, dst).unwrap();
+                closures.push(s.slot(dst));
             }
             let a = LClosure::captures(closures[0].lua_closure().unwrap())
                 .get(0)
