@@ -1,3 +1,5 @@
+mod closure;
+pub(crate) use closure::LClosure;
 mod cell;
 pub(crate) use cell::UpVal;
 use crate::core::string_view;
