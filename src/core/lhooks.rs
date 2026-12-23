@@ -345,19 +345,6 @@ pub(super) unsafe fn call_c(
         // rooted. No borrow into the VM crosses this call.
         return unsafe { super::active::scope(l, &[], || crate::rust_api::invoke(l, callback)) };
     }
-    // The built-in yield has no foreign callback. Return its status through
-    // the existing activation instead of raising and catching a C jump.
-    if std::ptr::fn_addr_eq(f, crate::libs::lcorolib::rs_co_yield as lua_CFunction) {
-        let n = unsafe { (*l).top - (*l).base };
-        let status = unsafe { super::lresume::rs_yieldk_impl(l, n as c_int, 0, None) };
-        return if status == LUA_OK { Ok(0) } else { Err(status) };
-    }
-    #[cfg(all(feature = "rust-api", feature = "c-api"))]
-    if let Some(body) = crate::libs::builtin::resolve(f) {
-        // SAFETY: the normal activation roots all arguments. These bodies
-        // report errors by status and protect any nested foreign calls.
-        return unsafe { super::active::scope(l, &[], || body(l)) }.map(|count| count as usize);
-    }
     let result = unsafe { invoke_c(l, f) };
     if result == Err(super::lresume::RECOVER) {
         unsafe { super::lresume::recover(l, result) }

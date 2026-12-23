@@ -51,6 +51,3 @@ mod traceback;
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 mod liolib;
-
-#[cfg(all(feature = "rust-api", feature = "c-api"))]
-pub(crate) mod builtin;

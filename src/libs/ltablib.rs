@@ -436,11 +436,7 @@ macro_rules! table_functions {
             unsafe { [$(($name, $wrapper)),+] }
         }
 
-        #[cfg(all(feature = "rust-api", feature = "c-api"))]
-        pub(super) fn bodies() -> [super::builtin::Entry; COUNT] {
-            // SAFETY: the same immutable addresses used by functions().
-            [$( (unsafe { $wrapper }, |l| Call(l).$method()) ),+]
-        }
+
     }
 }
 

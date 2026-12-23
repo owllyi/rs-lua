@@ -40,11 +40,6 @@ macro_rules! math_functions {
         }
         const FUNCTIONS: &[(Op, lua_CFunction)] = &[$((Op::$op, $op)),+];
 
-        #[cfg(all(feature = "rust-api", feature = "c-api"))]
-        pub(super) const BODIES: &[super::builtin::Entry] = &[
-            $(($op, |l| unsafe { evaluate(l, Op::$op) })),+
-        ];
-
         mod callbacks {
             use super::*;
             $(

@@ -46,12 +46,6 @@ macro_rules! functions {
         }
         const FUNCTIONS: &[(Op, lua_CFunction)] = &[$((Op::$op, $op)),+];
 
-        #[cfg(all(feature = "rust-api", feature = "c-api"))]
-        pub(super) const BODIES: &[super::builtin::Entry] = &[
-            $(($op, |l| unsafe { evaluate(l, Op::$op) }),)+
-            pattern::NEXT,
-        ];
-
         mod callbacks {
             use super::*;
             $(
@@ -387,22 +381,16 @@ fn rep(s: &mut lua_State, len: usize) -> Results {
         if bytes.len() != len || sep.len() != separator {
             return None;
         }
-        // Fill the first unit, then double the valid prefix on each copy.
-        out[..len].copy_from_slice(bytes);
-        if n > 1 {
-            out[len..unit].copy_from_slice(sep);
-            if unit == 1 {
-                let byte = out[0];
-                out.fill(byte);
-            } else {
-                let mut used = unit;
-                while used < size {
-                    let copy = used.min(size - used);
-                    out.copy_within(..copy, used);
-                    used += copy;
-                }
+        // Lua 5.5.1 str_rep copies n-1 complete units and a final string.
+        let mut pos = 0;
+        for _ in 1..n {
+            out[pos..pos + len].copy_from_slice(bytes);
+            if separator != 0 {
+                out[pos + len..pos + unit].copy_from_slice(sep);
             }
+            pos += unit;
         }
+        out[pos..].copy_from_slice(bytes);
         Some(())
     };
     // SAFETY: the arguments are read only after the box has grown and the
@@ -847,21 +835,8 @@ mod pattern {
         } else {
             let anchor = p.strip_prefix(b"^");
             let mut matcher = Matcher::new(src, anchor.unwrap_or(p));
-            // Only skip positions when the first atom must consume a literal.
-            // Leave optional prefixes, anchors and invalid captures to visit.
-            let prefix = p.first().copied().filter(|b| {
-                anchor.is_none()
-                    && !b"()$.[%".contains(b)
-                    && !matches!(p.get(1), Some(b'*' | b'-' | b'?'))
-            });
             let mut start = init;
             while start <= src.len() {
-                if let Some(b) = prefix {
-                    let Some(skip) = locate(&src[start..], b) else {
-                        break;
-                    };
-                    start += skip;
-                }
                 if let Some(end) = matcher.at(s, start)? {
                     if finding {
                         s.push(TValue::integer(start as i64 + 1));
@@ -928,13 +903,9 @@ mod pattern {
         Ok(0)
     }
 
-    #[cfg(all(feature = "rust-api", feature = "c-api"))]
-    pub(super) const NEXT: crate::libs::builtin::Entry =
-        (rs_wrap_string_next, |l| next(unsafe { &mut *l }));
-
     #[cfg_attr(feature = "c-api", unsafe(no_mangle))]
     unsafe extern "C" fn rs_string_next(l: *mut lua_State) -> c_int {
-    let l = crate::core::active::resolve(l);
+        let l = crate::core::active::resolve(l);
         next(unsafe { &mut *l }).unwrap_or_else(|rc| -rc)
     }
 

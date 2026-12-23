@@ -60,3 +60,9 @@ CallInfo uses u32 offsets within the bounded Lua stack and bytecode, the prototy
 On Linux LP64 the full header returned from 264 to 240 bytes (216 for C plus 24 for Rust continuation state). Each FrameSlot went from 88 to 64 bytes. The unchanged storage test checked both one and two suspended frames and resumed them. All eleven host transcripts matched C, the 117 default full tests passed, and the explicit upstream exchange passed.
 
 Release checkpoint ac70534 passed check-base-frames and 26 reviewed upstream scripts in tools/official.py. This is a partial suite. Ordinary full Callgrind measured 443.001 and 443.023 Ir/layer, versus 183.004 and 182.999 in the archived C interpreter. See [the raw counts](ac70534-ir.txt). This checkpoint still includes historical library shortcuts and incomplete dispatch work. Do not treat it as a frozen Base or assign the increase to one change.
+
+### C6 standard library and host call paths
+
+Removed the full-only function address table and direct builtin invocation. Coroutine yield now takes the registered callback path in each mode. String repetition uses the upstream n−1 copies plus a final string. Pattern matching tries every required position. Literal find still uses the upstream literal search. UTF-8 length uses the decoder for both whole and partial strings.
+
+The Rust API, C API and full test runs passed 119, 47 and 117 tests respectively. Explicit upstream bytecode exchange passed on full. The full release passed the eleven host comparisons, five frame scripts and the same 26 reviewed scripts. The other two modes still require separate release checks.

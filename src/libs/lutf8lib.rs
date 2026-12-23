@@ -160,19 +160,6 @@ fn utflen(s: &mut lua_State, bytes: &[u8]) -> Results {
         return Err(Failure::Argument(3, b"final position out of bounds"));
     }
     let mut pos = start - 1;
-    // Strict whole suffixes can use the standard bulk Unicode validator.
-    // A partial range can end inside its last valid multibyte sequence.
-    if !lax && end == bytes.len() && end - pos >= 32 {
-        match std::str::from_utf8(&bytes[pos..]) {
-            Ok(text) => s.push(TValue::integer(text.chars().count() as i64)),
-            Err(err) => {
-                s.push(TValue::NIL);
-                s.push(TValue::integer((pos + err.valid_up_to() + 1) as i64));
-                return Ok(2);
-            }
-        }
-        return Ok(1);
-    }
     let mut count = 0;
     while pos < end {
         let Some((_, width)) = decode(&bytes[pos..], lax) else {
@@ -429,17 +416,7 @@ macro_rules! utf8_functions {
         #[cfg(not(feature = "c-api"))]
         use self::{$($symbol as $wrapper),+};
 
-        #[cfg(all(feature = "rust-api", feature = "c-api"))]
-        pub(super) const COUNT: usize = [$(stringify!($symbol)),+].len();
 
-        #[cfg(all(feature = "rust-api", feature = "c-api"))]
-        pub(super) fn bodies() -> [super::builtin::Entry; COUNT] {
-            // SAFETY: immutable callback addresses supplied by src/c_api/shim/utf8.inc.
-            [$( (unsafe { $wrapper }, |l| {
-                let result = $op(unsafe { &mut *l });
-                result.map_err(|err| unsafe { err.raise(l) })
-            }) ),+]
-        }
     }
 }
 
