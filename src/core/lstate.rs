@@ -345,3 +345,105 @@ impl SharedState {
         }
     }
 }
+
+// C API extraspace is always the word immediately before the lua_State.
+// Both main and secondary threads must remain stationary after preinit.
+#[repr(C)]
+pub(super) struct ThreadBlock {
+    extra: std::mem::MaybeUninit<usize>,
+    pub(super) thread: lua_State,
+}
+const _: () = assert!(std::mem::offset_of!(ThreadBlock, thread) == size_of::<usize>());
+
+impl lua_State {
+    /// A fresh allocation, not yet linked into the collector. Explicit
+    /// initialization also makes the optional Rust continuation droppable.
+    pub(super) unsafe fn preinit(t: *mut Self, g: *mut SharedState) {
+        unsafe {
+            t.write(Self {
+                next: null_mut(),
+                tt: crate::ffi::lua::LUA_TTHREAD,
+                marked: (*g).currentwhite,
+                allowhook: 1,
+                status: 0,
+                top: StkIdRel { ptr: null_mut() },
+                global: g,
+                ci: null_mut(),
+                stack_last: StkIdRel { ptr: null_mut() },
+                stack: StkIdRel { ptr: null_mut() },
+                openupval: null_mut(),
+                tbclist: StkIdRel { ptr: null_mut() },
+                gclist: null_mut(),
+                twups: t,
+                error_boundary: null_mut(),
+                base_ci: CallInfo::sentinel(null_mut(), null_mut()),
+                hook: None,
+                errfunc: 0,
+                ncalls: 0,
+                oldpc: 0,
+                nci: 0,
+                basehookcount: 0,
+                hookcount: 0,
+                hookmask: 0,
+                ftransfer: 0,
+                ntransfer: 0,
+                #[cfg(feature = "rust-api")]
+                native: Default::default(),
+            });
+        }
+    }
+
+    /// The thread is rooted and preinitialized. Failure leaves no stack
+    /// allocation or linked frames for the collector to inspect.
+    pub(super) unsafe fn init_stack(t: *mut Self) -> super::ldo::VmResult<()> {
+        use crate::ffi::lua::{LUA_ERRMEM, LUA_MINSTACK};
+        const SIZE: usize = 2 * LUA_MINSTACK;
+        unsafe {
+            let alloc = (*(*t).global).alloc;
+            let p = alloc.resize::<StackValue>(null_mut(), 0, SIZE + EXTRA_STACK);
+            if p.is_null() {
+                return Err(LUA_ERRMEM);
+            }
+            for i in 0..SIZE + EXTRA_STACK {
+                p.add(i).write(StackValue::EMPTY)
+            }
+            (*t).stack.ptr = p;
+            (*t).tbclist.ptr = p;
+            (*t).stack_last.ptr = p.add(SIZE);
+            (*t).base_ci = CallInfo::sentinel(p, p.add(1 + LUA_MINSTACK));
+            (*t).ci = &raw mut (*t).base_ci;
+            (*t).top.ptr = p.add(1);
+            Ok(())
+        }
+    }
+
+    /// No remaining active users. The main thread is embedded in the
+    /// universe and only releases its stack through this function.
+    pub(super) unsafe fn free_stack(t: *mut Self) {
+        unsafe {
+            let base = (*t).stack.ptr;
+            if base.is_null() {
+                return;
+            }
+            super::lfunc::close_upvalues(t, base);
+            let alloc = (*(*t).global).alloc;
+            (*t).ci = &raw mut (*t).base_ci;
+            CallInfo::release_spares((*t).ci, alloc, false);
+            (*t).nci = 0;
+            let count = (*t).stack_last.ptr.offset_from_unsigned(base) + EXTRA_STACK;
+            alloc.resize(base, count, 0);
+            (*t).stack.ptr = null_mut();
+            (*t).ci = null_mut();
+        }
+    }
+
+    pub(super) unsafe fn free_thread(t: *mut Self) {
+        unsafe {
+            let alloc = (*(*t).global).alloc;
+            Self::free_stack(t);
+            let block = t.byte_sub(size_of::<usize>()).cast::<ThreadBlock>();
+            std::ptr::drop_in_place(t);
+            alloc.resize(block, 1, 0);
+        }
+    }
+}

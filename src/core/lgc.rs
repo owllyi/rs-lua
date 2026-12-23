@@ -305,3 +305,4 @@ unsafe fn propagate_all(l: *mut lua_State) {
 }
 
 mod atomic;
+mod sweep;
