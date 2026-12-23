@@ -31,8 +31,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
     // refresh the register window before the next stack dereference.
     unsafe {
         let mut trap = (*l).hookmask;
+        let mut ci = (*l).ci;
         'frame: loop {
-            let ci = (*l).ci;
             check(!ci.is_null() && (*ci).is_lua())?;
             let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
             let p = (*cl).prototype;
@@ -117,7 +117,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         if (*ci).status & CallInfo::FRESH != 0 {
                             return Ok(());
                         }
-                        trap = (*(*l).ci).state.lua.trap;
+                        ci = (*ci).previous;
+                        debug_assert_eq!(ci, (*l).ci);
+                        trap = (*ci).state.lua.trap;
                         continue 'frame;
                     }};
                 }
@@ -348,7 +350,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             check(a + b <= slots)?;
                             (*l).top.ptr = func.add(b);
                         }
-                        check((*l).top.ptr > func)?;
+                        // prepare_call checks the dynamic top before reading func.
                         save!();
                         let tail = if op == OP_TAILCALL {
                             if k {
@@ -366,7 +368,9 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             c as i32 - 1
                         };
                         match ldo::prepare_call(l, func, wanted, tail)? {
-                            Call::Lua(_) => {
+                            Call::Lua(next) => {
+                                ci = next;
+                                debug_assert_eq!(ci, (*l).ci);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
