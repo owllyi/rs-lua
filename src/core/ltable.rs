@@ -579,12 +579,14 @@ impl Table {
                 if !matches!(slot, WriteSlot::Absent) {
                     return SetResult::Miss;
                 }
-                // luaH_psetshortstr leaves an old-to-young key edge to
+                // luaH_psetshortstr leaves a key requiring a barrier to
                 // the finish step, even if there is space in the hash.
                 // SAFETY: key is a rooted short string, distinct from this
                 // table. No collection or allocation occurs in this probe.
-                let age = unsafe { (*key.gc_object().unwrap()).age };
-                if super::lgc::needs_remember(self.gc.age, age) {
+                let child = unsafe { &*key.gc_object().unwrap() };
+                if self.gc.needs_back_barrier(child)
+                    || super::lgc::needs_remember(self.gc.age, child.age)
+                {
                     return SetResult::Miss;
                 }
                 if self.insert_key(alloc, key, value) {

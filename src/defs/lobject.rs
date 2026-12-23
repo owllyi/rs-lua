@@ -110,6 +110,8 @@ pub(crate) struct GCObject {
     pub tt: u8,
     // Bit 0 holds the mark epoch. Tables use bits 1 and 2 for Lua's
     // cached absence of __index and __newindex on this metatable.
+    // Bits 3 and 4 distinguish a reached object and a scanned strong
+    // table during an incremental cycle, including the unswept interval.
     mark_and_tm: Cell<u8>,
     pub age: u8,
     // Two low bits count remembered-set visits. Graph objects also
@@ -141,6 +143,37 @@ impl GCObject {
 
     const MARK: u8 = 1;
     const INDEX_FLAGS: u8 = 0b110;
+    const REACHED: u8 = 1 << 3;
+    const BLACK_TABLE: u8 = 1 << 4;
+
+    // The epoch alone cannot distinguish an unswept live object from a
+    // new allocation during sweep. Only the epoch determines retention.
+    pub fn mark_reached(&self) {
+        self.mark_and_tm.set(self.mark_and_tm.get() | Self::REACHED);
+    }
+
+    pub fn finish_table_scan(&self) {
+        debug_assert_eq!(self.tt, LUA_TTABLE);
+        debug_assert!(self.mark_and_tm.get() & Self::REACHED != 0);
+        self.mark_and_tm
+            .set(self.mark_and_tm.get() | Self::BLACK_TABLE);
+    }
+
+    pub fn needs_back_barrier(&self, child: &Self) -> bool {
+        self.mark_and_tm.get() & Self::BLACK_TABLE != 0
+            && child.mark_and_tm.get() & Self::REACHED == 0
+    }
+
+    pub fn gray_table(&self) {
+        debug_assert_eq!(self.tt, LUA_TTABLE);
+        self.mark_and_tm
+            .set(self.mark_and_tm.get() & !Self::BLACK_TABLE);
+    }
+
+    pub fn clear_color(&self) {
+        self.mark_and_tm
+            .set(self.mark_and_tm.get() & !(Self::BLACK_TABLE | Self::REACHED));
+    }
 
     pub fn marked(&self) -> bool {
         self.mark_and_tm.get() & Self::MARK != 0
@@ -358,6 +391,30 @@ mod tests {
             assert!(gc.hashed());
             assert_eq!(gc.string_hash(), if kind == Short { u32::MAX } else { 0 });
         }
+    }
+
+    #[test]
+    fn incremental_colors_do_not_change_the_epoch_or_table_flags() {
+        let owner = GCObject::new(LUA_TTABLE);
+        let key = GCObject::new(LUA_VSHRSTR);
+        owner.invalidate_index_flags();
+        owner.remember_index_miss(1);
+        owner.set_marked(true);
+        owner.mark_reached();
+        assert!(!owner.needs_back_barrier(&key));
+        owner.finish_table_scan();
+        assert!(owner.needs_back_barrier(&key));
+        key.mark_reached();
+        assert!(!owner.needs_back_barrier(&key));
+        key.clear_color();
+        assert!(owner.needs_back_barrier(&key));
+        owner.gray_table();
+        assert!(!owner.needs_back_barrier(&key));
+        owner.finish_table_scan();
+        owner.clear_color();
+        assert!(owner.marked() && !key.marked());
+        assert!(!owner.needs_back_barrier(&key));
+        assert!(!owner.index_absent(0) && owner.index_absent(1));
     }
 
     #[test]

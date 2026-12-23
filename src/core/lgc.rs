@@ -68,6 +68,11 @@ impl Allocator {
     pub(super) unsafe fn remember_write(self, owner: *mut GCObject, v: TValue) {
         if let Some(child) = v.gc_object() {
             unsafe {
+                // Mirror the visible black-to-gray transition of a table
+                // write. The heap barrier still marks the child separately.
+                if (*owner).needs_back_barrier(&*child) {
+                    (*owner).gray_table();
+                }
                 // Repeated writes before the next minor collection cannot
                 // extend the two visits already scheduled for this owner.
                 if needs_remember((*owner).age, (*child).age) {
@@ -252,6 +257,7 @@ impl Heap {
             assert_eq!((*p).tt, LUA_VSHRSTR);
             self.objects = (*p).next;
             (*p).age = OLD;
+            (*p).mark_reached();
             (*p).next = self.fixed;
             self.fixed = p;
         }
@@ -351,6 +357,7 @@ impl Heap {
                 }
                 (*ptr).set_marked(self.epoch);
                 if self.phase == Phase::Mark {
+                    (*ptr).mark_reached();
                     self.marked_bytes = self.marked_bytes.saturating_add(Self::object_bytes(ptr));
                 }
                 match (*ptr).tt {
@@ -615,6 +622,9 @@ impl Heap {
                         self.weak = t;
                         return 1 + slots;
                     }
+                    if self.phase == Phase::Mark {
+                        (*head).finish_table_scan();
+                    }
                     slots
                 }
                 LUA_TPROTO => {
@@ -688,6 +698,7 @@ impl Heap {
             let p = self.pending;
             self.pending = (*p).next;
             if (*p).marked() == self.epoch {
+                (*p).clear_color();
                 if (*p).tt == LUA_TUSERDATA && (*p.cast::<Udata>()).user_slots() != 0 {
                     (*p.cast::<Udata>()).set_sweep(Sweep::Done);
                 }
@@ -1057,6 +1068,17 @@ impl Heap {
     }
 
     fn end_incremental(&mut self, alloc: Allocator) {
+        // Finalizable objects do not go through sweep_one. Clear their
+        // colour before resuming Lua or entering minor mode.
+        for mut p in self.final_lists() {
+            while !p.is_null() {
+                // SAFETY: no callbacks or list mutation during this pass.
+                unsafe {
+                    (*p).clear_color();
+                    p = (*p).next;
+                }
+            }
+        }
         let live = alloc.bytes();
         let before = self.before_sweep;
         let growth = (before as isize).saturating_sub(self.major_base as isize);
@@ -1319,6 +1341,7 @@ impl lua_State {
                 for mut p in [h.objects].into_iter().chain(h.final_lists()) {
                     while !p.is_null() {
                         unsafe {
+                            (*p).clear_color();
                             (*p).set_marked(h.epoch);
                             p = (*p).next;
                         }
