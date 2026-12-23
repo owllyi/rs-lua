@@ -233,37 +233,21 @@ pub(crate) fn hook_period(hooks: &Hooks) -> c_int {
 pub(super) struct Checkpoint(u32);
 
 impl Checkpoint {
-    // Reserve the high bit for a saved parent. A caller requires at least
-    // one value slot, so even the emergency stack cannot reach this bit.
-    const NESTED: u32 = 1 << 31;
-    fn depth(self) -> u32 {
-        self.0 & !Self::NESTED
-    }
-    fn nested(self) -> bool {
-        self.0 & Self::NESTED != 0
-    }
     pub(super) fn stop(self) -> usize {
-        self.depth() as usize + usize::from(self.nested())
+        self.0 as usize + 1
     }
 }
 #[inline]
 pub(super) fn enter(s: &mut lua_State, func: usize, extraargs: u8) -> Option<Checkpoint> {
-    let nested = s.calls.frame().base() != 0;
-    let saved = Checkpoint(s.calls.len() as u32 | if nested { Checkpoint::NESTED } else { 0 });
-    let ci = CallInfo::host(func, extraargs);
-    if nested {
-        s.next_ci(ci)?;
-    } else {
-        *s.calls.ci() = ci;
-    }
+    // As in luaD_precall, even the first call reserves a new CI. The
+    // permanent base_ci is a sentinel and never represents a callee.
+    let saved = Checkpoint(s.calls.len() as u32);
+    s.next_ci(CallInfo::host(func, extraargs))?;
     Some(saved)
 }
 
 pub(super) fn leave(s: &mut lua_State, saved: Checkpoint) {
-    s.calls.truncate(saved.depth());
-    if !saved.nested() {
-        *s.calls.ci() = CallInfo::default();
-    }
+    s.calls.truncate(saved.0);
     returning(s);
 }
 pub(super) fn restore(s: &mut lua_State, frame: CallInfo) {
@@ -518,8 +502,10 @@ pub(super) unsafe fn trace(
 }
 
 fn frame_at(s: &lua_State, index: usize) -> Option<CallInfo> {
-    if index == s.calls.len() {
-        (s.calls.frame().base() != 0).then_some(s.calls.frame())
+    if index == 0 {
+        None
+    } else if index == s.calls.len() {
+        Some(s.calls.frame())
     } else {
         s.calls.get(index)
     }
