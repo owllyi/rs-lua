@@ -218,6 +218,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             Ok(None) => {}
                             Err(msg) => {
                                 save!();
+                                (*l).top.ptr = (*ci).top.ptr;
                                 return Err(ldebug::run_error(l, msg));
                             }
                         }
@@ -442,6 +443,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             }
                             Err(reason) => {
                                 save!();
+                                (*l).top.ptr = (*ci).top.ptr;
                                 return Err(ldebug::for_error(l, reason));
                             }
                         }
@@ -454,9 +456,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             let closing = read!(a + 3);
                             store!(a + 3, control);
                             store!(a + 2, closing);
-                            save!();
-                            lfunc::mark_close(l, reg!(a + 2))?;
-                            refresh!();
+                            protect!(lfunc::mark_close(l, reg!(a + 2)));
                             jump!(i.bx() as isize);
                             stage = code.fetch().ok_or(LUA_ERRRUN)?;
                             check(stage.op() == OP_TFORCALL && stage.a() == a)?;
@@ -524,6 +524,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     OP_ERRNNIL => {
                         if read!(a).tt != LUA_TNIL {
                             save!();
+                            (*l).top.ptr = (*ci).top.ptr;
                             return Err(ldebug::global_error(l, cl, i.bx()));
                         }
                     }

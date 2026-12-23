@@ -1,5 +1,5 @@
 // Lua 5.5.1 lfunc.c. The base slot is the permanent end sentinel.
-use super::{TValue, UpVal, lua_State};
+use super::{UpVal, lua_State};
 use crate::core::{
     ldebug,
     ldo::{self, VmResult},
@@ -95,20 +95,20 @@ pub(crate) unsafe fn close_with(
             } else if !preserve {
                 (*l).top.ptr = node.add(1)
             }
-            let node = ldo::reserve(l, node, 3)?;
+            // Lua 5.5.1 lfunc.c callclosemethod omits the second
+            // argument entirely on normal exits, including CLOSEKTOP.
+            let nargs = if status == 0 { 1 } else { 2 };
+            let node = ldo::reserve(l, node, nargs + 1)?;
             let obj = (*node).get();
             let method = ltm::by_object(l, obj, ltm::TM_CLOSE);
             let top = (*l).top.ptr;
             (*top).set(method);
             (*top.add(1)).set(obj);
-            let err = if status == 0 {
-                TValue::NIL
-            } else {
-                (*node.add(1)).get()
-            };
-            (*top.add(2)).set(err);
-            (*l).top.ptr = top.add(3);
-            ldo::ccall(l, 2, 0, yieldable)?;
+            if status != 0 {
+                (*top.add(2)).set((*node.add(1)).get());
+            }
+            (*l).top.ptr = top.add(nargs + 1);
+            ldo::ccall(l, nargs, 0, yieldable)?;
         }
     }
 }

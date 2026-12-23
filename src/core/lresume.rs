@@ -522,6 +522,15 @@ pub(crate) unsafe extern "C" fn rs_closethread_impl(
     from: *mut lua_State,
 ) -> i32 {
     unsafe {
+        #[cfg(feature = "rust-api")]
+        if (*l).native.depth != 0 {
+            // An active Rust callback still owns stack guards and may
+            // resume using them after a nested protected call returns.
+            if !from.is_null() && (*from).global == (*l).global {
+                return -ldebug::run_error(from, b"cannot close a thread inside a Rust callback");
+            }
+            return LUA_ERRRUN;
+        }
         let rc = close_thread(l, from);
         if rc >= FORWARD {
             -rc

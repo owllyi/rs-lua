@@ -153,7 +153,7 @@ fn validate(
             OP_SETLIST => a + (b & 63) < n && (!k || extra.is_some()),
             OP_CLOSURE => a < n && i.bx() < p.children.len(),
             OP_VARARG => a <= n && (c == 0 || a + c - 1 <= n) && (!k || b < n),
-            OP_ERRNNIL => a < n && i.bx() < klen,
+            OP_ERRNNIL => a < n && i.bx() <= klen,
             OP_VARARGPREP => at == 0,
             OP_EXTRAARG => prev.is_some_and(|x| {
                 matches!(x.op(), OP_NEWTABLE | OP_LOADKX)
