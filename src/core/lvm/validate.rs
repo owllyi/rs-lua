@@ -365,6 +365,41 @@ mod tests {
     }
 
     #[test]
+    fn extra_words_are_operands_even_across_hook_replay() {
+        let extra = abc(OP_EXTRAARG, 0, 0, 0);
+        let load = abc(OP_LOADKX, 0, 0, 0);
+        let table = abc(OP_NEWTABLE, 0, 0, 0);
+        let item = abc(OP_LOADI, 1, 0, 128);
+        let set = Instruction(abc(OP_SETLIST, 0, 1, 0).0 | 0x8000);
+        let ret = abc(OP_RETURN1, 0, 2, 0);
+        let mut proto = Proto {
+            slots: 4,
+            code: vec![table, extra, item, set, extra, load, extra, ret],
+            constants: vec![crate::core::lfunc::Constant::Integer(41)],
+            ..Default::default()
+        };
+        assert_eq!(proto.execute_integer(), Ok(41));
+        let mut seen = Vec::new();
+        assert_eq!(proto.trace_integer(|pc, _, _| seen.push(pc)), Ok(41));
+        assert_eq!(seen, [0, 2, 3, 5, 7]);
+
+        // Check every source of a direct target. The invalid transfers
+        // follow a return, so rejection must happen before execution.
+        let jmp = Instruction(u32::from(OP_JMP) | (16_777_216 << 7));
+        for owner in [load, table, set] {
+            for edge in [jmp, abc(OP_LFALSESKIP, 0, 0, 0), abc(OP_FORPREP, 0, 0, 0)] {
+                proto.code = vec![ret, edge, owner, extra, ret];
+                assert_eq!(proto.execute_integer(), Err(InvalidOperand(1)));
+            }
+            for op in [OP_FORLOOP, OP_TFORLOOP] {
+                let edge = Instruction(u32::from(op) | (2 << 15));
+                proto.code = vec![ret, owner, extra, edge, ret];
+                assert_eq!(proto.execute_integer(), Err(InvalidOperand(3)));
+            }
+        }
+    }
+
+    #[test]
     fn reject_every_reserved_opcode_even_in_unreachable_code() {
         let ret = abc(OP_RETURN0, 0, 0, 0);
         for op in OP_EXTRAARG + 1..=127 {
