@@ -187,6 +187,7 @@ unsafe fn grow_stack(l: *mut lua_State, slot: StkId, count: usize) -> VmResult<S
 
 /// Match tryfuncTM. Reserve first, then read the current metamethod.
 /// The function and arguments are copied backwards to permit overlap.
+#[inline(never)]
 unsafe fn expand_call(l: *mut lua_State, func: StkId, status: &mut u32) -> VmResult<StkId> {
     unsafe {
         let func = reserve(l, func, 1)?;
@@ -286,6 +287,24 @@ pub(super) unsafe fn prepare_tailcall(
     unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
 }
 
+/// Host calls can relocate the stack during frame allocation. Recover the
+/// function slot by index before invoking the callback, as in precallC.
+#[inline(never)]
+unsafe fn precall_host(
+    l: *mut lua_State,
+    func: StkId,
+    callback: crate::ffi::lua::lua_CFunction,
+    status: u32,
+) -> VmResult<Call> {
+    unsafe {
+        let func = reserve(l, func, crate::ffi::lua::LUA_MINSTACK)?;
+        let index = func.offset_from_unsigned((*l).stack.ptr);
+        let ci = successor(l)?;
+        let func = (*l).stack.ptr.add(index);
+        lresume::invoke(l, ci, func, callback, status).map(Call::Host)
+    }
+}
+
 unsafe fn prepare<const TAIL: bool>(
     l: *mut lua_State,
     mut func: StkId,
@@ -340,11 +359,7 @@ unsafe fn prepare<const TAIL: bool>(
                 return Err(LUA_ERRRUN);
             }
             if let Some(callback) = v.as_c_function() {
-                let func = reserve(l, func, crate::ffi::lua::LUA_MINSTACK)?;
-                let index = func.offset_from_unsigned((*l).stack.ptr);
-                let ci = successor(l)?;
-                let func = (*l).stack.ptr.add(index);
-                return lresume::invoke(l, ci, func, callback, status).map(Call::Host);
+                return precall_host(l, func, callback, status);
             }
             func = expand_call(l, func, &mut status)?;
         }
