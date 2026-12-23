@@ -160,3 +160,40 @@ for _,mode in ipairs{"incremental","generational"} do
   collectgarbage("collect")
   assert(dest[k]==8 and dest[k2]==9)
 end
+
+-- A live table may already be black while a fresh short key is still
+-- white. Sample a fresh chain at each step so previous writes cannot
+-- affect the colour or fill the hash. Do not depend on exact step counts.
+do
+  collectgarbage("incremental")
+  local blocked,finished=false,false
+  for steps=1,80 do
+    collectgarbage("restart")
+    local dest={a=1,b=2,c=3,d=4,e=5}
+    local first=chain(dest,2000)
+    local function attempt(k) first[k]=7 end
+    collectgarbage("collect")
+    collectgarbage("stop")
+    for i=1,steps do
+      finished=collectgarbage("step",0)
+      if finished then break end
+    end
+    local k="fresh-short-key-"..steps
+    local ok,err=pcall(attempt,k)
+    if not ok then
+      too_long(ok,err,"__newindex")
+      assert(not finished and dest[k]==nil)
+      blocked=true
+      -- A direct write can finish the insertion and turn the owner gray.
+      dest[k]=7
+      local nextkey=k.."x"
+      first[nextkey]=8
+      assert(dest[nextkey]==8)
+    end
+    assert(dest[k]==7)
+    if finished then break end
+  end
+  collectgarbage("restart")
+  collectgarbage("collect")
+  assert(blocked and finished)
+end
