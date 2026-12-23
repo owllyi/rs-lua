@@ -1,0 +1,6 @@
+opcode,C total,Rust total,gap,C tail,Rust tail,tail gap,C rest,Rust rest,rest gap
+CALL,97,210,113,9,39,30,88,171,83
+RETURN1,43,129,86,9,39,30,34,90,56
+GETUPVAL,22,82,60,8,39,31,14,43,29
+MOVE,21,57,36,8,39,31,13,18,5
+total,183,478,295,34,156,122,149,322,173

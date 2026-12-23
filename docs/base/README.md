@@ -11,12 +11,12 @@ Run `python3 tools/base_ir.py /path/to/official/luac /path/to/official/lua targe
 |Area|Reference or reason|Required change|State|
 |---|---|---|---|
 |Register certificate|lopcodes.h operands, lvm.c CALL|Remove private certificate at both loaders and VM skip|Removed. Loader and bytecode tests passed|
-|Complete dispatch|lvm.c vmfetch and luaV_execute|One production interpreter. No prefix or leaf executor|Single executor. [85 source mappings](opcodes.md) checked, behavior audit open|
+|Complete dispatch|lvm.c vmfetch and luaV_execute|One production interpreter. No prefix or leaf executor|Single executor. [85 source mappings](opcodes.md) checked, [C22 targeted coverage](cleanup.md) complete|
 |Integer-only Proto executor|Public tracing compatibility|Audit public entry and use of stand-alone mode|Removed, see C7|
-|Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Controls pass. Return protocol documented in C11, review remains|
+|Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Controls pass. C11–C22 targeted review complete|
 |Thread reentry|GC and API lifetimes|Retain safety properties of ea3823c without bringing back the previous VM|Ported. Safety review remains|
-|Other historical shortcuts|Tables, strings, allocator, GC, standard libraries and host calls|Audit by source and feature, record disposition for each|Pending|
-|Build and interface|C ABI, Rust API, binary exchange|Review release flags and specializations. Test all modes|Pending|
+|Other historical shortcuts|Tables, strings, allocator, GC, standard libraries and host calls|Audit by source and feature, record disposition for each|[C22 ledger](cleanup.md)|
+|Build and interface|C ABI, Rust API, binary exchange|Review release flags and specializations. Test all modes|C22 local modes passed. D platform acceptance remains|
 
 ## Behavior controls before changing execution
 
@@ -230,3 +230,7 @@ Two Ir batches measured 466.985 and 467.008 per layer against C at 183.024 and 1
 Checkpoint 295e411198d1332de4a77c34d13b508bd48e0e20. See [control transfer evidence](activation-protocol.md), [intermediate counts](71936aa-ir.txt) and [final counts](295e411-ir.txt). The close protocol now distinguishes scope exit, result preservation and protected unwinding. The first fix removed 183 discrepancies in 1,440 records including 11 incorrect Lua depths. Suspending on every count event revealed 16 more placement differences in a separate control trace. The second fix uses the reserved frame top to protect objects, retaining the narrower prototype bounds for bytecode operands.
 
 The two traces now match all 1,440 and 805 records. The final build passed 43 core, 136 Rust API, 54 C API and 134 full tests, with separate binary exchange in both Rust-enabled modes. The 29 C hosts, 16 Lua cases, 26 selected upstream scripts, 35 continuation chains and 864 retained thread cases passed. Memcheck covered 40 release and two diagnostic cases. Ordinary calls cost 488 Ir per layer against C at 183. The C22 cross-module review remains open.
+
+## C22 · Cross-module review
+
+The final code checkpoint is 8f01d43. The [ledger](cleanup.md) records the retired paths, remaining language boundaries and independent code review. This checkpoint passed targeted checks in all four feature configurations. The two release counts are 477.996 and 478.014 instructions per layer, compared with 182.981 and 183.001 for Lua 5.5.1. See [raw measurements](8f01d43-ir.txt) and the [path review](c22-review.md). Full D acceptance and the E restore rehearsal remain open.
