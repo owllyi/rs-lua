@@ -1,0 +1,25 @@
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host C 50f4cf3d97326dbb6161c660da064b8b47d8c3d491cb9c374d9088675dafffb3
+batch 1 {(4, 1000): 1651872, (4, 11000): 12561002, (8, 1000): 2410629, (8, 11000): 20641160} Ir/layer 183.035025
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual 0.035025
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+batch 2 {(4, 1000): 1652980, (4, 11000): 12562460, (8, 1000): 2411168, (8, 11000): 20637943} Ir/layer 182.932375
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual -0.067625
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+host lua-c16 709090e657830c24df87f57907adc4925f6ec88a825d90b7a3041ccc99338687
+batch 1 {(4, 1000): 3861386, (4, 11000): 34591449, (8, 1000): 5779503, (8, 11000): 55428123} Ir/layer 472.963925
+class {'move_address': 197.0, 'other': 68.0, 'compare': 68.0, 'stack': 67.0, 'conditional': 62.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 415.0, 'rs_lua::core::ldo::luaD_precall_lua': 58.0}
+residual -0.036075
+paths including next dispatch {'MOVE': 57, 'RETURN1': 127, 'CALL': 207, 'GETUPVAL': 82}
+batch 2 {(4, 1000): 3862299, (4, 11000): 34590443, (8, 1000): 5775858, (8, 11000): 55424266} Ir/layer 473.0066
+class {'move_address': 197.0, 'other': 68.0, 'compare': 68.0, 'stack': 67.0, 'conditional': 62.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 415.0, 'rs_lua::core::ldo::luaD_precall_lua': 58.0}
+residual 0.0066
+paths including next dispatch {'MOVE': 57, 'RETURN1': 127, 'CALL': 207, 'GETUPVAL': 82}
