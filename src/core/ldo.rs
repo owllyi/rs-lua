@@ -46,12 +46,13 @@ impl CallInfo {
         yielded
     }
 
-    fn host(func: usize, top: usize, extraargs: u8) -> Self {
+    fn host(func: usize, top: usize, extraargs: u8, wanted: c_int) -> Self {
         Self {
             func: func as u32,
             base: (func + 1) as u32,
             top: top as u32,
             extraargs,
+            results: wanted.wrapping_add(1) as u8,
             ..Self::default()
         }
     }
@@ -676,8 +677,13 @@ pub(super) unsafe fn luaD_call_c(
         handler: None,
     };
     let activation = host_boundary(s, func, wanted, next);
-    if s.next_ci(CallInfo::host(func, s.top + LUA_MINSTACK, extraargs))
-        .is_none()
+    if s.next_ci(CallInfo::host(
+        func,
+        s.top + LUA_MINSTACK,
+        extraargs,
+        wanted,
+    ))
+    .is_none()
         || commit_activation(s, activation).is_none()
     {
         return entry_memory(s, func);
@@ -775,16 +781,24 @@ pub(super) unsafe fn finish_call(
         assert!(s.calls.has_activation());
         s.calls.activations -= 1;
     }
+    // luaD_poscall moves results while the returning frame is current.
+    // A Lua host boundary may already have popped its Lua frame. Keep
+    // the full requested count on Activation for this case and resumes.
+    let moved = if let Ok(count) = result
+        && count < s.top - func
+    {
+        moveresults(s, func, count, wanted);
+        true
+    } else {
+        false
+    };
     if result.is_ok() || s.calls.len() >= watermark.stop() {
         lhooks::leave(s, watermark);
         s.base = base;
     }
     s.depth -= 1;
     match result {
-        Ok(count) if count < s.top - func => {
-            moveresults(s, func, count, wanted);
-            LUA_OK
-        }
+        Ok(_) if moved => LUA_OK,
         Ok(_) => fail(s, func, LUA_ERRRUN, TValue::NIL),
         Err(status) => {
             let obj = if s.top > func + 1 {
