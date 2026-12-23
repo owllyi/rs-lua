@@ -464,10 +464,13 @@ pub(super) unsafe fn close_protected(l: *mut lua_State, at: usize, mut status: i
             match super::lfunc::close_with(l, level, false, status, false) {
                 Ok(()) => return status,
                 Err(rc) => {
+                    if rc >= lresume::FORWARD {
+                        return rc;
+                    }
                     let progress = (*l).ci != ci || (*l).tbclist() != previous;
                     (*l).ci = ci;
                     (*l).allowhook = allow;
-                    if !progress || rc >= lresume::FORWARD {
+                    if !progress {
                         return rc;
                     }
                     status = rc;

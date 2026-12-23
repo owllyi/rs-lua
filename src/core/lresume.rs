@@ -483,6 +483,7 @@ pub(super) unsafe fn reset(l: *mut lua_State, status: i32) -> i32 {
         };
         (*ci).status = CallInfo::C;
         (*l).status = 0;
+        (*l).allowhook = 1;
         (*l).errfunc = 0;
         #[cfg(feature = "rust-api")]
         if let Some(next) = (*l).native.next.take() {
@@ -513,7 +514,15 @@ pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> i3
         } else {
             (*from).ncalls & 0xffff
         };
-        reset(l, (*l).status.into())
+        let rc = reset(l, (*l).status.into());
+        // A __close method can close its own coroutine. The nested reset
+        // has already unwound the thread. Consume the private transfer
+        // only upon returning to the distinct caller of lua_closethread.
+        if l != from && rc >= CLOSED {
+            rc - CLOSED
+        } else {
+            rc
+        }
     }
 }
 #[cfg_attr(feature = "c-api", unsafe(export_name = "rs_closethread"))]

@@ -23,7 +23,10 @@ pub(crate) unsafe fn mark_close(l: *mut lua_State, slot: StkId) -> VmResult<()> 
             return Ok(());
         }
         if ltm::by_object(l, v, ltm::TM_CLOSE).tt == LUA_TNIL {
-            return Err(ldebug::run_error(l, b"variable got a non-closable value"));
+            return Err(ldebug::close_error(
+                l,
+                slot.offset_from_unsigned((*(*l).ci).func.ptr),
+            ));
         }
         while slot.offset_from_unsigned(prev) > MAX_DELTA {
             prev = prev.add(MAX_DELTA);

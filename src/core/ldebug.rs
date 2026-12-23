@@ -210,7 +210,27 @@ fn typename(v: TValue) -> &'static [u8] {
     super::lapi::type_name((v.tt & 15).into()).to_bytes()
 }
 pub(super) unsafe fn type_error(l: *mut lua_State, v: TValue, op: &[u8]) -> i32 {
-    unsafe { report(l, &[b"attempt to ", op, b" a ", typename(v), b" value"]) }
+    unsafe {
+        let ty = typename(v);
+        if let Some((kind, name)) = (*l).operand_name(op, v) {
+            report(
+                l,
+                &[
+                    b"attempt to ",
+                    op,
+                    b" a ",
+                    ty,
+                    b" value (",
+                    kind.to_bytes(),
+                    b" '",
+                    name.to_bytes(),
+                    b"')",
+                ],
+            )
+        } else {
+            report(l, &[b"attempt to ", op, b" a ", ty, b" value"])
+        }
+    }
 }
 pub(super) unsafe fn call_error(l: *mut lua_State, v: TValue) -> i32 {
     unsafe { type_error(l, v, b"call") }
@@ -256,6 +276,20 @@ pub(super) unsafe fn global_error(l: *mut lua_State, cl: *mut LClosure, k: usize
                 b"global '",
                 name.map_or(&b"?"[..], |s| s.as_bytes()),
                 b"' already defined",
+            ],
+        )
+    }
+}
+
+pub(super) unsafe fn close_error(l: *mut lua_State, index: usize) -> i32 {
+    unsafe {
+        let name = (*l).close_name(index);
+        report(
+            l,
+            &[
+                b"variable '",
+                name.to_bytes(),
+                b"' got a non-closable value",
             ],
         )
     }

@@ -409,12 +409,16 @@ fn object_name(p: &RuntimeProto, mut at: usize, mut reg: usize, extended: bool) 
 }
 
 unsafe fn call_name(s: &lua_State, ci: *mut CallInfo) -> Option<Name> {
-    use crate::core::ltm::*;
     unsafe {
         if ci.is_null() || (*ci).status & CallInfo::TAIL != 0 {
             return None;
         }
-        let caller = (*ci).previous;
+        caller_name(s, (*ci).previous)
+    }
+}
+unsafe fn caller_name(s: &lua_State, caller: *mut CallInfo) -> Option<Name> {
+    use crate::core::ltm::*;
+    unsafe {
         if caller.is_null() {
             return None;
         }
@@ -449,5 +453,73 @@ unsafe fn call_name(s: &lua_State, ci: *mut CallInfo) -> Option<Name> {
         };
         let name = (&(*s.global).tm_names).get(event)?.string_view()?;
         Some((c"metamethod", name.as_ptr().add(2).cast()))
+    }
+}
+
+impl lua_State {
+    pub(in crate::core) fn operand_name(
+        &self,
+        operation: &[u8],
+        bad: TValue,
+    ) -> Option<(&CStr, &CStr)> {
+        unsafe {
+            let ci = self.ci;
+            if !(*ci).is_lua() {
+                return None;
+            }
+            let p = proto(ci).ok()?;
+            let at = pc(ci, p)?;
+            let p = &*p;
+            let i = *p.code.get(at)?;
+            let (kind, name) = if operation == b"call" {
+                caller_name(self, ci)?
+            } else {
+                let reg = match i.op() {
+                    OP_GETTABUP | OP_SETTABUP => {
+                        let index = if i.op() == OP_GETTABUP { i.b() } else { i.a() };
+                        return Some((c"upvalue", CStr::from_ptr(up_name(p, index))));
+                    }
+                    OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF | OP_UNM | OP_BNOT | OP_LEN => {
+                        i.b()
+                    }
+                    OP_SETTABLE | OP_SETI | OP_SETFIELD | OP_MMBINI | OP_MMBINK => i.a(),
+                    OP_MMBIN => {
+                        let left = self.base_index() + i.a();
+                        if left >= self.top_index() {
+                            return None;
+                        }
+                        if self.slot(left).number().is_none() {
+                            i.a()
+                        } else {
+                            i.b()
+                        }
+                    }
+                    OP_CONCAT => {
+                        let top = self.top_index().checked_sub(self.base_index())?;
+                        let lhs = top.checked_sub(2)?;
+                        let x = self.slot(self.base_index() + lhs);
+                        if x.string().is_some() || x.number().is_some() {
+                            lhs + 1
+                        } else {
+                            lhs
+                        }
+                    }
+                    _ => return None,
+                };
+                let slot = self.base_index() + reg;
+                if slot >= self.top_index() || self.slot(slot).tt != bad.tt {
+                    return None;
+                }
+                object_name(p, at, reg, true)?
+            };
+            Some((kind, CStr::from_ptr(name)))
+        }
+    }
+    pub(in crate::core) fn close_name(&self, index: usize) -> &CStr {
+        unsafe {
+            let mut ar = lua_Debug::blank();
+            ar.i_ci = self.ci;
+            local(self, &ar, index as i32).map_or(c"?", |(_, name)| CStr::from_ptr(name))
+        }
     }
 }

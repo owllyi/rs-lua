@@ -165,6 +165,9 @@ pub(super) unsafe fn event(
                 hook(l, &ar)
             }
         });
+        if status >= super::lresume::FORWARD {
+            return Err(status);
+        }
         (*l).allowhook = 1;
         (*ci).status &= !CallInfo::HOOKED;
         (*ci).top.ptr = (*l).stack.ptr.add(limit);
@@ -194,7 +197,9 @@ pub(super) unsafe fn call_event(l: *mut lua_State, ci: *mut CallInfo) -> VmResul
             0
         };
         let status = event(l, kind, -1, 1, (*p).params.into());
-        (*ci).state.lua.savedpc = pc;
+        if status.is_ok() {
+            (*ci).state.lua.savedpc = pc;
+        }
         status
     }
 }
@@ -217,9 +222,8 @@ pub(super) unsafe fn return_event(l: *mut lua_State, ci: *mut CallInfo, n: usize
             }
             (*ci).func.ptr = func.add(delta);
             let first = (*l).top.ptr.sub(n).offset_from((*ci).func.ptr) as i32;
-            let status = event(l, 1, -1, first, n as i32);
+            event(l, 1, -1, first, n as i32)?;
             (*ci).func.ptr = (*ci).func.ptr.sub(delta);
-            status?;
         }
         let prev = (*ci).previous;
         if !prev.is_null() && (*prev).is_lua() {
