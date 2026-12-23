@@ -251,6 +251,19 @@ mod tests {
     }
 
     #[test]
+    fn hidden_variadic_frames_cannot_skip_displacement_on_return() {
+        for op in [OP_RETURN0, OP_RETURN1] {
+            let proto = Proto {
+                slots: 2,
+                flags: 1,
+                code: vec![abc(OP_VARARGPREP, 0, 0, 0), abc(op, 0, 1, 0)],
+                ..Default::default()
+            };
+            assert_eq!(proto.execute_integer(), Err(InvalidOperand(1)));
+        }
+    }
+
+    #[test]
     fn child_must_be_valid_before_parent_is_executable() {
         let ret = abc(OP_RETURN0, 0, 0, 0);
         let nested = Proto {
