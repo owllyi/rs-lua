@@ -50,3 +50,8 @@ fn open_lists_preserve_hash_keys_and_extended_batch_offsets() -> Result<()> {
 fn fetch_observes_call_then_line_across_varargs_and_tail_calls() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_fetch.lua"))
 }
+
+#[test]
+fn value_loads_shared_recursive_captures_and_global_redefinition() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_values.lua"))
+}
