@@ -113,7 +113,6 @@ fn forprep(regs: &mut [StackValue; 256], a: usize) -> Result<bool, ChunkError> {
     Ok(false)
 }
 
-#[inline(always)]
 fn forloop(regs: &mut [StackValue; 256], d: Decoded, pc: &mut usize) -> Result<(), ChunkError> {
     let [counter, step, index] = regs
         .as_mut_slice()
@@ -392,7 +391,6 @@ pub(crate) mod runtime {
             order => Some(order),
         }
     }
-    #[inline(always)]
     pub(crate) fn order(x: TValue, y: TValue, le: bool) -> Option<bool> {
         match (x.tt, y.tt) {
             (LUA_TNUMBER, LUA_TNUMBER) => {

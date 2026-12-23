@@ -85,7 +85,6 @@ fn set(s: &mut lua_State, table: TValue, key: TValue, value: TValue) -> Option<(
 
 // Keep an unpublished debug value alive while its key is interned.
 // api_raw_put roots all three operands before retrying a failed resize.
-#[inline(always)]
 fn field<const N: usize>(
     s: &mut lua_State,
     table: TValue,

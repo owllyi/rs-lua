@@ -26,7 +26,6 @@ use std::ffi::c_char;
 
 // Read the pointer only after the stack owns the string and the GC
 // step (including any finalizers) has returned. No borrow crosses GC.
-#[inline(always)]
 pub(crate) fn push_string_result(s: &mut lua_State, v: TValue) -> *const c_char {
     s.push(v);
     if s.gc_due() {
@@ -41,7 +40,6 @@ fn finish_string_gc(s: &mut lua_State) -> *const c_char {
     s.string_at(-1).expect("pushed string").as_ptr().cast()
 }
 
-#[inline(always)]
 fn finish_string(s: &mut lua_State, value: Option<TValue>) -> *const c_char {
     let Some(v) = value else {
         s.push(s.heap.memerrmsg);

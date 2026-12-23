@@ -132,7 +132,6 @@ fn invalid(s: &mut lua_State, pc: usize) -> c_int {
     bad(s)
 }
 
-#[inline(always)]
 fn call_target(s: &mut lua_State, at: usize, span: usize) -> Result<(TValue, u8), c_int> {
     if span != 0 {
         s.top = at + span;
@@ -148,7 +147,6 @@ fn call_target(s: &mut lua_State, at: usize, span: usize) -> Result<(TValue, u8)
     Ok((s.slot(at), (s.top - before) as u8))
 }
 
-#[inline(always)]
 fn plain_return(s: &lua_State, base: usize) -> bool {
     !s.hooks.enabled()
         && s.tbclist() < base
@@ -610,12 +608,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                 OP_CALL => {
                     savepc!();
                     let results = c as c_int - 1;
-                    // Only consult the certificate on CALL. The active width
-                    // must agree even for resumed and adjusted vararg frames.
-                    let checked =
-                        unsafe { (*p).registers_checked && limit == base + (*p).slots as usize };
-                    if !checked && (a + b > limit || (results > 0 && a + results as usize > limit))
-                    {
+                    if a + b > limit || (results > 0 && a + results as usize > limit) {
                         return Err(bad(s));
                     }
                     let (callee, extra) = call_target(s, a, b)?;
@@ -717,7 +710,6 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
     }
 }
 
-#[inline(always)]
 unsafe fn poscall(
     l: *mut lua_State,
     stop: usize,

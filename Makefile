@@ -181,12 +181,6 @@ bench-runtime: build
 	$(CC) $(HOST_FLAGS) tests/c/bench_vm.c $(RSLIB) $(LDLIBS) -o target/bc/runtime-rs
 	python3 tools/measure_runtime.py
 
-.PHONY: compare-runtime
-compare-runtime: bench-runtime
-	$(CARGO) build --release --no-default-features --features c-api,plain-dispatch --locked --target-dir target/plain
-	$(CC) $(HOST_FLAGS) tests/c/bench_vm.c target/plain/release/librs_lua.a $(LDLIBS) -o target/bc/runtime-plain
-	python3 tools/measure_runtime.py plain
-
 .PHONY: check-accessors
 check-accessors: build
 	mkdir -p target/host

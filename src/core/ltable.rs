@@ -234,7 +234,6 @@ impl Table {
     // allocated. A retry while interning the name may have promoted the
     // table, so keep both barriers even during initialization.
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
     pub(super) fn init_varargs(&mut self, s: &mut lua_State, first: usize, key: TValue) {
         assert_eq!(self.capacity(), 1);
         assert!(!self.node(0).live());
@@ -306,7 +305,6 @@ impl Table {
     }
     // Absolute links store index + 1, reserving zero for end of chain.
     // A full hash needs no sentinel node. Deleted nodes retain the link.
-    #[inline(always)]
     fn main(&self, k: TValue) -> usize {
         if k.tt == LUA_VSHRSTR | 64 {
             return k.string_key_hash() as usize & (self.capacity() - 1);
@@ -500,7 +498,6 @@ impl Table {
         }
     }
 
-    #[inline(always)]
     fn findshort(&self, key: TValue) -> Option<*mut Node> {
         count_vm!(ShortLookup);
         debug_assert_eq!(key.tt, LUA_VSHRSTR | 64);
@@ -534,7 +531,6 @@ impl Table {
             i = next as usize - 1;
         }
     }
-    #[inline(always)]
     pub fn luaH_getshort(&self, key: TValue) -> TValue {
         self.findshort(key)
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
@@ -542,7 +538,6 @@ impl Table {
     // In-place array writes cannot allocate. Missing keys on a table
     // with a metatable still need the normal __newindex lookup.
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
     pub fn update_array(&mut self, alloc: Allocator, k: i64, value: TValue) -> bool {
         let i = (k as usize).wrapping_sub(1);
         if i >= self.asize() || (self.has_metatable() && self.array_get(i).tt == LUA_TNIL) {
@@ -554,7 +549,6 @@ impl Table {
     }
     // Only a never-used main node proves absence without walking links.
     // A metatable can intercept a missing key, even on nil assignment.
-    #[inline(always)]
     pub(super) fn insert_short_home(
         &mut self,
         alloc: Allocator,
@@ -585,7 +579,6 @@ impl Table {
     }
 
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
     pub fn update_short(&mut self, alloc: Allocator, key: TValue, value: TValue) -> bool {
         let Some(p) = self.findshort(key) else {
             return false;
@@ -1397,7 +1390,6 @@ fn float_hash(x: f64) -> u32 {
 }
 
 impl Table {
-    #[inline(always)]
     fn findint(&self, k: i64) -> Option<*mut Node> {
         if self.capacity() == 0 {
             return None;
@@ -1420,25 +1412,21 @@ impl Table {
             i = next as usize - 1;
         }
     }
-    #[inline(always)]
     pub(crate) fn array_value(&self, k: i64) -> Option<TValue> {
         let i = (k as usize).wrapping_sub(1);
         (i < self.asize()).then(|| self.array_get(i))
     }
-    #[inline(always)]
     pub fn luaH_getint(&self, k: i64) -> TValue {
         if let Some(value) = self.array_value(k) {
             return value;
         }
         self.hash_integer(k)
     }
-    #[inline(always)]
     pub(crate) fn hash_integer(&self, k: i64) -> TValue {
         self.findint(k)
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
     }
 
-    #[inline(always)]
     pub(crate) fn try_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> bool {
         let i = (k as usize).wrapping_sub(1);
         if i < self.asize() {
@@ -1460,7 +1448,6 @@ impl Table {
         }
         false
     }
-    #[inline(always)]
     #[cfg(any(test, feature = "c-api", feature = "rust-api"))]
     pub fn luaH_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> Option<()> {
         if self.try_setint(alloc, k, v) {

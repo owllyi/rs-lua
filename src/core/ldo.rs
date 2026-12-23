@@ -291,7 +291,6 @@ pub(crate) fn copy_results(s: &mut lua_State, func: usize, actual: usize, wanted
     s.top = func + count;
 }
 
-#[inline(always)]
 pub(super) fn moveresults(s: &mut lua_State, func: usize, actual: usize, wanted: c_int) {
     // Fixed zero/one-result calls never need a copy loop or a padding
     // pass. Read the live stack only after hooks and closes have finished.
@@ -620,7 +619,6 @@ unsafe fn finish_c(l: *mut lua_State, func: usize, count: usize) -> Result<usize
     Ok(count)
 }
 
-#[inline(always)]
 pub(super) unsafe fn finish_call(
     l: *mut lua_State,
     activation: Activation,

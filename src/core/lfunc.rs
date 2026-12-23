@@ -14,7 +14,6 @@ pub enum ChunkError {
 
 use std::sync::Arc;
 mod text;
-mod verify;
 pub(crate) type Bytes = Arc<[u8]>;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Constant<S = Bytes> {
@@ -204,7 +203,6 @@ impl lua_State {
             Some(self.heap.link(p.cast()))
         }
     }
-    #[inline(always)]
     pub fn value(&self, idx: i32) -> Option<TValue> {
         if idx > LUA_REGISTRYINDEX {
             return self.stack_value(idx);
@@ -320,7 +318,6 @@ pub(crate) struct RuntimeProto {
     pub params: u8,
     pub flags: u8,
     pub slots: u8,
-    pub(super) registers_checked: bool,
     pub children: ProtoVector<ChildProto>,
     pub(super) lines: ProtoSlice<u8>,
     pub(super) abs: ProtoSlice<[u8; 8]>,
@@ -430,7 +427,6 @@ impl lua_State {
                 params,
                 flags,
                 slots,
-                registers_checked: false,
                 code: ProtoSlice::default(),
                 constants: ProtoVector::default(),
                 up: ProtoVector::default(),

@@ -383,7 +383,6 @@ impl lua_State {
     // Literal bytes have a known length, so the compiler can unroll
     // the short hash. Hits neither allocate nor invalidate stack roots.
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
     pub(crate) fn interned_literal<const N: usize>(&mut self, bytes: &[u8; N]) -> Option<TValue> {
         const {
             assert!(N <= MAXSHORTLEN);
@@ -447,7 +446,6 @@ impl lua_State {
     /// assembled directly into its final host allocation. Reload the
     /// rooted strings after a possible emergency collection on retry.
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
     pub(super) fn luaS_join(&mut self, start: usize, end: usize, len: usize) -> Option<TValue> {
         let mut short = [0u8; MAXSHORTLEN];
         let (p, dst) = if len <= MAXSHORTLEN {
@@ -474,7 +472,6 @@ impl lua_State {
 
     /// A failed header request leaves ownership with the caller, so an
     /// emergency collection may retry without losing the input buffer.
-    #[inline(always)]
     pub(super) unsafe fn luaS_extheader(
         &mut self,
         data: *const u8,
@@ -582,7 +579,6 @@ impl lua_State {
     /// Cache only NUL-terminated API strings. The incoming C pointer selects
     /// a row but is never retained; equal addresses may hold different data.
     /// The caller must be at a GC-safe point on a cache miss.
-    #[inline(always)]
     #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
     pub unsafe fn luaS_new(&mut self, p: *const std::ffi::c_char) -> Option<TValue> {
         unsafe extern "C" {

@@ -13,7 +13,6 @@ pub(crate) fn decimal_point() -> u8 {
     unsafe { **localeconv() as u8 }
 }
 
-#[inline(always)]
 pub(crate) fn exact_integer(n: f64) -> Option<i64> {
     // Once the integer conversion is in range, converting back yields the
     // original number exactly for integral inputs, including signed zero.
@@ -187,7 +186,6 @@ pub(crate) fn shift(x: i64, n: i64) -> i64 {
     }
 }
 
-#[inline(always)]
 pub(crate) fn bitwise(op: u8, a: i64, b: i64) -> i64 {
     match op {
         OP_BAND => a & b,
@@ -204,7 +202,6 @@ pub(crate) fn bitwise(op: u8, a: i64, b: i64) -> i64 {
 // by clearing the dividend's low significand bits. The subtraction is
 // exact because its nonzero operands differ by less than a factor of two.
 // Restore the dividend sign when the result is zero, as fmod does.
-#[inline(always)]
 fn float_remainder(a: f64, b: f64) -> f64 {
     const FRAC: u32 = f64::MANTISSA_DIGITS - 1;
     const MASK: u64 = (1 << FRAC) - 1;
@@ -226,7 +223,6 @@ fn float_remainder(a: f64, b: f64) -> f64 {
 
 /// Integer floor division and modulo share the sign correction. The
 /// caller must reject a zero divisor before committing any results.
-#[inline(always)]
 pub(super) fn integer_divmod(op: u8, a: i64, b: i64) -> i64 {
     debug_assert!(matches!(op, OP_MOD | OP_IDIV) && b != 0);
     // Arithmetic right shift rounds toward negative infinity.
@@ -251,7 +247,6 @@ pub(super) fn integer_divmod(op: u8, a: i64, b: i64) -> i64 {
 
 /// Returns None for a missing primitive operation. The VM can then execute
 /// its paired metamethod instruction. Folding never crosses this boundary.
-#[inline(always)]
 pub(crate) fn luaO_rawarith(op: u8, x: TValue, y: TValue) -> Result<Option<TValue>, &'static [u8]> {
     if matches!(op, OP_BAND..=OP_SHR | OP_BNOT) {
         // Bitwise primitives accept only numbers. String coercion belongs

@@ -1,5 +1,5 @@
 use super::{
-    lfunc::{LClosure, RuntimeProto},
+    lfunc::RuntimeProto,
     lstate::lua_State,
     lvm::runtime::{bad, error, memory},
 };
@@ -13,7 +13,6 @@ pub const PF_VATAB: u8 = 2;
 /// Materialized varargs retain nil holes via their independent 'n' field.
 /// Keep the new table on the stack while interning its count field.
 /// Neither table nor stack slot addresses survive a recovery attempt.
-#[inline(always)]
 pub(crate) fn createvarargtab(s: &mut lua_State, first: usize, n: usize) -> Option<TValue> {
     let value = s.create_table::<true>(n, 1)?;
     // Cache hits never allocate. Root the new table before a miss can
@@ -202,52 +201,9 @@ impl lua_State {
     }
 }
 
-// An upvalue accessor with fixed arity and an immediate return cannot
-// allocate, suspend, invoke a callback, or expose its frame. Follow the
-// general path whenever *entering* it could still change state (growth,
-// hooks, suspension or the native recursion limit). No prior instruction
-// or side effect may need replay on fallback.
-#[inline(always)]
-fn accessor(s: &mut lua_State, method: TValue, args: &[TValue], result: bool) -> Option<TValue> {
-    use crate::defs::lopcodes::*;
-    if cfg!(feature = "plain-dispatch")
-        || s.hooks.enabled()
-        || s.co.active()
-        || s.co.ncalls >= super::ldo::MAX_C_CALLS - 1
-        || !s.calls.has_space()
-    {
-        return None;
-    }
-    let f = method.lua_closure()?;
-    // SAFETY: method is rooted and this fast path does not call Lua.
-    let p = unsafe { &*(*f).prototype };
-    let captures = unsafe { LClosure::captures(f) };
-    if p.flags & (PF_VAHID | PF_VATAB) != 0
-        || usize::from(p.params) != args.len()
-        || !s.has_space(args.len() + 1 + usize::from(p.slots))
-    {
-        return None;
-    }
-    let &[op, ret, ..] = &*p.code else {
-        return None;
-    };
-    if op.a() >= usize::from(p.slots) {
-        return None;
-    }
-    match (op.op(), ret.op(), result) {
-        (OP_GETUPVAL, OP_RETURN1, true) if ret.a() == op.a() => s.read_upval(captures.get(op.b())?),
-        (OP_SETUPVAL, OP_RETURN0, false) => {
-            s.write_upval(captures.get(op.b())?, *args.get(op.a())?)?;
-            Some(TValue::NIL)
-        }
-        _ => None,
-    }
-}
-
 /// Copy operands above all live registers, then release every borrow of
 /// the state. The callback can change the stack, collect, or call back into
 /// the VM. On failure the original error object stays at the top.
-#[inline(always)]
 pub unsafe fn luaT_callTM(
     l: *mut lua_State,
     method: TValue,
@@ -291,7 +247,6 @@ fn index_error(s: &mut lua_State, obj: TValue, direct: bool) -> c_int {
 
 // No allocation or callback. Missing keys on tables with a metatable
 // still need the ordinary __index lookup.
-#[inline(always)]
 pub(super) fn luaV_fastget(obj: TValue, key: TValue) -> Option<TValue> {
     let t = obj.table()?;
     let v = if key.tt == (LUA_VSHRSTR | 64) {
@@ -335,9 +290,6 @@ unsafe fn luaV_finishget(l: *mut lua_State, mut obj: TValue, key: TValue) -> Res
         };
         if tm.tt & 15 == LUA_TFUNCTION {
             count_vm!(FunctionIndex);
-            if let Some(v) = accessor(s, tm, &[obj, key], true) {
-                return Ok(v);
-            }
             return unsafe { luaT_callTM(l, tm, &[obj, key], true) };
         }
         obj = tm;
@@ -414,7 +366,6 @@ pub(crate) unsafe fn luaV_set_mode<const RECOVER: bool>(
     unsafe { luaV_finishset::<RECOVER>(l, obj, key, value) }
 }
 
-#[inline(always)]
 pub(super) fn luaV_arrayset(s: &mut lua_State, obj: TValue, k: i64, value: TValue) -> bool {
     // SAFETY: both operands are rooted and the non-allocating update
     // checks bounds and __newindex before changing the array.
@@ -429,7 +380,6 @@ pub(super) fn luaV_arrayset(s: &mut lua_State, obj: TValue, k: i64, value: TValu
 
 // Update existing slots or plain array holes. Failure leaves the table unchanged.
 // Both paths preserve the generational and incremental write barriers.
-#[inline(always)]
 pub(super) fn luaV_fastset(s: &mut lua_State, obj: TValue, key: TValue, value: TValue) -> bool {
     if let Some(k) = key.as_integer() {
         return luaV_arrayset(s, obj, k, value);
@@ -477,9 +427,6 @@ unsafe fn luaV_finishset<const RECOVER: bool>(
             return Err(index_error(s, obj, depth == 0));
         };
         if tm.tt & 15 == LUA_TFUNCTION {
-            if accessor(s, tm, &[obj, key, value], false).is_some() {
-                return Ok(());
-            }
             unsafe { luaT_callTM(l, tm, &[obj, key, value], false) }?;
             return Ok(());
         }
@@ -612,7 +559,6 @@ pub unsafe fn luaV_equalobj(l: *mut lua_State, x: TValue, y: TValue) -> Result<b
     Ok(false)
 }
 
-#[inline(always)]
 pub unsafe fn luaV_order(l: *mut lua_State, x: TValue, y: TValue, le: bool) -> Result<bool, c_int> {
     if let Some(v) = super::lvm::runtime::order(x, y, le) {
         return Ok(v);

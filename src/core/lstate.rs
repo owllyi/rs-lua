@@ -418,7 +418,6 @@ impl lua_State {
         true
     }
 
-    #[inline(always)]
     pub fn index(&self, idx: c_int) -> Option<usize> {
         if idx > 0 {
             let i = self.base + (idx - 1) as usize;
@@ -430,7 +429,6 @@ impl lua_State {
             (idx != 0 && i >= self.base as isize).then_some(i as usize)
         }
     }
-    #[inline(always)]
     pub fn stack_value(&self, idx: c_int) -> Option<TValue> {
         // SAFETY: index() proves base <= i < top, including error scratch
         // slots. resize_stack initializes every physical slot. Copy the

@@ -10,7 +10,7 @@ Run `python3 tools/base_ir.py /path/to/official/luac /path/to/official/lua targe
 
 |Area|Reference or reason|Required change|State|
 |---|---|---|---|
-|Register certificate|lopcodes.h operands, lvm.c CALL|Remove private certificate at both loaders and VM skip|Pending|
+|Register certificate|lopcodes.h operands, lvm.c CALL|Remove private certificate at both loaders and VM skip|Removed. Loader and bytecode tests passed|
 |Complete dispatch|lvm.c vmfetch and luaV_execute|One production interpreter. No prefix or leaf executor|Pending|
 |Integer-only Proto executor|Public tracing compatibility|Audit public entry and use of stand-alone mode|Pending|
 |Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Pending|
@@ -30,3 +30,9 @@ The independent design review cleared reference and fixture preparation only. At
 |debug_thread_retry|Retry the individual line table allocation, with eight sites per GC mode|Retry witness failed|
 |thread_storage|216 byte C thread header, 240 with Rust continuation storage, 720 byte initial stack, 64 per frame|Full header 264, stack 720. Audit the additional state before claiming parity|
 |vm_iteration|10 count events normally, 13 for three iterator suspensions|10 in both runs|
+
+### C1 removal review
+
+* Removed the CALL span certificate from both prototype loaders and the executor. CALL checks the active frame regardless of chunk origin. The bytecode tests include truncation, allocation failures and official exchange.
+* Removed the Lua upvalue getter and setter recognizer in ltm and its plain-dispatch build switch. Both metamethods use luaT_callTM. The meta_access transcript matches the official interpreter.
+* Removed all 47 forced inline annotations from src. Core-only, C, Rust and full feature checks pass. The release compiler remains free to inline.

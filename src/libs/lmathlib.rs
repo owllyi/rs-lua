@@ -98,7 +98,6 @@ fn integral(n: f64) -> TValue {
     exact_integer(n).map_or_else(|| TValue::float(n), TValue::integer)
 }
 
-#[inline(always)]
 unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
     let (mut best, top) = unsafe { ((*l).base, (*l).top) };
     if best == top {
@@ -124,7 +123,6 @@ unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
 
 // Each C entry supplies a constant operation. Specialize the argument
 // checks and the return path without changing the protected C boundary.
-#[inline(always)]
 unsafe fn evaluate(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
     if matches!(op, Op::Min | Op::Max) {
         return unsafe { extreme(l, op) };

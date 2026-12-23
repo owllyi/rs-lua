@@ -139,7 +139,6 @@ impl<'a> Parser<'a> {
     fn is(&self, s: S) -> bool {
         matches!(self.token, Token::Symbol(t) if t == s)
     }
-    #[inline(always)]
     fn eat(&mut self, s: S) -> Parse<bool> {
         if self.is(s) {
             self.advance()?;

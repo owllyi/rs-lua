@@ -491,7 +491,6 @@ mod pattern {
         fn isxdigit(c: c_int) -> c_int;
     }
 
-    #[inline(always)]
     fn class(byte: u8, spec: u8) -> bool {
         let c = c_int::from(byte);
         let present = unsafe {
@@ -556,7 +555,6 @@ mod pattern {
         negated
     }
 
-    #[inline(always)]
     fn single(src: &[u8], at: usize, atom: &[u8]) -> bool {
         let Some(&c) = src.get(at) else { return false };
         match atom[0] {
