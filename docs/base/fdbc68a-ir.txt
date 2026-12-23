@@ -1,0 +1,25 @@
+luac 274d7c27efb1d4986a30806eaa6d3354333dc0741a46a3673a50b1fe8325d041
+depth4.lc 1e0403a6b5e51ec63cb2ad7802181b6fd7b55a22701c28cfd3adc4d066267615
+depth8.lc 83781be031ea474b79cef9754b5e18ec836ced3695d11a32c658054cfd12397b
+host C 50f4cf3d97326dbb6161c660da064b8b47d8c3d491cb9c374d9088675dafffb3
+batch 1 {(4, 1000): 1649069, (4, 11000): 12561583, (8, 1000): 2411024, (8, 11000): 20642165} Ir/layer 182.965675
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual -0.034325
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+batch 2 {(4, 1000): 1652849, (4, 11000): 12562147, (8, 1000): 2411903, (8, 11000): 20639273} Ir/layer 182.9518
+class {'move_address': 85.0, 'other': 42.0, 'stack': 18.0, 'conditional': 16.0, 'compare': 14.0, 'transfer': 8.0}
+function {'luaV_execute': 128.0, 'luaD_precall': 55.0}
+residual -0.0482
+paths including next dispatch {'MOVE': 21, 'RETURN1': 43, 'CALL': 97, 'GETUPVAL': 22}
+host lua-c14 daeabe655e75c0f1528599ddb7aa2b82c4d1a9fedfe88fd462e242169f15b88d
+batch 1 {(4, 1000): 3816339, (4, 11000): 34103672, (8, 1000): 5713848, (8, 11000): 54722411} Ir/layer 468.03075
+class {'move_address': 194.0, 'other': 68.0, 'compare': 68.0, 'stack': 65.0, 'conditional': 62.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 410.0, 'rs_lua::core::ldo::luaD_precall_lua': 58.0}
+residual 0.03075
+paths including next dispatch {'MOVE': 56, 'RETURN1': 127, 'CALL': 204, 'GETUPVAL': 81}
+batch 2 {(4, 1000): 3815750, (4, 11000): 34105508, (8, 1000): 5714310, (8, 11000): 54720860} Ir/layer 467.9198
+class {'move_address': 194.0, 'other': 68.0, 'compare': 68.0, 'stack': 65.0, 'conditional': 62.0, 'transfer': 11.0}
+function {'rs_lua::core::lvm::runtime::execute::run': 410.0, 'rs_lua::core::ldo::luaD_precall_lua': 58.0}
+residual -0.0802
+paths including next dispatch {'MOVE': 56, 'RETURN1': 127, 'CALL': 204, 'GETUPVAL': 81}
