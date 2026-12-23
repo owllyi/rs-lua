@@ -7,10 +7,6 @@ pub(super) struct Code<'a> {
 }
 
 impl<'a> Code<'a> {
-    pub fn start(words: &'a [Instruction]) -> Self {
-        Self { words, pc: words.as_ptr() }
-    }
-
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
         let range = words.as_ptr_range();
         if pc < range.start || pc > range.end || !pc.is_aligned() {
