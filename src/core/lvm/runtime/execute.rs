@@ -22,11 +22,15 @@ fn branch(
     pc: usize,
     take: bool,
 ) -> Result<usize, c_int> {
+    // SAFETY: the caller retains the active closure. Inspect only the
+    // bounded companion word, without a hook or callback.
     let j = unsafe { (&*p).code.get(pc) }
         .filter(|w| w.op() == OP_JMP)
-        .ok_or_else(|| bad(s))?;
+        .ok_or_else(|| invalid(s, pc))?;
     if take {
-        (pc + 1).checked_add_signed(j.sj()).ok_or_else(|| bad(s))
+        (pc + 1)
+            .checked_add_signed(j.sj())
+            .ok_or_else(|| invalid(s, pc))
     } else {
         Ok(pc + 1)
     }
@@ -526,70 +530,91 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                 }
                 OP_JMP => pc = pc.checked_add_signed(i.sj()).ok_or_else(|| badpc(s))?,
                 OP_EQ..=OP_TESTSET => {
-                    savestate!();
-                    let x = s.slot(a);
-                    let signed = b as i64 - 127;
-                    let imm = if c != 0 {
-                        TValue::float(signed as f64)
-                    } else {
-                        TValue::integer(signed)
-                    };
+                    // lvm.c docondjump. Only EQ and the non-numeric
+                    // fallbacks can invoke Lua or raise comparison errors.
                     let yes = match op {
-                        OP_TEST => x.truth(),
-                        OP_TESTSET => {
-                            let v = reg!(b);
-                            if v.truth() == k {
-                                s.put(a, v)
-                            }
-                            v.truth()
-                        }
-                        OP_EQK => x.raw_equal(constant!(b)),
-                        OP_EQI => match x.tt {
-                            LUA_TNUMBER => x.as_integer() == Some(signed),
-                            LUA_VNUMFLT => x.number() == Some(signed as f64),
-                            _ => false,
-                        },
                         OP_EQ => {
-                            let y = reg!(b);
+                            let (x, y) = (s.slot(a), reg!(b));
+                            savestate!();
+                            // SAFETY: both operands are rooted until completion.
                             unsafe { luaV_equalobj(l, x, y)? }
                         }
                         OP_LT | OP_LE => {
-                            let y = reg!(b);
-                            unsafe { luaV_order(l, x, y, op == OP_LE)? }
+                            let (x, y) = (s.slot(a), reg!(b));
+                            let le = op == OP_LE;
+                            if let Some(result) = numeric_order(x, y, le) {
+                                result
+                            } else {
+                                savestate!();
+                                // SAFETY: the frame roots x and y across a call.
+                                unsafe { luaV_finishorder(l, x, y, le)? }
+                            }
                         }
-                        OP_LTI | OP_LEI => unsafe { luaV_order(l, x, imm, op == OP_LEI)? },
-                        OP_GTI | OP_GEI => unsafe { luaV_order(l, imm, x, op == OP_GEI)? },
-                        _ => return Err(bad(s)),
+                        OP_EQK => s.slot(a).raw_equal(constant!(b)),
+                        OP_EQI => {
+                            let x = s.slot(a);
+                            let imm = b as i64 - 127;
+                            x.as_integer() == Some(imm) || x.as_float() == Some(imm as f64)
+                        }
+                        OP_LTI | OP_LEI | OP_GTI | OP_GEI => {
+                            let x = s.slot(a);
+                            let imm = b as i64 - 127;
+                            let flip = matches!(op, OP_GTI | OP_GEI);
+                            let le = matches!(op, OP_LEI | OP_GEI);
+                            if let Some(n) = x.as_integer() {
+                                let (left, right) = if flip { (imm, n) } else { (n, imm) };
+                                if le { left <= right } else { left < right }
+                            } else if let Some(n) = x.as_float() {
+                                let f = imm as f64;
+                                let (left, right) = if flip { (f, n) } else { (n, f) };
+                                if le { left <= right } else { left < right }
+                            } else {
+                                // Only a metamethod observes the source type of
+                                // a small immediate (ltm.c luaT_callorderiTM).
+                                let v = if c != 0 {
+                                    TValue::float(imm as f64)
+                                } else {
+                                    TValue::integer(imm)
+                                };
+                                let (left, right) = if flip { (v, x) } else { (x, v) };
+                                savestate!();
+                                // SAFETY: x is rooted. The immediate has no GC edges.
+                                unsafe { luaV_finishorder(l, left, right, le)? }
+                            }
+                        }
+                        OP_TEST => s.slot(a).truth(),
+                        OP_TESTSET => {
+                            let v = reg!(b);
+                            let result = v.truth();
+                            if result == k {
+                                s.put(a, v)
+                            }
+                            result
+                        }
+                        _ => return Err(badpc(s)),
                     };
+                    // SAFETY: normal completion returned to this activation.
+                    // A yielded comparison instead goes through luaV_resume.
                     pc = branch(unsafe { &mut *l }, p, pc, yes == k)?;
+                }
+                OP_FORLOOP if a + 2 < limit && pc >= i.bx() => {
+                    // lvm.c selects the representation from the step slot.
+                    if let Some(step) = s.slot(a + 1).as_integer() {
+                        let count = s.slot(a).as_integer().ok_or_else(|| badpc(s))? as u64;
+                        if count != 0 {
+                            let idx = s.slot(a + 2).as_integer().ok_or_else(|| badpc(s))?;
+                            s.put(a, TValue::integer((count - 1) as i64));
+                            s.put(a + 2, TValue::integer(idx.wrapping_add(step)));
+                            pc -= i.bx();
+                        }
+                    } else if floatforloop(s, a, pc)? {
+                        pc -= i.bx();
+                    }
                 }
                 OP_FORPREP if a + 2 < limit => {
                     savestate!();
-                    if !forprep(s, a)? {
+                    if forprep(s, a)? {
                         pc += i.bx() + 1
-                    }
-                }
-                OP_FORLOOP if a + 2 < limit && pc >= i.bx() => {
-                    savestate!();
-                    let control = s.slot(a);
-                    let step = s.slot(a + 1);
-                    let index = s.slot(a + 2);
-                    if let Some(rem) = control.as_integer() {
-                        if rem != 0 {
-                            let add = step.as_integer().ok_or_else(|| bad(s))?;
-                            let n = index.as_integer().ok_or_else(|| bad(s))?;
-                            s.put(a, TValue::integer(rem.wrapping_sub(1)));
-                            s.put(a + 2, TValue::integer(n.wrapping_add(add)));
-                            pc -= i.bx();
-                        }
-                    } else {
-                        let end = control.number().ok_or_else(|| bad(s))?;
-                        let add = step.number().ok_or_else(|| bad(s))?;
-                        let n = index.number().ok_or_else(|| bad(s))? + add;
-                        if if add > 0.0 { n <= end } else { end <= n } {
-                            s.put(a + 2, TValue::float(n));
-                            pc -= i.bx();
-                        }
                     }
                 }
                 OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP if a + 3 < limit => {

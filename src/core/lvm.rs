@@ -218,43 +218,64 @@ pub(crate) mod runtime {
             .concat(),
         )
     }
-    /// False skips the body. Integer loops round the bound toward the
-    /// interior of the iteration range and saturate out-of-range endpoints.
+    // lvm.c forlimit. None means skip, including a bound entirely
+    // beyond the starting end of the integer range.
+    fn forlimit(
+        s: &mut lua_State,
+        init: i64,
+        limit: TValue,
+        step: i64,
+    ) -> Result<Option<i64>, c_int> {
+        let value = limit
+            .numeric()
+            .ok_or_else(|| for_error(s, limit, "limit"))?;
+        let end = if let Some(i) = value.as_integer() {
+            i
+        } else {
+            let f = value
+                .as_float()
+                .ok_or_else(|| for_error(s, limit, "limit"))?;
+            let bound = if step < 0 { f.ceil() } else { f.floor() };
+            if let Some(i) = crate::core::lobject::exact_integer(bound) {
+                i
+            } else if f > 0.0 {
+                if step < 0 {
+                    return Ok(None);
+                }
+                i64::MAX
+            } else {
+                if step > 0 {
+                    return Ok(None);
+                }
+                i64::MIN
+            }
+        };
+        Ok((if step > 0 { init <= end } else { init >= end }).then_some(end))
+    }
+
+    // As in OP_FORPREP, true skips the body. Commit the three slots only
+    // after the conversions and zero-step checks have succeeded.
     fn forprep(s: &mut lua_State, a: usize) -> Result<bool, c_int> {
         let (start, limit, delta) = (s.slot(a), s.slot(a + 1), s.slot(a + 2));
         if let (Some(init), Some(step)) = (start.as_integer(), delta.as_integer()) {
             if step == 0 {
                 return Err(error(s, b"'for' step is zero"));
             }
-            let lim = limit
-                .numeric()
-                .ok_or_else(|| for_error(s, limit, "limit"))?;
-            let end = if let Some(n) = lim.as_integer() {
-                n
-            } else {
-                let f = lim.number().unwrap();
-                let rounded = if step > 0 { f.floor() } else { f.ceil() };
-                if let Some(n) = crate::core::lobject::exact_integer(rounded) {
-                    n
-                } else if f > 0.0 {
-                    if step < 0 {
-                        return Ok(false);
-                    }
-                    i64::MAX
-                } else {
-                    if step > 0 {
-                        return Ok(false);
-                    }
-                    i64::MIN
-                }
+            let Some(end) = forlimit(s, init, limit, step)? else {
+                return Ok(true);
             };
-            if (step > 0 && init > end) || (step < 0 && init < end) {
-                return Ok(false);
-            }
-            s.put(
-                a,
-                TValue::integer((init.abs_diff(end) / step.unsigned_abs()) as i64),
-            );
+            // Distances can span all 64 bits. unsigned_abs handles MIN.
+            let count = if step > 0 {
+                let distance = (end as u64).wrapping_sub(init as u64);
+                if step == 1 {
+                    distance
+                } else {
+                    distance / step as u64
+                }
+            } else {
+                (init as u64).wrapping_sub(end as u64) / step.unsigned_abs()
+            };
+            s.put(a, TValue::integer(count as i64));
             s.put(a + 1, delta);
             s.put(a + 2, start);
         } else {
@@ -274,63 +295,88 @@ pub(crate) mod runtime {
                 return Err(error(s, b"'for' step is zero"));
             }
             if if step > 0.0 { end < init } else { init < end } {
-                return Ok(false);
+                return Ok(true);
             }
             s.put(a, TValue::float(end));
             s.put(a + 1, TValue::float(step));
             s.put(a + 2, TValue::float(init));
         }
-        Ok(true)
+        Ok(false)
     }
-    // An integer must not be rounded to double before comparison above 2^53.
-    fn int_float(i: i64, f: f64) -> Option<std::cmp::Ordering> {
-        use std::cmp::Ordering::*;
+
+    // lvm.c floatforloop. No publication or callback on a valid back edge.
+    // Reject a malformed or externally changed control window before use.
+    fn floatforloop(s: &mut lua_State, a: usize, pc: usize) -> Result<bool, c_int> {
+        let (Some(step), Some(limit), Some(index)) = (
+            s.slot(a + 1).as_float(),
+            s.slot(a).as_float(),
+            s.slot(a + 2).as_float(),
+        ) else {
+            s.calls.ci().set_pc(pc);
+            return Err(bad(s));
+        };
+        let next = index + step;
+        if if step > 0.0 {
+            next <= limit
+        } else {
+            limit <= next
+        } {
+            s.put(a + 2, TValue::float(next));
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    // lvm.c LTintfloat, LEintfloat, LTfloatint and LEfloatint. Only
+    // convert the integer to double when all of its bits are exact.
+    fn int_float(i: i64, f: f64, le: bool) -> bool {
         if i.unsigned_abs() <= 1u64 << f64::MANTISSA_DIGITS {
-            return (i as f64).partial_cmp(&f);
+            return if le { (i as f64) <= f } else { (i as f64) < f };
         }
-        if f.is_nan() {
-            return None;
-        }
-        if f >= 9223372036854775808.0 {
-            return Some(Less);
-        }
-        if f < -9223372036854775808.0 {
-            return Some(Greater);
-        }
-        let whole = f as i64;
-        match i.cmp(&whole) {
-            Equal => (whole as f64).partial_cmp(&f),
-            order => Some(order),
+        let bound = if le { f.floor() } else { f.ceil() };
+        match crate::core::lobject::exact_integer(bound) {
+            Some(n) => {
+                if le {
+                    i <= n
+                } else {
+                    i < n
+                }
+            }
+            None => f > 0.0,
         }
     }
-    pub(crate) fn order(x: TValue, y: TValue, le: bool) -> Option<bool> {
+
+    fn float_int(f: f64, i: i64, le: bool) -> bool {
+        if i.unsigned_abs() <= 1u64 << f64::MANTISSA_DIGITS {
+            return if le { f <= i as f64 } else { f < i as f64 };
+        }
+        let bound = if le { f.ceil() } else { f.floor() };
+        match crate::core::lobject::exact_integer(bound) {
+            Some(n) => {
+                if le {
+                    n <= i
+                } else {
+                    n < i
+                }
+            }
+            None => f < 0.0,
+        }
+    }
+
+    pub(crate) fn numeric_order(x: TValue, y: TValue, le: bool) -> Option<bool> {
         match (x.tt, y.tt) {
             (LUA_TNUMBER, LUA_TNUMBER) => {
                 let (a, b) = (x.as_integer()?, y.as_integer()?);
                 Some(if le { a <= b } else { a < b })
             }
             (LUA_VNUMFLT, LUA_VNUMFLT) => {
-                let (a, b) = (x.number()?, y.number()?);
+                let (a, b) = (x.as_float()?, y.as_float()?);
                 Some(if le { a <= b } else { a < b })
             }
-            _ => mixed_order(x, y, le),
+            (LUA_TNUMBER, LUA_VNUMFLT) => Some(int_float(x.as_integer()?, y.as_float()?, le)),
+            (LUA_VNUMFLT, LUA_TNUMBER) => Some(float_int(x.as_float()?, y.as_integer()?, le)),
+            _ => None,
         }
-    }
-
-    #[inline(never)]
-    fn mixed_order(x: TValue, y: TValue, le: bool) -> Option<bool> {
-        use std::cmp::Ordering::*;
-        let cmp = match (x.tt, y.tt) {
-            (LUA_TNUMBER, LUA_VNUMFLT) => int_float(x.as_integer()?, y.number()?),
-            (LUA_VNUMFLT, LUA_TNUMBER) => {
-                int_float(y.as_integer()?, x.number()?).map(|o| o.reverse())
-            }
-            _ => {
-                let (a, b) = (x.string()?, y.string()?);
-                Some(unsafe { string_view(a).collate(string_view(b)) })
-            }
-        };
-        Some(cmp == Some(Less) || (le && cmp == Some(Equal)))
     }
 
     mod execute;

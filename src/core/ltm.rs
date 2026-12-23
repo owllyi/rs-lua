@@ -549,20 +549,25 @@ pub unsafe fn luaV_equalobj(l: *mut lua_State, x: TValue, y: TValue) -> Result<b
     Ok(false)
 }
 
+#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub unsafe fn luaV_order(l: *mut lua_State, x: TValue, y: TValue, le: bool) -> Result<bool, c_int> {
-    if let Some(v) = super::lvm::runtime::order(x, y, le) {
+    if let Some(v) = super::lvm::runtime::numeric_order(x, y, le) {
         return Ok(v);
     }
     unsafe { luaV_finishorder(l, x, y, le) }
 }
 
-#[inline(never)]
-unsafe fn luaV_finishorder(
+pub(super) unsafe fn luaV_finishorder(
     l: *mut lua_State,
     x: TValue,
     y: TValue,
     le: bool,
 ) -> Result<bool, c_int> {
+    if let (Some(a), Some(b)) = (x.string(), y.string()) {
+        // SAFETY: both strings are rooted and collation cannot reenter Lua.
+        let cmp = unsafe { string_view(a).collate(string_view(b)) };
+        return Ok(if le { cmp.is_le() } else { cmp.is_lt() });
+    }
     let event = if le { TM_LE } else { TM_LT };
     let s = unsafe { &mut *l };
     if let Some(tm) = method(s, x, y, event) {
