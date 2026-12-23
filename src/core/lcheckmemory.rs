@@ -66,7 +66,7 @@ fn check(s: &lua_State) -> bool {
             {
                 return false;
             }
-            if !sweep || o.marked == h.epoch {
+            if !sweep || o.marked() == h.epoch {
                 live.insert(p);
             }
             p = o.next;
@@ -103,7 +103,7 @@ fn check(s: &lua_State) -> bool {
                 || (o.tt == LUA_TUSERDATA && unsafe { (*p.cast::<Udata>()).user_slots() == 0 })
                 || tag.is_some_and(|t| t != o.tt)
                 || old != (o.visits() != 0)
-                || (!old && o.marked != h.epoch)
+                || (!old && o.marked() != h.epoch)
             {
                 return false;
             }
@@ -219,10 +219,10 @@ fn check(s: &lua_State) -> bool {
                 return false;
             }
             h.phase != Phase::Mark
-                || owner.marked != h.epoch
+                || owner.marked() != h.epoch
                 || gray.contains(&p)
                 || fixed.contains(&child)
-                || other.marked == h.epoch
+                || other.marked() == h.epoch
         };
         // SAFETY: checked membership and concrete header tag. A white object
         // still awaiting sweep can refer to already freed children, so only

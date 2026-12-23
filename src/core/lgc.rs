@@ -229,7 +229,7 @@ impl Heap {
     pub unsafe fn link(&mut self, obj: *mut GCObject) -> TValue {
         unsafe {
             (*obj).next = self.objects;
-            (*obj).marked = self.epoch ^ (self.phase == Phase::Mark);
+            (*obj).set_marked(self.epoch ^ (self.phase == Phase::Mark));
             self.objects = obj;
             TValue::object(obj)
         }
@@ -297,7 +297,7 @@ impl Heap {
         if self.phase == Phase::Sweep
             && let Some(p) = v.gc_object()
         {
-            unsafe { (*p).marked = self.epoch }
+            unsafe { (*p).set_marked(self.epoch) }
         }
     }
     // Keep the common table and string marking paths independent of
@@ -339,10 +339,10 @@ impl Heap {
     pub fn mark(&mut self, v: TValue) {
         if let Some(ptr) = v.gc_object() {
             unsafe {
-                if (*ptr).age >= OLD1 || (*ptr).marked == self.epoch {
+                if (*ptr).age >= OLD1 || (*ptr).marked() == self.epoch {
                     return;
                 }
-                (*ptr).marked = self.epoch;
+                (*ptr).set_marked(self.epoch);
                 if self.phase == Phase::Mark {
                     self.marked_bytes = self.marked_bytes.saturating_add(Self::object_bytes(ptr));
                 }
@@ -364,7 +364,7 @@ impl Heap {
     #[inline]
     pub(super) fn alive(&self, v: TValue) -> bool {
         v.gc_object()
-            .is_none_or(|ptr| unsafe { (*ptr).age >= OLD1 || (*ptr).marked == self.epoch })
+            .is_none_or(|ptr| unsafe { (*ptr).age >= OLD1 || (*ptr).marked() == self.epoch })
     }
 
     // A weak-key table is an ephemeron. One newly reachable value can make
@@ -486,7 +486,7 @@ impl Heap {
                 // During incremental sweep a live owner may not yet have
                 // moved from the unswept list into the survivor list.
                 assert!(self.phase == Phase::Sweep && Self::unlink(&mut self.pending, p));
-                (*p).marked = self.epoch;
+                (*p).set_marked(self.epoch);
             }
             if (*p).tt == LUA_TUSERDATA && (*p.cast::<Udata>()).user_slots() != 0 {
                 (*p.cast::<Udata>()).set_sweep(Sweep::Done);
@@ -559,7 +559,7 @@ impl Heap {
             while !(*link).is_null() {
                 let p = *link;
                 let next = &raw mut (*p).next;
-                if all || ((*p).age < OLD1 && (*p).marked != self.epoch) {
+                if all || ((*p).age < OLD1 && (*p).marked() != self.epoch) {
                     *link = *next;
                     *tail = p;
                     tail = next;
@@ -680,7 +680,7 @@ impl Heap {
         unsafe {
             let p = self.pending;
             self.pending = (*p).next;
-            if (*p).marked == self.epoch {
+            if (*p).marked() == self.epoch {
                 if (*p).tt == LUA_TUSERDATA && (*p.cast::<Udata>()).user_slots() != 0 {
                     (*p.cast::<Udata>()).set_sweep(Sweep::Done);
                 }
@@ -924,7 +924,7 @@ impl Heap {
                         (*p).next = self.objects;
                         self.objects = p;
                     }
-                    (*p).marked = self.epoch;
+                    (*p).set_marked(self.epoch);
                     (*p).age = NEW;
                     (*p).set_visits(0);
                     p = next;
@@ -984,7 +984,7 @@ impl Heap {
         unsafe {
             while !p.is_null() {
                 let next = (*p).next;
-                if (*p).marked == self.epoch && (*p).age != NEW {
+                if (*p).marked() == self.epoch && (*p).age != NEW {
                     let bytes = if (*p).tt == LUA_TTHREAD {
                         Self::thread_state(s, addr_of_mut!((*p.cast::<ThreadBlock>()).thread))
                             .gc_bytes()
@@ -993,7 +993,7 @@ impl Heap {
                     };
                     self.marked_bytes = self.marked_bytes.saturating_add(bytes);
                 }
-                if (*p).marked != self.epoch {
+                if (*p).marked() != self.epoch {
                     self.free(alloc, p);
                 } else if (*p).age == NEW {
                     (*p).age = SURVIVAL;
@@ -1022,7 +1022,7 @@ impl Heap {
             for mut p in self.final_lists() {
                 while !p.is_null() {
                     if (*p).age < OLD1 {
-                        debug_assert!((*p).marked == self.epoch);
+                        debug_assert!((*p).marked() == self.epoch);
                         if (*p).age == NEW {
                             (*p).age = SURVIVAL;
                         } else {
@@ -1312,7 +1312,7 @@ impl lua_State {
                 for mut p in [h.objects].into_iter().chain(h.final_lists()) {
                     while !p.is_null() {
                         unsafe {
-                            (*p).marked = h.epoch;
+                            (*p).set_marked(h.epoch);
                             p = (*p).next;
                         }
                     }
@@ -1670,10 +1670,10 @@ unsafe extern "C" fn rs_test_gccolor(l: *const lua_State) -> i32 {
             if q.is_null() {
                 return 0;
             }
-            if (*p).marked != h.epoch {
+            if (*p).marked() != h.epoch {
                 return 3;
             }
-        } else if (*p).marked != h.epoch {
+        } else if (*p).marked() != h.epoch {
             return 0;
         }
         for mut q in [h.gray, h.weak.cast(), h.open.cast()] {

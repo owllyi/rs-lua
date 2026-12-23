@@ -108,7 +108,9 @@ pub(crate) enum StringStorage {
 pub(crate) struct GCObject {
     pub next: *mut GCObject,
     pub tt: u8,
-    pub marked: bool,
+    // Bit 0 holds the mark epoch. Tables use bits 1 and 2 for Lua's
+    // cached absence of __index and __newindex on this metatable.
+    mark_and_tm: Cell<u8>,
     pub age: u8,
     // Two low bits count remembered-set visits. Graph objects also
     // carry a finalizer bit. Strings cannot be finalized by Lua, so a
@@ -126,11 +128,48 @@ impl GCObject {
         Self {
             next: std::ptr::null_mut(),
             tt,
-            marked: false,
+            mark_and_tm: Cell::new(if tt == LUA_TTABLE {
+                Self::INDEX_FLAGS
+            } else {
+                0
+            }),
             age: 0,
             flags: Cell::new(0),
             aux: Cell::new(0),
         }
+    }
+
+    const MARK: u8 = 1;
+    const INDEX_FLAGS: u8 = 0b110;
+
+    pub fn marked(&self) -> bool {
+        self.mark_and_tm.get() & Self::MARK != 0
+    }
+
+    pub fn set_marked(&self, epoch: bool) {
+        self.mark_and_tm
+            .set((self.mark_and_tm.get() & !Self::MARK) | u8::from(epoch));
+    }
+
+    fn index_flag(&self, event: usize) -> u8 {
+        debug_assert_eq!(self.tt, LUA_TTABLE);
+        debug_assert!(event < 2);
+        2 << event
+    }
+
+    pub fn index_absent(&self, event: usize) -> bool {
+        self.mark_and_tm.get() & self.index_flag(event) != 0
+    }
+
+    pub fn remember_index_miss(&self, event: usize) {
+        self.mark_and_tm
+            .set(self.mark_and_tm.get() | self.index_flag(event));
+    }
+
+    pub fn invalidate_index_flags(&self) {
+        debug_assert_eq!(self.tt, LUA_TTABLE);
+        self.mark_and_tm
+            .set(self.mark_and_tm.get() & !Self::INDEX_FLAGS);
     }
 
     const VISITS: u8 = 3;
@@ -318,6 +357,32 @@ mod tests {
             assert_eq!(gc.storage(), kind);
             assert!(gc.hashed());
             assert_eq!(gc.string_hash(), if kind == Short { u32::MAX } else { 0 });
+        }
+    }
+
+    #[test]
+    fn table_metamethod_misses_are_independent_of_gc_and_capacity() {
+        let mut gc = GCObject::new(LUA_TTABLE);
+        assert!(gc.index_absent(0) && gc.index_absent(1));
+        for event in 0..=1 {
+            gc.invalidate_index_flags();
+            gc.remember_index_miss(event);
+            for epoch in [true, false, true] {
+                gc.set_marked(epoch);
+                gc.set_registered(true);
+                gc.set_visits(2);
+                gc.set_table_hash_size(256);
+                gc.set_table_array_size(513);
+                assert!(gc.index_absent(event));
+                assert!(!gc.index_absent(1 - event));
+                assert_eq!(gc.marked(), epoch);
+            }
+            gc.invalidate_index_flags();
+            assert!(gc.marked() && gc.registered());
+            assert_eq!(
+                (gc.visits(), gc.table_hash_size(), gc.table_array_size()),
+                (2, 256, 513)
+            );
         }
     }
 
