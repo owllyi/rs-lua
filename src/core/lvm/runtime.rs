@@ -33,8 +33,9 @@ pub(crate) unsafe fn concat_api(
             (*l).push(empty);
         } else {
             crate::core::ltm::luaV_concat(l, n)?;
+            // lapi.c checks GC only for positive counts, including n == 1.
+            (*l).luaC_checkGC();
         }
-        (*l).luaC_checkGC();
         Ok(())
     }
 }
