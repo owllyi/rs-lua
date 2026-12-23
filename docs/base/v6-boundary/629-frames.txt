@@ -1,0 +1,54 @@
+full
+running 23 tests
+test arithmetic_pairs_and_resumed_concatenation_preserve_operands ... ok
+test close_errors_unwind_before_the_next_method_and_preserve_identity ... ok
+test debug_getinfo_rereads_the_function_after_option_gc ... ok
+test fetch_observes_call_then_line_across_varargs_and_tail_calls ... ok
+test finalizer_can_resume_child_that_updates_parent_captures ... ok
+test hidden_and_materialized_varargs_keep_nil_holes_and_object_identity ... ok
+test installation_and_resume_retain_the_exact_closure_after_reentry ... ok
+test local_operations_and_yielded_metamethods_commit_once ... ok
+test nested_resume_can_edit_the_finalizing_ancestor ... ok
+test numeric_bounds_immediate_order_and_generic_close ... ok
+test numeric_for_reports_metatable_type_name ... ok
+test open_lists_preserve_hash_keys_and_extended_batch_offsets ... ok
+test open_upvalues_survive_stack_moves_close_and_orphan_collection ... ok
+test recursive_self_close_returns_to_the_owner_once ... ok
+test result_adjustment_matches_fixed_open_and_tail_returns ... ok
+test resume_close_preserves_open_results_and_hook_pc ... ok
+test resumed_comparison_fetches_a_taken_jump_once ... ok
+test resumed_generic_for_fetches_the_loop_with_a_count_hook ... ok
+test return_hook_sees_closed_variables_and_unpadded_results ... ok
+test suspended_lookup_commits_once_before_hook_rewrites_the_dynamic_call ... 6	6	6
+ok
+test table_forwarding_checks_the_last_target_and_preserves_self_on_yield ... ok
+test tail_calls_preserve_result_arity_and_yielded_arguments ... ok
+test value_loads_shared_recursive_captures_and_global_redefinition ... ok
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.10s
+rust-api
+running 23 tests
+test arithmetic_pairs_and_resumed_concatenation_preserve_operands ... ok
+test close_errors_unwind_before_the_next_method_and_preserve_identity ... ok
+test debug_getinfo_rereads_the_function_after_option_gc ... ok
+test fetch_observes_call_then_line_across_varargs_and_tail_calls ... ok
+test finalizer_can_resume_child_that_updates_parent_captures ... ok
+test hidden_and_materialized_varargs_keep_nil_holes_and_object_identity ... ok
+test installation_and_resume_retain_the_exact_closure_after_reentry ... ok
+test local_operations_and_yielded_metamethods_commit_once ... ok
+test nested_resume_can_edit_the_finalizing_ancestor ... ok
+test numeric_bounds_immediate_order_and_generic_close ... ok
+test numeric_for_reports_metatable_type_name ... ok
+test open_lists_preserve_hash_keys_and_extended_batch_offsets ... ok
+test open_upvalues_survive_stack_moves_close_and_orphan_collection ... ok
+test recursive_self_close_returns_to_the_owner_once ... ok
+test result_adjustment_matches_fixed_open_and_tail_returns ... ok
+test resume_close_preserves_open_results_and_hook_pc ... ok
+test resumed_comparison_fetches_a_taken_jump_once ... ok
+test resumed_generic_for_fetches_the_loop_with_a_count_hook ... ok
+test return_hook_sees_closed_variables_and_unpadded_results ... ok
+test suspended_lookup_commits_once_before_hook_rewrites_the_dynamic_call ... 6	6	6
+ok
+test table_forwarding_checks_the_last_target_and_preserves_self_on_yield ... ok
+test tail_calls_preserve_result_arity_and_yielded_arguments ... ok
+test value_loads_shared_recursive_captures_and_global_redefinition ... ok
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s

@@ -12,9 +12,33 @@ def load(path):
         return list(csv.DictReader(stream))
 
 
+def check_trace(directory, name, rows):
+    expected = {r["region"]: int(r["total"]) for r in rows if r["region"] != "all"}
+    observed = {}
+    section = None
+    for line in (directory/f"{name}-trace.txt").read_text().splitlines():
+        label, detail = line.split(maxsplit=1)
+        if label in expected:
+            copies = {"frame_twice": 2, "dispatch_four": 4}.get(label, 1)
+            if label in observed or int(detail) != copies:
+                raise ValueError((name, line))
+            section = label
+            observed[section] = 0
+        else:
+            if section is None or int(label, 16) < 0:
+                raise ValueError((name, line))
+            observed[section] += copies
+    if expected != observed:
+        raise ValueError((name, expected, observed))
+
+
 def counts(directory):
     for build in range(625, 630):
-        rows = [r for r in load(directory/f"{build}-map.csv") if r["host"] == "v5"]
+        records = load(directory/f"{build}-map.csv")
+        for host in ("jump", "switch"):
+            check_trace(directory, host, [r for r in records if r["host"] == host])
+        rows = [r for r in records if r["host"] == "v5"]
+        check_trace(directory, build, rows)
         total, = [r for r in rows if r["region"] == "all"]
         sections = [int(r["total"]) for r in rows if r["region"] != "all"]
         n = int(total["total"])
