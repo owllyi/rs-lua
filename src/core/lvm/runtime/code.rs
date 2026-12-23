@@ -8,13 +8,16 @@ pub(super) struct Code<'a> {
 
 impl<'a> Code<'a> {
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
-        let range = words.as_ptr_range();
-        if pc < range.start || pc > range.end || !pc.is_aligned() {
+        // A slice cannot wrap across the address-space boundary. Addresses
+        // below its start therefore have a displacement larger than its size.
+        let start = words.as_ptr();
+        let offset = pc.addr().wrapping_sub(start.addr());
+        if offset > size_of_val(words) || !pc.is_aligned() {
             return None;
         }
         Some(Self {
             words,
-            pc: range.start.with_addr(pc.addr()),
+            pc: start.with_addr(pc.addr()),
         })
     }
     #[inline]
