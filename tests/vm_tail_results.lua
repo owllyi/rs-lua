@@ -47,3 +47,38 @@ assert(ok and result == 7)
 ok, result = coroutine.resume(worker, 11)
 assert(ok and result == 25 and coroutine.status(worker) == 'dead')
 assert(table.concat(steps, ',') == '2,5,7,11')
+
+-- Resolve two __call receivers, then suspend inside the resolved Lua frame.
+-- Neither the receiver list nor the original arguments may be expanded twice.
+do
+  local outer, inner, token = {}, {}, {}
+  local count = 0
+  setmetatable(outer, {__call = inner})
+  setmetatable(inner, {__call = function(a, b, ...)
+    count = count + 1
+    assert(a == inner and b == outer)
+    local args = table.pack(...)
+    assert(args.n == 3 and args[1] == nil and args[2] == token and args[3] == false)
+    assert(coroutine.yield(token) == outer)
+    return table.unpack(args, 1, args.n)
+  end})
+  local function tail(...) return outer(...) end
+  for i = 1, 2 do
+    local co = coroutine.create(function()
+      if i == 1 then return tail(nil, token, false) end
+      local x, y, z = outer(nil, token, false)
+      return x, y, z
+    end)
+    local ok, value = coroutine.resume(co)
+    assert(ok and value == token)
+    collectgarbage("collect")
+    local result = table.pack(coroutine.resume(co, outer))
+    assert(result.n == 4 and result[1] and result[2] == nil)
+    assert(result[3] == token and result[4] == false and count == i)
+    assert(coroutine.status(co) == "dead")
+  end
+  setmetatable(inner, {__call = select})
+  assert(not pcall(outer, 1))
+  setmetatable(inner, {__call = rawequal})
+  assert(outer() == false)
+end
