@@ -15,12 +15,12 @@ pub(crate) union StkIdRel {
 impl StkIdRel {
     /// The slot is live in the allocation rooted at origin (or one past).
     /// Until restore, the only active member is offset.
-    unsafe fn save(&mut self, origin: StkId) {
+    pub(super) unsafe fn save(&mut self, origin: StkId) {
         self.offset = unsafe { self.ptr.byte_offset_from(origin) };
     }
     /// The saved byte displacement fits in the new allocation, including
     /// its one-past position. Derive even same-address moves from new_base.
-    unsafe fn restore(&mut self, new_base: StkId) {
+    pub(super) unsafe fn restore(&mut self, new_base: StkId) {
         self.ptr = unsafe { new_base.byte_offset(self.offset) };
     }
 }

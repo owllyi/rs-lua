@@ -1,3 +1,5 @@
+mod cell;
+pub(crate) use cell::UpVal;
 use crate::core::string_view;
 use crate::defs::lopcodes::Instruction;
 
