@@ -378,7 +378,7 @@ pub(in crate::core) unsafe fn luaV_execute(
                     OP_BXOR => arith!(OP_BXOR, read!(i.b()), read!(i.c())),
                     OP_SHL => arith!(OP_SHL, read!(i.b()), read!(i.c())),
                     OP_SHR => arith!(OP_SHR, read!(i.b()), read!(i.c())),
-                    OP_MMBIN..=OP_MMBINK => {
+                    OP_MMBIN | OP_MMBINI | OP_MMBINK => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         let prev = code.previous(&(*p).code, 2).ok_or(LUA_ERRRUN)?;
                         check(
@@ -446,7 +446,8 @@ pub(in crate::core) unsafe fn luaV_execute(
                         jump!(i.sj());
                         events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
-                    OP_EQ..=OP_TESTSET => {
+                    OP_EQ | OP_LT | OP_LE | OP_EQK | OP_EQI | OP_LTI | OP_LEI | OP_GTI | OP_GEI
+                    | OP_TEST | OP_TESTSET => {
                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
                         let cond = match op {
                             OP_EQ => {
