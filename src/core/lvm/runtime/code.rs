@@ -26,8 +26,12 @@ impl<'a> Code<'a> {
         (self.pc.addr() - self.words.as_ptr().addr()) / size_of::<Instruction>()
     }
     #[inline]
+    pub fn has_next(&self) -> bool {
+        self.pc != self.words.as_ptr_range().end
+    }
+    #[inline]
     pub fn fetch(&mut self) -> Option<Instruction> {
-        if self.pc == self.words.as_ptr_range().end {
+        if !self.has_next() {
             return None;
         }
         // SAFETY: resume and jump always produce an aligned in-range
@@ -51,7 +55,16 @@ impl<'a> Code<'a> {
         Some(())
     }
     pub fn previous(&self, distance: usize) -> Option<Instruction> {
-        self.words.get(self.at().checked_sub(distance)?).copied()
+        // The live PC is at most one past the last instruction. A positive
+        // distance bounded by the consumed prefix therefore stays in bounds.
+        if distance == 0 {
+            return self.words.get(self.at()).copied();
+        }
+        if distance > self.at() {
+            return None;
+        }
+        // SAFETY: the prefix check above proves the target is in words.
+        Some(unsafe { self.pc.sub(distance).read() })
     }
     pub fn extra(&mut self) -> Option<usize> {
         let i = self.fetch()?;
