@@ -33,6 +33,22 @@ def partition(paths):
     return rows
 
 
+def rsp_counts(ins, path):
+    """Explicit RSP-relative accesses only, overlapping instruction classes."""
+    reads = writes = 0
+    for pc in path:
+        _, op, args = ins[pc]
+        if "[rsp" not in args or op in ("lea", "nop"):
+            continue
+        if op in ("cmp", "test") or "[rsp" not in args.split(",")[0]:
+            reads += 1
+        elif op.startswith("mov"):
+            writes += 1
+        else:
+            raise ValueError(f"Inspect RSP access at {pc:#x}: {op} {args}")
+    return reads, writes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("depth8", "jump", "switch", "v5", "lackey"):
@@ -41,7 +57,8 @@ def main():
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     classes = ("compare", "conditional", "transfer", "stack", "move_address", "other")
-    writer.writerow(["host", "region", *classes, "total", "unique_pc", "pc_blocks64"])
+    writer.writerow(["host", "region", *classes, "total", "unique_pc", "pc_blocks64",
+                     "rsp_reads", "rsp_writes"])
     for key in ("jump", "switch", "v5"):
         exe = getattr(args, key)
         ins = disassemble(exe)
@@ -51,7 +68,7 @@ def main():
         for name, path in rows.items():
             counts = Counter(instruction_class(*ins[pc][1:]) for pc in path)
             writer.writerow([key, name, *(counts[c] for c in classes), len(path),
-                             len(set(path)), len({pc // 64 for pc in path})])
+                             len(set(path)), len({pc // 64 for pc in path}), *rsp_counts(ins, path)])
 
 
 if __name__ == "__main__":
