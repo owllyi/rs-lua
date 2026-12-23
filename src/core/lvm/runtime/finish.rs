@@ -18,6 +18,14 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
         let p = (*cl).prototype;
         let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
         let inst = code.previous(1).ok_or(LUA_ERRRUN)?;
+        // These instructions have no pending stack operation. The interpreter
+        // validates its register window on entry, after any relocating hook.
+        if matches!(
+            inst.op(),
+            OP_TFORCALL | OP_CALL | OP_TAILCALL | OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD
+        ) {
+            return Ok(());
+        }
         let base = func.add(1);
         let top = (*l).top.ptr;
         let end = (*l).stack_last.ptr;
@@ -72,8 +80,6 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
                 code.jump(-1).ok_or(LUA_ERRRUN)?;
                 (*ci).state.lua.savedpc = code.next_address();
             }
-            OP_TFORCALL | OP_CALL | OP_TAILCALL | OP_SETTABUP | OP_SETTABLE | OP_SETI
-            | OP_SETFIELD => {}
             _ => return Err(LUA_ERRRUN),
         }
         Ok(())
