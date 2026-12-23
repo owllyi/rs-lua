@@ -13,7 +13,7 @@ Run `python3 tools/base_ir.py /path/to/official/luac /path/to/official/lua targe
 |Register certificate|lopcodes.h operands, lvm.c CALL|Remove private certificate at both loaders and VM skip|Removed. Loader and bytecode tests passed|
 |Complete dispatch|lvm.c vmfetch and luaV_execute|One production interpreter. No prefix or leaf executor|Single executor. [85 source mappings](opcodes.md) checked, behavior audit open|
 |Integer-only Proto executor|Public tracing compatibility|Audit public entry and use of stand-alone mode|Removed, see C7|
-|Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Controls pass. Return audit remains|
+|Frames and value stack|ldo.c, lstate.h|Match ordinary and tail preparation, varargs, return, hook and error ordering|Controls pass. Return protocol documented in C11, review remains|
 |Thread reentry|GC and API lifetimes|Retain safety properties of ea3823c without bringing back the previous VM|Ported. Safety review remains|
 |Other historical shortcuts|Tables, strings, allocator, GC, standard libraries and host calls|Audit by source and feature, record disposition for each|Pending|
 |Build and interface|C ABI, Rust API, binary exchange|Review release flags and specializations. Test all modes|Pending|
@@ -110,3 +110,26 @@ See the [checkpoint report in Chinese](progress-404708f.md) and raw [C8](f458657
 ### C10 comparison resume
 
 Lua 5.5.1 lvm.c luaV_finishOp leaves a taken JMP at savedpc after a suspended comparison. Skipping directly to the destination lost one count event. The pre-fix full release failed vm_compare.lua on the first yielded EQ (3 events instead of 4). Both engines now pass all 32 combinations of EQ in both senses, LT, LE, LTI, LEI, GTI and GEI with two outcomes, suspended or uninterrupted. The full release also matched 12 C hosts, seven Lua controls and 26 reviewed scripts. The separate vm_return.lua compares transfer offsets and values before caller-side padding. Its pre-change control already matched the official interpreter.
+
+### C11 return protocol
+
+Lua 5.5.1 lvm.c 1769–1834 and ldo.c 607 separate variable closing, hook observation, result transfer and popping. Rust now does the same at the following points in 0957ed1. The state stores the original function offset separately from the virtual base. The host activation still owns its outermost transfer. This lets both interfaces unwind without making a C long jump across Rust frames.
+
+|Entry|Published state and callback|Success and suspension|Controls|
+|---|---|---|---|
+|RETURN, execute.rs 683|Compute fixed/open result count. Save next PC. Only k saves nres, raises top if needed, then closes|Keep offsets through relocation. After a suspended close, luaV_resume line 63 restores top from nres and retries the same PC. Unlinked closers never repeat|vm_frame_lifetime, vm_return, y_unwind|
+|RETURN0, RETURN1, lines 715, 742|Direct return if hooks disabled. Otherwise publish top and next PC for poscall|Nested frames return to base−1, truncate or pad, including MULTRET. A host exit reports the actual count to its activation|vm_return, hook_returns, hook_error|
+|poscall, line 781|After close, the return hook sees actual results and the virtual frame. Reload state after callback|Use the original function slot for moving results, then pop and reset the caller line cursor. A failed hook exits before moving results|vm_return, y_hooks, hook_grants, hook_reserve|
+|TAILCALL to C, line 649|Close open cells before resolving the target. A successful callback publishes its own result top|poscall uses that range without closing again. The continuation handles yields|tail_preflight, vm_iteration, coroutine.lua|
+
+The VM checks for pending captures before a return without a close bit. A short return also checks that the original and virtual bases agree. Official luaK_finish only emits those forms for frames that do not require adjustment. Rust rejects an inconsistent chunk before reusing a frame. These guards still require independent safety review.
+
+|Ordinary full build|First batch|Second batch|CALL|RETURN1|GETUPVAL|MOVE|
+|---|---:|---:|---:|---:|---:|---:|
+|[C9](404708f-ir.txt)|464.023|463.967|203|126|79|56|
+|[Combined short returns](aca02dc-ir.txt)|471.990|472.021|203|134|79|56|
+|[Separate C-style arms](0957ed1-ir.txt)|463.889|464.065|205|124|80|55|
+
+The separate handlers recover eight instructions relative to the intermediate version. Compared with C9 the total is unchanged. Both C11 versions passed the full release frame matrix and 26 reviewed scripts, 122 full debug tests and the upstream bytecode exchange. The separated version also passed 124 Rust API tests plus its exchange and 50 C API tests.
+
+C API Release at 0957ed1 passed check-p0, including 35 continuation chains, 864 retained thread cases, 52 compiler comparisons, 104 cross-loader round trips, 52 cross-engine executions and ten million coroutine lifecycles. All 13 Memcheck controls (the C8 set plus vm_return and vm_compare) reported zero errors. See [the checkpoint report](progress-0957ed1.md). Independent all.lua, ABI, Windows, soak, safety review and the complete timing matrix are still pending.
