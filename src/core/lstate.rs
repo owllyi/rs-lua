@@ -30,7 +30,7 @@ impl StkIdRel {
 #[derive(Clone, Copy)]
 pub(super) struct LuaFrame {
     pub savedpc: SavedPc,
-    pub trap: super::lvm::validate::Trap,
+    pub trap: c_int,
     pub nextraargs: c_int,
     pub program: super::lvm::validate::Program,
 }
@@ -125,7 +125,7 @@ impl CallInfo {
                 (*ci).func.restore(base);
                 (*ci).top.restore(base);
                 if (*ci).is_lua() {
-                    (*ci).state.lua.trap.set_hook(true);
+                    (*ci).state.lua.trap = 1;
                 }
                 ci = (*ci).previous;
             }

@@ -127,9 +127,8 @@ impl<'a> Code<'a> {
         }
     }
 
-    /// The exact instruction at its original offset must prove that the
-    /// displacement targets a live word, either at publication of immutable
-    /// code or during checked fetch. The cursor must not have moved since.
+    /// For an immutable, terminal program only. The validated opcode at
+    /// its original offset must prove the displacement targets a live word.
     /// Rebind from the whole program, not a suffix borrowed for an operand.
     #[inline]
     pub(super) unsafe fn transfer(&mut self, words: &'a [Instruction], delta: isize) {
