@@ -8,13 +8,19 @@ pub(super) struct Code<'a> {
 
 impl<'a> Code<'a> {
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
-        let range = words.as_ptr_range();
-        if pc < range.start || pc > range.end || !pc.is_aligned() {
+        // A slice spans at most isize::MAX bytes. Rotating the byte
+        // displacement moves any partial word into the high bits, above
+        // the largest legal length. A wrapped negative offset also fails.
+        const WIDTH: usize = size_of::<Instruction>();
+        const { assert!(WIDTH.is_power_of_two()) }
+        let start = words.as_ptr();
+        let offset = pc.addr().wrapping_sub(start.addr());
+        if offset.rotate_right(WIDTH.trailing_zeros()) > words.len() {
             return None;
         }
         Some(Self {
             words,
-            pc: range.start.with_addr(pc.addr()),
+            pc: start.with_addr(pc.addr()),
         })
     }
     #[inline]
