@@ -32,11 +32,21 @@ static void watch(lua_State *T, lua_Debug *ar) {
   }
 }
 
-static void run(lua_State *L, int mask, int interval, int nested, Image *image) {
-  const char *source = nested
-      ? "local function f(a)\n a=a+1\n a=a+1\n return a\nend\n"
-        "local v=f(40)\n v=v+1\n v=v+1\n v=v+1\n return v\n"
-      : "local a=40\n a=a+1\n a=a+1\n a=a+1\n a=a+1\n a=a+1\n return a\n";
+/* Keep a separate fixed image per function. Both iterations over the
+ * hook modes must execute the same code, including the paired branches. */
+static const char *const programs[] = {
+  "local a=40\n a=a+1\n a=a+1\n a=a+1\n a=a+1\n a=a+1\n return a\n",
+  "local function f(a)\n a=a+1\n a=a+1\n return a\nend\n"
+  "local v=f(40)\n v=v+1\n v=v+1\n v=v+1\n return v\n",
+  "local function f(...)\n local x=...\n for i=1,3 do\n"
+  "  if i~=2 then x=x+i end\n end\n return x\nend\nreturn f(41)\n",
+  "local function iter(n,i)\n if i<n then return i+1 end\nend\n"
+  "local x=39\n for i in iter,3,0 do x=x+i end\nreturn x\n",
+};
+enum { PROGRAM_COUNT = sizeof programs / sizeof programs[0] };
+
+static void run(lua_State *L, int mask, int interval, int program, Image *image) {
+  const char *source = programs[program];
   lua_State *T = lua_newthread(L);
   assert(T && luaL_loadstring(T, source) == LUA_OK);
   if (image) {
@@ -45,7 +55,7 @@ static void run(lua_State *L, int mask, int interval, int nested, Image *image) 
     assert(luaL_loadbufferx(T, image->bytes, image->n, "=fixed", "B") == LUA_OK);
   }
   phase = events = 0;
-  printf("mask %d interval %d nested %d\n", mask, interval, nested);
+  printf("mask %d interval %d program %d\n", mask, interval, program);
   lua_sethook(T, watch, LUA_MASKCOUNT | LUA_MASKCALL, 1);
   int n = -1;
   assert(lua_resume(T, L, 0, &n) == LUA_YIELD && n == 0 && phase == 1);
@@ -63,17 +73,17 @@ int main(void) {
   Ledger a = {0};
   lua_State *L = lua_newstate(tracked_alloc, &a, 37);
   assert(L);
-  Image images[2] = {0};
+  Image images[PROGRAM_COUNT] = {0};
   for (int fixed = 0; fixed <= 1; ++fixed) {
     printf("fixed %d\n", fixed);
-    for (int nested = 0; nested <= 1; ++nested) {
-      Image *img = fixed ? &images[nested] : NULL;
-      run(L, LUA_MASKCOUNT, 1, nested, img);
-      run(L, LUA_MASKCOUNT, 3, nested, img);
-      run(L, LUA_MASKCOUNT, 5, nested, img);
-      run(L, LUA_MASKLINE | LUA_MASKCOUNT | LUA_MASKCALL | LUA_MASKRET, 3, nested, img);
-      run(L, LUA_MASKCALL | LUA_MASKRET, 0, nested, img);
-      run(L, 0, 0, nested, img);
+    for (int program = 0; program < PROGRAM_COUNT; ++program) {
+      Image *img = fixed ? &images[program] : NULL;
+      run(L, LUA_MASKCOUNT, 1, program, img);
+      run(L, LUA_MASKCOUNT, 3, program, img);
+      run(L, LUA_MASKCOUNT, 5, program, img);
+      run(L, LUA_MASKLINE | LUA_MASKCOUNT | LUA_MASKCALL | LUA_MASKRET, 3, program, img);
+      run(L, LUA_MASKCALL | LUA_MASKRET, 0, program, img);
+      run(L, 0, 0, program, img);
     }
   }
   lua_close(L);
