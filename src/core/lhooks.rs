@@ -158,9 +158,7 @@ impl Hooks {
 
     pub(super) fn extend_top(&mut self, top: usize, ci: &mut CallInfo) {
         if self.active.is_none() && ci.limit() != 0 {
-            // The allocator enforces LUAI_MAXSTACK plus emergency space.
-            let top = u32::try_from(top).expect("stack indices fit u32");
-            ci.grant_top = ci.grant_top.max(top);
+            ci.extend_top(top);
         }
     }
 

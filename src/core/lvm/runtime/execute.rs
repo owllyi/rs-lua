@@ -686,7 +686,7 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut startfunc: bool) -> Result<usi
                     let func = s.calls.frame().func();
                     let (at, end) = luaT_adjustvarargs(s, func, FrameLayout::from(unsafe { &*p }))?;
                     let active = s.calls.ci();
-                    active.set_base(at);
+                    active.slide_varargs(at);
                     debug_assert_eq!(active.limit(), end);
                     if s.hooks.enabled() {
                         unsafe { lhooks::tracecall(l, p)? }

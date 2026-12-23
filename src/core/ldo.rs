@@ -12,7 +12,9 @@ pub(crate) struct CallInfo {
     func: u32,
     base: u32,
     pc: u32,
-    pub grant_top: u32,
+    // lstate.h CallInfo.top, an exclusive stack offset. It includes
+    // reservations, which never enlarge the bytecode operand window.
+    top: u32,
     // Lua CallInfo.u2.nres remains live while __close can yield.
     pub nres: u32,
     // Lua's maxstacksize, zero for a host frame. The register limit
@@ -44,10 +46,11 @@ impl CallInfo {
         yielded
     }
 
-    pub(super) fn host(func: usize, extraargs: u8) -> Self {
+    fn host(func: usize, top: usize, extraargs: u8) -> Self {
         Self {
             func: func as u32,
             base: (func + 1) as u32,
+            top: top as u32,
             extraargs,
             ..Self::default()
         }
@@ -58,8 +61,17 @@ impl CallInfo {
     pub(crate) fn base(&self) -> usize {
         self.base as usize
     }
-    pub(super) fn set_base(&mut self, base: usize) {
-        self.base = u32::try_from(base).expect("stack offset");
+    pub(super) fn slide_varargs(&mut self, base: usize) {
+        // ltm.c buildhiddenargs moves both offsets after reserving
+        // maxstacksize + 1. No hook runs before VARARGPREP completes.
+        debug_assert_eq!(self.reserved_top(), self.limit());
+        let base = u32::try_from(base).expect("stack offset");
+        self.top += base - self.base;
+        self.base = base;
+    }
+    pub(super) fn extend_top(&mut self, top: usize) {
+        // Callers have already reserved the physical slots.
+        self.top = self.top.max(u32::try_from(top).expect("stack offset"));
     }
     pub(crate) fn pc(&self) -> usize {
         self.pc as usize
@@ -79,7 +91,7 @@ impl CallInfo {
     }
 
     pub(super) fn reserved_top(&self) -> usize {
-        self.limit().max(self.grant_top as usize)
+        self.top as usize
     }
 
     pub(super) fn visible_top(&self) -> usize {
@@ -664,7 +676,8 @@ pub(super) unsafe fn luaD_call_c(
         handler: None,
     };
     let activation = host_boundary(s, func, wanted, next);
-    if s.next_ci(CallInfo::host(func, extraargs)).is_none()
+    if s.next_ci(CallInfo::host(func, s.top + LUA_MINSTACK, extraargs))
+        .is_none()
         || commit_activation(s, activation).is_none()
     {
         return entry_memory(s, func);
@@ -850,6 +863,7 @@ pub(super) fn luaD_precall_lua(
     let ci = CallInfo {
         func: func as u32,
         base: base as u32,
+        top: (base + layout.slots as usize) as u32,
         slots: layout.slots,
         results,
         extraargs,
@@ -900,6 +914,7 @@ pub(super) fn luaD_pretailcall(
     *s.calls.ci() = CallInfo {
         func: ci.func,
         base: base as u32,
+        top: (base + layout.slots as usize) as u32,
         slots: layout.slots,
         results: ci.results,
         callstatus: ci.callstatus | CallInfo::TAIL,

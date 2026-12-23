@@ -323,7 +323,7 @@ impl lua_State {
                 // An active C caller owns this grant, including reservations
                 // in the emergency stack. Save it with the caller across
                 // nested calls and discard it when the caller unwinds.
-                frame.grant_top = frame.grant_top.max(top as u32);
+                frame.extend_top(top);
                 return;
             }
         }
@@ -421,9 +421,8 @@ impl lua_State {
             .filter_map(|i| self.calls.get(i))
             .chain(std::iter::once(self.calls.frame()))
         {
-            keep = keep
-                .max(frame.reserved_top())
-                .max(frame.base() + LUA_MINSTACK);
+            // ldo.c stackinuse. C frames already own their minimum grant.
+            keep = keep.max(frame.reserved_top());
         }
         // Keep a spare slot when possible. A grant at the exact ceiling
         // must survive even when the physical emergency reserve is released.
@@ -826,6 +825,7 @@ impl lua_State {
             .chain(std::iter::once(self.calls.frame()))
             .all(|frame| {
                 frame.base() <= self.capacity() + EXTRA_STACK
+                    && frame.limit() <= frame.reserved_top()
                     && frame.reserved_top() <= self.capacity() + EXTRA_STACK
                     && (frame.base() == 0 || frame.func() < frame.base())
             })
