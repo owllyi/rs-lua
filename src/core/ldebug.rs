@@ -195,6 +195,9 @@ unsafe fn report(l: *mut lua_State, parts: &[&[u8]]) -> i32 {
         for part in parts {
             text.extend_from_slice(part)
         }
+        // luaG_runerror checks GC before allocating the Lua message. Copy
+        // borrowed names first since a finalizer can change their owners.
+        lua_State::check_gc(l);
         let Some(v) = (*l).api_string(&text) else {
             return LUA_ERRMEM;
         };

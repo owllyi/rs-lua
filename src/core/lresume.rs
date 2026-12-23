@@ -317,7 +317,7 @@ unsafe fn unroll(l: *mut lua_State) -> VmResult<()> {
 unsafe fn resume_body(l: *mut lua_State, n: usize) -> VmResult<()> {
     unsafe {
         if (*l).status == 0 {
-            return ldo::enter_call(l, n, LUA_MULTRET);
+            return ldo::checked_entry(l, n, LUA_MULTRET);
         }
         let ci = (*l).ci;
         (*l).status = 0;

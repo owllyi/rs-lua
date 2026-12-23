@@ -369,7 +369,7 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
 
 /// Enter from a VM helper or host boundary. A Lua-to-Lua OP_CALL
 /// instead stays in the dispatch loop and never starts a fresh chain.
-pub(super) unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
+unsafe fn enter_call(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
     unsafe {
         let top = (*l).top.ptr;
         let func = (*(*l).ci).func.ptr;
@@ -422,13 +422,25 @@ pub(super) unsafe fn ccall(
             .checked_add(increment)
             .ok_or_else(|| error_in_handler(l))?;
         (*l).ncalls = next;
-        let result = match next & 0xffff {
+        let result = checked_entry(l, nargs, wanted);
+        (*l).ncalls = prior;
+        result
+    }
+}
+
+// Fresh coroutine entry is ccall with increment zero. lua_resume already
+// charged the call, but the resulting depth still needs the same check.
+pub(super) unsafe fn checked_entry(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
+    unsafe {
+        let depth = (*l).ncalls & 0xffff;
+        if depth >= 200 {
+            reserve(l, (*l).top.ptr, 0)?;
+        }
+        match depth {
             200 => Err(super::ldebug::run_error(l, b"C stack overflow")),
             220.. => Err(error_in_handler(l)),
             _ => enter_call(l, nargs, wanted),
-        };
-        (*l).ncalls = prior;
-        result
+        }
     }
 }
 pub(super) unsafe fn call_yieldable(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
