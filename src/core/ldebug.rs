@@ -127,3 +127,136 @@ impl BinaryChunk {
         rows
     }
 }
+
+use super::{lfunc::LClosure, lstate::lua_State, lvm::runtime::numeric::ForError};
+use crate::{defs::lobject::TValue, ffi::lua::*};
+
+// lobject.c luaO_chunkid. Preserve byte strings; C consumers stop at NUL.
+pub(super) fn chunk_id(source: &[u8]) -> [u8; 60] {
+    let mut out = [0; 60];
+    match source.first() {
+        Some(b'=') | Some(b'@') if source.len() <= 60 => {
+            out[..source.len() - 1].copy_from_slice(&source[1..])
+        }
+        Some(b'=') => out[..59].copy_from_slice(&source[1..60]),
+        Some(b'@') => {
+            out[..3].copy_from_slice(b"...");
+            out[3..59].copy_from_slice(&source[source.len() - 56..]);
+        }
+        _ => {
+            let prefix = b"[string \"";
+            let room = 59 - prefix.len() - 5;
+            let line = source.split(|&v| v == b'\n').next().unwrap_or_default();
+            let n = line.len().min(room);
+            out[..prefix.len()].copy_from_slice(prefix);
+            let mut end = prefix.len() + n;
+            out[prefix.len()..end].copy_from_slice(&line[..n]);
+            if source.len() >= room || source.len() != line.len() {
+                out[end..end + 3].copy_from_slice(b"...");
+                end += 3;
+            }
+            out[end..end + 2].copy_from_slice(b"\"]");
+        }
+    }
+    out
+}
+
+unsafe fn report(l: *mut lua_State, parts: &[&[u8]]) -> i32 {
+    unsafe {
+        let ci = (*l).ci;
+        let mut text = Vec::new();
+        let Some(capacity) = parts
+            .iter()
+            .try_fold(80usize, |n, p| n.checked_add(p.len()))
+        else {
+            return LUA_ERRMEM;
+        };
+        if text.try_reserve_exact(capacity).is_err() {
+            return LUA_ERRMEM;
+        }
+        if (*ci).is_lua() {
+            let Some(cl) = (*(*ci).func.ptr).get().lua_closure() else {
+                return LUA_ERRRUN;
+            };
+            let p = (*cl).prototype;
+            if let Some(src) = (*p).source.value().string_view() {
+                let id = chunk_id(src.as_bytes());
+                text.extend_from_slice(id.split(|&c| c == 0).next().unwrap_or_default());
+                let pc = (*ci).state.lua.savedpc;
+                let i =
+                    pc.addr().saturating_sub((*p).code.as_ptr().addr()) / size_of::<Instruction>();
+                let line = super::lhooks::line_at(p, i.saturating_sub(1));
+                use std::io::Write;
+                let _ = write!(text, ":{line}: ");
+            } else {
+                text.extend_from_slice(b"?:?: ")
+            }
+        }
+        for part in parts {
+            text.extend_from_slice(part)
+        }
+        let Some(v) = (*l).api_string(&text) else {
+            return LUA_ERRMEM;
+        };
+        (*l).push(v);
+        LUA_ERRRUN
+    }
+}
+
+pub(super) unsafe fn run_error(l: *mut lua_State, msg: &[u8]) -> i32 {
+    unsafe { report(l, &[msg]) }
+}
+fn typename(v: TValue) -> &'static [u8] {
+    super::lapi::type_name((v.tt & 15).into()).to_bytes()
+}
+pub(super) unsafe fn type_error(l: *mut lua_State, v: TValue, op: &[u8]) -> i32 {
+    unsafe { report(l, &[b"attempt to ", op, b" a ", typename(v), b" value"]) }
+}
+pub(super) unsafe fn call_error(l: *mut lua_State, v: TValue) -> i32 {
+    unsafe { type_error(l, v, b"call") }
+}
+pub(super) unsafe fn order_error(l: *mut lua_State, x: TValue, y: TValue) -> i32 {
+    let (a, b) = (typename(x), typename(y));
+    unsafe {
+        if a == b {
+            report(l, &[b"attempt to compare two ", a, b" values"])
+        } else {
+            report(l, &[b"attempt to compare ", a, b" with ", b])
+        }
+    }
+}
+pub(super) unsafe fn for_error(l: *mut lua_State, reason: ForError) -> i32 {
+    unsafe {
+        match reason {
+            ForError::ZeroStep => run_error(l, b"'for' step is zero"),
+            ForError::Conversion(kind, v) => report(
+                l,
+                &[
+                    b"bad 'for' ",
+                    kind.as_bytes(),
+                    b" (number expected, got ",
+                    typename(v),
+                    b")",
+                ],
+            ),
+            ForError::InvalidControl => run_error(l, b"invalid 'for' control"),
+        }
+    }
+}
+pub(super) unsafe fn global_error(l: *mut lua_State, cl: *mut LClosure, k: usize) -> i32 {
+    unsafe {
+        let p = (*cl).prototype;
+        let name = k
+            .checked_sub(1)
+            .and_then(|i| (&(*p).constants).get(i))
+            .and_then(|v| v.string_view());
+        report(
+            l,
+            &[
+                b"global '",
+                name.map_or(&b"?"[..], |s| s.as_bytes()),
+                b"' already defined",
+            ],
+        )
+    }
+}
