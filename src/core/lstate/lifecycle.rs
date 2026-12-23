@@ -22,6 +22,7 @@ unsafe fn open(l: *mut lua_State) -> Option<()> {
         lgc::fix(l, message.value.gc);
         (*g).strings.cache = [[(*g).memerrmsg; 2]; 53];
         ltm::init(l).ok()?;
+        crate::core::lstring::init_reserved(l)?;
         (*g).gcstp = 0;
         (*g).complete = true;
         Some(())

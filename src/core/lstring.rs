@@ -166,6 +166,23 @@ unsafe fn tagged_view<'a>(p: *const TString, short: bool) -> StringView<'a> {
     }
 }
 
+// luaX_init runs once after luaT_init. The environment name and lexer
+// tokens are distinct from the already fixed strings and each other.
+pub(super) unsafe fn init_reserved(l: *mut lua_State) -> Option<()> {
+    unsafe {
+        let env = (*l).luaS_newlstr(b"_ENV")?;
+        super::lgc::fix(l, env.value.gc);
+        for (index, word) in super::llex::RESERVED_WORDS.iter().enumerate() {
+            let value = (*l).luaS_newlstr(word)?;
+            super::lgc::fix(l, value.value.gc);
+            let token = &*value.string()?;
+            debug_assert!(matches!(token.gc.storage(), Storage::Short));
+            token.gc.extra.set(u8::try_from(index + 1).ok()?);
+        }
+        Some(())
+    }
+}
+
 impl TString {
     #[inline]
     pub(super) fn short_hash(&self) -> u32 {
