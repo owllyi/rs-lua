@@ -50,7 +50,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 // Poll once per instruction. Claim an observed interrupt
                 // before tracing, even if both events arrived together.
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
-                if pending | (trap != 0) {
+                if (trap | i32::from(pending)) != 0 {
                     if pending && crate::CLI_INTERRUPT.swap(false, Relaxed) {
                         (*ci).state.lua.savedpc = code.next_address();
                         return Err(ldebug::run_error(l, b"interrupted!"));
