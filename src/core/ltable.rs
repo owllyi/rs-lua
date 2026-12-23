@@ -230,27 +230,6 @@ impl Table {
             self.tags_ptr().add(i).write(v.tt);
         }
     }
-    // An empty array and exactly one hash slot have already been
-    // allocated. A retry while interning the name may have promoted the
-    // table, so keep both barriers even during initialization.
-    pub(super) fn init_varargs(&mut self, s: &mut lua_State, first: usize, key: TValue) {
-        assert_eq!(self.capacity(), 1);
-        assert!(!self.node(0).live());
-        let count = TValue::integer(self.asize() as i64);
-        // For this new table the hash part has a single vacant home.
-        assert!(self.insert_short_home(s.alloc, key, count));
-        s.heap.barrier(key);
-        for i in (0..self.asize()).rev() {
-            let v = s.slot(first + i);
-            if v.tt != LUA_TNIL {
-                self.array_put(i, v);
-                if v.gc_object().is_some() {
-                    self.remember(s.alloc, TValue::NIL, v);
-                    s.heap.barrier(v);
-                }
-            }
-        }
-    }
 
     #[inline]
     pub(super) fn resize_array(&mut self, alloc: Allocator, n: usize) -> Option<()> {
@@ -1190,6 +1169,34 @@ impl lua_State {
     pub fn luaH_new(&mut self, narr: usize, nrec: usize) -> Option<TValue> {
         self.create_table::<false>(narr, nrec)
     }
+    /// luaH_new followed by a rooted luaH_resize. The caller reserves a
+    /// result slot and chooses the GC checkpoint after initialization.
+    pub(crate) fn push_table(&mut self, array: usize, records: usize) -> Option<()> {
+        let v = self.create_table::<true>(0, 0)?;
+        self.push(v);
+        if array == 0 && records == 0 {
+            return Some(());
+        }
+        let hash = if records == 0 {
+            0
+        } else {
+            records.checked_next_power_of_two()?
+        };
+        let plan = Growth { array, hash };
+        let mut staged = Table::empty();
+        let resized = self.try_alloc(|s| {
+            let table = s.slot(s.top - 1).table()?;
+            // SAFETY: the just-pushed table is live and not yet exposed.
+            // grow borrows it only for this attempt. Emergency collection
+            // between attempts leaves the empty staging hash privately owned.
+            unsafe { (*table).grow(s.alloc, plan, &mut staged) }
+        });
+        if resized.is_none() {
+            staged.release_hash(self.alloc);
+        }
+        resized
+    }
+
     // Before the final link, this table is detached and contains no live
     // Lua references. Retry only the failed block, not the whole operation.
     #[inline]

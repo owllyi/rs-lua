@@ -388,18 +388,6 @@ impl lua_State {
         self.lookup_short(luaS_hash(bytes, self.seed), bytes)
     }
 
-    pub(crate) fn cached_string(&mut self, bytes: &[u8]) -> Option<TValue> {
-        if bytes.len() > MAXSHORTLEN || self.gc_due() {
-            return None;
-        }
-        // Byte scanners repeatedly slice one character. Keep the GC
-        // checkpoint above and use a fixed-length hash for these hits.
-        if let [byte] = bytes {
-            return self.interned_literal(&[*byte]);
-        }
-        self.lookup_short(luaS_hash(bytes, self.seed), bytes)
-    }
-
     fn new_string<const RECOVER: bool>(&mut self, bytes: &[u8]) -> Option<TValue> {
         let short = bytes.len() <= MAXSHORTLEN;
         let hash = if short {

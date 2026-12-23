@@ -14,10 +14,9 @@ use std::ffi::{c_int, c_void};
 unsafe extern "C" fn rs_createtable(l: *mut lua_State, narr: c_int, nrec: c_int) -> c_int {
     let l = crate::core::active::resolve(l);
     let s = unsafe { &mut *l };
-    let Some(v) = s.create_table::<true>(narr as usize, nrec as usize) else {
+    if s.push_table(narr as usize, nrec as usize).is_none() {
         return oom(s);
-    };
-    s.push(v);
+    }
     s.luaC_checkGC();
     0
 }

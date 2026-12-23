@@ -584,31 +584,34 @@ unsafe fn run(
                     unsafe { (*l).calls.ci().set_pc(pc) };
                     continue 'frame;
                 }
-                OP_VARARG | OP_GETVARG => {
+                OP_VARARG => {
                     savestate!();
-                    let flags = unsafe { (*p).flags };
-                    let first = s.calls.frame().func() + 1 + unsafe { (*p).params as usize };
-                    let n = base.saturating_sub(first + 1);
-                    if op == OP_GETVARG {
-                        if flags & PF_VAHID == 0 {
-                            return Err(bad(s));
-                        }
-                        let key = reg!(c);
-                        let v = luaT_getvararg(s, first, n, key);
-                        s.put(a, v)
-                    } else {
-                        if c > 0 && a + c - 1 > limit {
-                            return Err(bad(s));
-                        }
-                        let table = if k && flags & PF_VATAB != 0 {
-                            Some(reg!(b))
-                        } else if !k && flags & PF_VAHID != 0 {
-                            None
-                        } else {
-                            return Err(bad(s));
-                        };
-                        luaT_getvarargs(s, first, n, a, c, table)?
+                    if c > 0 && a + c - 1 > limit {
+                        return Err(bad(s));
                     }
+                    // SAFETY: the active closure roots the immutable prototype.
+                    let (flags, params) = unsafe { ((*p).flags, (*p).params as usize) };
+                    let first = ci.func() + 1 + params;
+                    let (n, table) = if k && flags & PF_VATAB != 0 {
+                        (0, Some(reg!(b)))
+                    } else if !k && flags & PF_VAHID != 0 {
+                        (base.checked_sub(first + 1).ok_or_else(|| bad(s))?, None)
+                    } else {
+                        return Err(bad(s));
+                    };
+                    luaT_getvarargs(s, first, n, a, c, table)?
+                }
+                OP_GETVARG => {
+                    // SAFETY: read immutable metadata from the rooted closure.
+                    // Hidden arguments use only stack offsets, without a call.
+                    let (flags, params) = unsafe { ((*p).flags, (*p).params as usize) };
+                    if flags & PF_VAHID == 0 {
+                        return Err(badpc(s));
+                    }
+                    let first = ci.func() + 1 + params;
+                    let n = base.checked_sub(first + 1).ok_or_else(|| badpc(s))?;
+                    let key = reg!(c);
+                    write!(luaT_getvararg(s, first, n, key))
                 }
                 OP_ERRNNIL => {
                     savestate!();

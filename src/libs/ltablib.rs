@@ -5,8 +5,8 @@ use crate::{
         lapi::{number_string, type_name},
         lstate::lua_State,
         ltm::{
-            TM_INDEX, TM_LEN, TM_NEWINDEX, createvarargtab, luaT_callTM, luaV_equalobj, luaV_get,
-            luaV_objlen, luaV_order, luaV_set_mode,
+            TM_INDEX, TM_LEN, TM_NEWINDEX, luaT_callTM, luaV_equalobj, luaV_get, luaV_objlen,
+            luaV_order, luaV_set_mode,
         },
         lvm::runtime::memory,
     },
@@ -115,10 +115,8 @@ impl Call {
             return Err(error(self.state(), b"table overflow"));
         }
         let s = self.state();
-        let t = s
-            .create_table::<true>(array as usize, hash as usize)
+        s.push_table(array as usize, hash as usize)
             .ok_or_else(|| memory(s))?;
-        s.push(t);
         s.luaC_checkGC();
         Ok(1)
     }
@@ -197,9 +195,25 @@ impl Call {
     fn pack(&mut self) -> Lua<c_int> {
         let s = self.state();
         let n = s.top - s.base;
-        let value = createvarargtab(s, s.base, n).ok_or_else(|| memory(s))?;
-        s.push(value);
+        // ltablib.c tpack uses the API table constructor, then inserts
+        // the table before the arguments and consumes them from the top.
+        s.push_table(n, 1).ok_or_else(|| memory(s))?;
         s.luaC_checkGC();
+        let table = s.slot(s.top - 1);
+        for i in (s.base..s.top - 1).rev() {
+            s.put(i + 1, s.slot(i));
+        }
+        s.put(s.base, table);
+        for i in (1..=n).rev() {
+            self.put(1, i as i64)?;
+        }
+        let s = self.state();
+        s.push(TValue::integer(n as i64));
+        let key = s.api_string(b"n").ok_or_else(|| memory(s))?;
+        // SAFETY: both operands are rooted. No stack borrow crosses the
+        // assignment, which uses the library's ordinary setfield path.
+        unsafe { luaV_set_mode::<true>(self.0, self.arg(1), key, self.arg(-1))? };
+        self.state().top -= 1;
         Ok(1)
     }
 

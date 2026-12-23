@@ -10,22 +10,18 @@ use std::ffi::c_int;
 pub const PF_VAHID: u8 = 1;
 pub const PF_VATAB: u8 = 2;
 
-/// Materialized varargs retain nil holes via their independent 'n' field.
-/// Keep the new table on the stack while interning its count field.
-/// Neither table nor stack slot addresses survive a recovery attempt.
-pub(crate) fn createvarargtab(s: &mut lua_State, first: usize, n: usize) -> Option<TValue> {
-    let value = s.create_table::<true>(n, 1)?;
-    // Cache hits never allocate. Root the new table before a miss can
-    // trigger emergency collection and retry.
-    let key = s.cached_string(b"n").or_else(|| {
-        s.push(value);
-        let key = s.api_string(b"n");
-        s.top -= 1;
-        key
-    })?;
-    let t = unsafe { &mut *value.table()? };
-    t.init_varargs(s, first, key);
-    Some(value)
+// Lua 5.5.1 ltm.c createvarargtab. The new table is rooted before
+// resizing or interning "n". Preserve nil holes and the original order.
+fn createvarargtab(s: &mut lua_State, first: usize, n: usize) -> Result<(), c_int> {
+    s.push_table(n, 1).ok_or_else(|| memory(s))?;
+    let key = s.api_string(b"n").ok_or_else(|| memory(s))?;
+    let t = s.slot(s.top - 1).table().ok_or_else(|| bad(s))?;
+    raw_put(s, t, key, TValue::integer(n as i64))?;
+    for i in 0..n {
+        raw_put(s, t, TValue::integer(i as i64 + 1), s.slot(first + i))?;
+    }
+    s.luaC_checkGC();
+    Ok(())
 }
 
 /// Frame setup may collect while creating a named vararg table, or
@@ -63,10 +59,8 @@ pub(super) fn luaT_adjustvarargs(
         if p.flags & PF_VAHID != 0 {
             return Err(bad(s));
         }
-        let table = createvarargtab(s, first, n).ok_or_else(|| memory(s))?;
-        s.push(table);
-        s.put(first, table);
-        s.luaC_checkGC();
+        createvarargtab(s, first, n)?;
+        s.put(first, s.slot(s.top - 1));
         func + 1
     } else {
         // buildhiddenargs in ltm.c. The real function slot is kept in
@@ -89,10 +83,12 @@ pub fn luaT_getvararg(s: &lua_State, first: usize, n: usize, key: TValue) -> TVa
     if key.number().is_some()
         && let Some(i) = key.to_integer()
         && i > 0
-        && i as usize <= n
+        && i <= n as i64
     {
         return s.slot(first + i as usize - 1);
     }
+    // SAFETY: the key comes from a live register. No GC or callback
+    // occurs during this byte comparison.
     if let Some(p) = key.string()
         && unsafe { string_view(p).as_bytes() == b"n" }
     {
@@ -110,15 +106,17 @@ pub fn luaT_getvarargs(
     table: Option<TValue>,
 ) -> Result<(), c_int> {
     let (tab, n) = if let Some(v) = table {
+        let key = s.api_string(b"n").ok_or_else(|| memory(s))?;
         let t = v.table().ok_or_else(|| bad(s))?;
-        let key = s.luaS_newlstr(b"n").ok_or_else(|| memory(s))?;
-        let Some(n) = unsafe { (*t).luaH_get(key) }
+        // SAFETY: the table is rooted in the published register window.
+        // "n" is interned and the short lookup cannot reenter the VM.
+        let Some(n) = unsafe { (*t).luaH_getshort(key) }
             .as_integer()
             .filter(|&v| (0..=i32::MAX as i64 / 2).contains(&v))
         else {
             return Err(error(s, b"vararg table has no proper 'n'"));
         };
-        (Some(t), n as usize)
+        (Some(v), n as usize)
     } else {
         (None, hidden)
     };
@@ -127,16 +125,20 @@ pub fn luaT_getvarargs(
         s.check_stack(n)?;
         s.top = dest + n;
     }
-    for i in 0..wanted {
-        let v = if i >= n {
-            TValue::NIL
-        } else if let Some(t) = tab {
-            unsafe { (*t).luaH_getint(i as i64 + 1) }
-        } else {
-            s.slot(first + i)
-        };
-        s.put(dest + i, v)
+    let used = n.min(wanted);
+    if let Some(v) = tab {
+        let t = v.table().ok_or_else(|| bad(s))?;
+        for i in 0..used {
+            // SAFETY: growth has completed. Neither the table read nor the
+            // slot write can trigger collection or invalidate this table.
+            s.put(dest + i, unsafe { (*t).luaH_getint(i as i64 + 1) });
+        }
+    } else {
+        for i in 0..used {
+            s.put(dest + i, s.slot(first + i));
+        }
     }
+    s.clear_slots(dest + used, dest + wanted);
     Ok(())
 }
 use super::{ldo::luaD_call, lhooks::Operand};
