@@ -82,7 +82,7 @@ pub(super) unsafe fn build(
     // lastlevel returns the greatest visible zero-based level. The
     // sentinel at depth zero contributes no entry, even on an idle thread.
     // SAFETY: the source thread is rooted by the caller for this walk.
-    let last = unsafe { (*from).calls.len() } as c_int - 1;
+    let last = unsafe { (*from).frame_count() } as c_int - 1;
     let skip_at = level.saturating_add(FIRST);
     let truncate = last.saturating_sub(level) > FIRST + LAST;
     while let Some(mut ar) = lua_Debug::at(unsafe { &mut *from }, level) {

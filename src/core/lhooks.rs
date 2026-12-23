@@ -305,3 +305,6 @@ pub(super) unsafe fn traceexec(
         Ok(1)
     }
 }
+
+mod inspect;
+pub(crate) use inspect::{get_local, set_local};

@@ -486,13 +486,13 @@ fn argument_with_reason(
     let mut location = Text::new(s);
     location.location(s, 1);
     let mut text = Text::new(s);
-    let frame = s.calls.frame();
-    if frame.base() == 0 {
+
+    if !s.running() {
         text.add(b"bad argument #");
         text.integer(arg);
     } else {
         let active = s.active_name();
-        let extra = c_int::from(frame.extraargs);
+        let extra = c_int::from(s.extra_args());
         let is_extra = arg <= extra;
         let method = !is_extra && active.is_some_and(|(kind, _)| kind == c"method");
         if !is_extra {
@@ -513,7 +513,7 @@ fn argument_with_reason(
         if let Some((_, name)) = active {
             text.add(name.to_bytes());
         } else {
-            let function = s.slot(frame.base() - 1);
+            let function = s.slot(s.base_index() - 1);
             // SAFETY: the current frame roots the function. Pass a fresh
             // reborrow and retain no stack references across registry lookup.
             match unsafe { loaded_name(s, function, &mut text, b"") } {
