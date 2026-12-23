@@ -783,9 +783,6 @@ mod pattern {
 
     // Search within a borrowed byte slice, including embedded zeroes.
     fn locate(bytes: &[u8], byte: u8) -> Option<usize> {
-        if bytes.len() < 16 {
-            return bytes.iter().position(|&b| b == byte);
-        }
         use std::ffi::c_void;
         unsafe extern "C" {
             fn memchr(ptr: *const c_void, ch: c_int, len: usize) -> *mut c_void;
@@ -800,9 +797,8 @@ mod pattern {
         let Some(&first) = pat.first() else {
             return Some(0);
         };
-        if pat.len() == 1 {
-            return locate(rest, first);
-        }
+        // lstrlib.c lmemfind uses the same first-byte probe and suffix
+        // comparison for every nonempty needle, including a one-byte one.
         let last = rest.len().checked_sub(pat.len())?;
         let mut i = 0;
         while i <= last {

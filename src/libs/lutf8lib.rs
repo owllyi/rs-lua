@@ -237,13 +237,6 @@ fn utfchar(s: &mut lua_State) -> Results {
     result
 }
 
-#[inline]
-fn starts_in(block: [u8; 8]) -> i64 {
-    let word = u64::from_ne_bytes(block);
-    let starts = (!word | (word << 1)) & 0x8080_8080_8080_8080;
-    i64::from(starts.count_ones())
-}
-
 fn offset(s: &mut lua_State, bytes: &[u8]) -> Results {
     let mut n = integer(s, 2)?;
     let default = if n >= 0 { 1 } else { bytes.len() + 1 };
@@ -259,13 +252,7 @@ fn offset(s: &mut lua_State, bytes: &[u8]) -> Results {
     } else if is_cont_at(bytes, pos) {
         return Err(Failure::Message(CONTINUATION));
     } else if n < 0 {
-        // Walk complete words backwards, leaving the target and byte
-        // zero to the scalar loop (including malformed leading bytes).
-        while n < -8 && pos > 8 {
-            let block = bytes[pos - 8..pos].try_into().unwrap();
-            n += starts_in(block);
-            pos -= 8;
-        }
+        // lutf8lib.c byteoffset walks boundaries without decoding.
         while n < 0 && pos > 0 {
             pos -= 1;
             while pos > 0 && is_cont_at(bytes, pos) {
@@ -275,23 +262,12 @@ fn offset(s: &mut lua_State, bytes: &[u8]) -> Results {
         }
     } else {
         n -= 1;
-        // Skip full words for distant positions. Each byte whose high
-        // bits differ from 10 contributes a start, in either byte order.
-        if n > 8 && pos < bytes.len() {
-            for &block in bytes[pos + 1..].as_chunks::<8>().0 {
-                let count = starts_in(block);
-                if count >= n {
-                    break;
-                }
-                n -= count;
-                pos += 8;
-            }
-        }
-        // Count boundaries as we scan. The position past the final byte
-        // is also a valid boundary, even for a truncated sequence.
         while n > 0 && pos < bytes.len() {
             pos += 1;
-            n -= i64::from(!is_cont_at(bytes, pos));
+            while is_cont_at(bytes, pos) {
+                pos += 1;
+            }
+            n -= 1;
         }
     }
     if n != 0 {
