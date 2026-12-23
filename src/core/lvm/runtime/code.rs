@@ -77,6 +77,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn previous_matches_slice_lookup_and_does_not_move_pc() {
+        let storage: [Instruction; 9] = std::array::from_fn(|i| Instruction(i as u32));
+        for start in 0..=storage.len() {
+            for end in start..=storage.len() {
+                let words = &storage[start..end];
+                for pos in 0..=words.len() {
+                    let pc = words[pos..].as_ptr();
+                    let mut code = Code::resume(words, pc).unwrap();
+                    for distance in (0..=10).chain([usize::MAX]) {
+                        let expected = pos.checked_sub(distance).and_then(|i| words.get(i));
+                        assert_eq!(code.previous(distance).map(|i| i.0), expected.map(|i| i.0));
+                        assert_eq!(code.next_address(), pc);
+                    }
+                    assert_eq!(code.fetch().map(|i| i.0), words.get(pos).map(|i| i.0));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn relative_jump_preserves_pc_on_failure_and_accepts_one_past_end() {
         let words = [Instruction(0); 8];
         for start in 0..=words.len() {
