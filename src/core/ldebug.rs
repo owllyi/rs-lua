@@ -214,10 +214,32 @@ unsafe fn typename(l: &lua_State, v: TValue) -> &[u8] {
             && let Some(key) = l.existing_short_key(b"__name")
             && let Some(name) = (*mt).luaH_getshort(key).string_view()
         {
-            return name.as_bytes().split(|&b| b == 0).next().unwrap_or_default();
+            return name
+                .as_bytes()
+                .split(|&b| b == 0)
+                .next()
+                .unwrap_or_default();
         }
     }
     super::lapi::type_name((v.tt & 15).into()).to_bytes()
+}
+pub(super) unsafe fn integer_error(l: *mut lua_State, v: TValue) -> i32 {
+    unsafe {
+        if let Some((kind, name)) = (*l).operand_name(b"integer conversion", v) {
+            report(
+                l,
+                &[
+                    b"number (",
+                    kind.to_bytes(),
+                    b" '",
+                    name.to_bytes(),
+                    b"') has no integer representation",
+                ],
+            )
+        } else {
+            run_error(l, b"number has no integer representation")
+        }
+    }
 }
 pub(super) unsafe fn type_error(l: *mut lua_State, v: TValue, op: &[u8]) -> i32 {
     unsafe {

@@ -488,7 +488,10 @@ impl lua_State {
                         if left >= self.top_index() {
                             return None;
                         }
-                        if self.slot(left).number().is_none() {
+                        if self.slot(left).number().is_none()
+                            || (operation == b"integer conversion"
+                                && crate::core::lobject::tointegerns(self.slot(left)).is_none())
+                        {
                             i.a()
                         } else {
                             i.b()

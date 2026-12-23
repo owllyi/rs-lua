@@ -282,10 +282,12 @@ pub(crate) unsafe fn luaT_trybinTM(
         }
         let bit = matches!(event, 13..=17 | 19);
         if bit && x.number().is_some() && y.number().is_some() {
-            return Err(ldebug::run_error(
-                l,
-                b"number has no integer representation",
-            ));
+            let bad = if super::lobject::tointegerns(x).is_none() {
+                x
+            } else {
+                y
+            };
+            return Err(ldebug::integer_error(l, bad));
         }
         let bad = if x.number().is_none() { x } else { y };
         Err(ldebug::type_error(
