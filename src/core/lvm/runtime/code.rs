@@ -3,45 +3,65 @@
 // resumption recover the bounds from the currently rooted prototype.
 use crate::defs::lopcodes::{Instruction, OP_EXTRAARG};
 
-pub(super) struct Code<'a>(std::slice::Iter<'a, Instruction>);
+pub(super) struct Code<'a> {
+    pc: *const Instruction,
+    end: *const Instruction,
+    allocation: std::marker::PhantomData<&'a [Instruction]>,
+}
 
 impl<'a> Code<'a> {
     #[inline]
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
-        let bytes = pc.addr().checked_sub(words.as_ptr().addr())?;
-        if !bytes.is_multiple_of(size_of::<Instruction>()) {
+        let range = words.as_ptr_range();
+        if pc < range.start || pc > range.end || !pc.is_aligned() {
             return None;
         }
-        words
-            .get(bytes / size_of::<Instruction>()..)
-            .map(|rest| Self(rest.iter()))
+        Some(Self {
+            pc: range.start.with_addr(pc.addr()),
+            end: range.end,
+            allocation: std::marker::PhantomData,
+        })
     }
 
     #[inline]
     pub fn next_address(&self) -> *const Instruction {
-        self.0.as_slice().as_ptr()
+        self.pc
     }
 
     #[inline]
     pub fn has_next(&self) -> bool {
-        self.0.len() != 0
+        self.pc != self.end
     }
 
     #[inline]
     pub fn fetch(&mut self) -> Option<Instruction> {
-        self.0.next().copied()
+        if !self.has_next() {
+            return None;
+        }
+        // SAFETY: resume and jump derive both pointers from one live
+        // immutable slice. Only a non-end PC can be read and incremented.
+        unsafe {
+            let i = self.pc.read();
+            self.pc = self.pc.add(1);
+            Some(i)
+        }
     }
 
     #[inline]
     pub fn position(&self, words: &[Instruction]) -> Option<usize> {
-        let at = words.len().checked_sub(self.0.len())?;
-        (words[at..].as_ptr() == self.next_address()).then_some(at)
+        let range = words.as_ptr_range();
+        if self.end != range.end || self.pc < range.start {
+            return None;
+        }
+        Some((self.pc.addr() - range.start.addr()) / size_of::<Instruction>())
     }
 
     #[inline]
     pub fn jump(&mut self, words: &'a [Instruction], delta: isize) -> Option<usize> {
         let target = self.position(words)?.checked_add_signed(delta)?;
-        self.0 = words.get(target..)?.iter();
+        let rest = words.get(target..)?;
+        self.pc = rest.as_ptr();
+        self.end = words.as_ptr_range().end;
         Some(target)
     }
 

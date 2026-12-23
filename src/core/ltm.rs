@@ -105,25 +105,23 @@ pub(crate) unsafe fn luaT_callTM(
     }
 }
 
-// Like LUA_VNOTABLE versus an absent table key in lvm.h. This token
-// expires before any callback. It never points into the node array.
+// A failed probe only transports the kind of miss. Like lvm.h, never
+// carry a reference to the table, slot or metadata through publication.
 pub(super) enum Miss {
     NonTable,
-    Table(*mut super::ltable::Table),
+    Table,
 }
 
-// The opcode chooses the key representation. The caller supplies live
-// values. The probe cannot allocate or retain a borrow into a stack slot.
 #[inline(always)]
 unsafe fn probe(
     obj: TValue,
     get: impl FnOnce(&super::ltable::Table) -> TValue,
 ) -> Result<TValue, Miss> {
     let table = obj.table().ok_or(Miss::NonTable)?;
-    // SAFETY: private callers perform only a non-reentrant lookup.
+    // SAFETY: the live table is read with no allocation or user call.
     let v = get(unsafe { &*table });
     if v.tt == LUA_TNIL {
-        Err(Miss::Table(table))
+        Err(Miss::Table)
     } else {
         Ok(v)
     }
@@ -131,7 +129,11 @@ unsafe fn probe(
 
 #[inline]
 pub(super) unsafe fn luaV_fastget(obj: TValue, key: TValue) -> Result<TValue, Miss> {
-    unsafe { probe(obj, |t| t.luaH_get(key)) }
+    if let Some(k) = key.as_integer() {
+        unsafe { integer(obj, k) }
+    } else {
+        unsafe { probe(obj, |t| t.luaH_get(key)) }
+    }
 }
 
 #[inline]
@@ -177,7 +179,8 @@ pub(super) unsafe fn luaV_finishget(
                     }
                     method
                 }
-                Miss::Table(t) => {
+                Miss::Table => {
+                    let t = obj.table().ok_or(LUA_ERRRUN)?;
                     let mt = (*t).metatable;
                     if mt.is_null() {
                         return Ok(TValue::NIL);

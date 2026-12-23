@@ -81,7 +81,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                 // Poll once per instruction. Claim an observed interrupt
                 // before tracing, even if both events arrived together.
                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
-                if (trap | i32::from(pending)) != 0 {
+                if pending || trap != 0 {
                     trap = poll(l, ci, code.next_address(), pending, trap, code.has_next())?;
                     debug_assert_eq!((*l).ci, ci);
                     base = (*ci).func.ptr.add(1);
