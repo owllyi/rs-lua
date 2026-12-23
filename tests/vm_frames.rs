@@ -40,3 +40,8 @@ fn resumed_comparison_fetches_a_taken_jump_once() -> Result<()> {
 fn hidden_and_materialized_varargs_keep_nil_holes_and_object_identity() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_varargs.lua"))
 }
+
+#[test]
+fn open_lists_preserve_hash_keys_and_extended_batch_offsets() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_lists.lua"))
+}
