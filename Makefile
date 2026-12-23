@@ -842,7 +842,7 @@ official-layout: check-stacklevel
 
 .PHONY: official-api-full
 official-api-full:
-	$(CARGO) build --locked --lib --no-default-features --features api-probe --target-dir target/api-probe
+	RS_LUA_LTESTS_STACK=1 $(CARGO) build --locked --lib --no-default-features --features api-probe --target-dir target/api-probe
 	python3 -B tools/official_api.py "$(LUA_SRC)" "$(LUA_TESTS)" --whole-api target/api-probe/debug/librs_lua.a --counts
 	$(CC) $(HOST_FLAGS) tests/c/checkmemory.c target/api-probe/debug/librs_lua.a $(LDLIBS) -o target/api-probe/checkmemory
 	target/api-probe/checkmemory

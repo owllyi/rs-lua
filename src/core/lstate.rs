@@ -195,7 +195,15 @@ use super::lfunc::UpVal;
 use crate::defs::lobject::GCObject;
 use std::ffi::c_void;
 pub(super) const EXTRA_STACK: usize = 5;
-pub(crate) const LUAI_MAXSTACK: usize = 1_000_000;
+// ltests.h uses a smaller stack for the private API suite. Only its
+// dedicated probe build opts in. Public ABI indices stay unchanged.
+pub(crate) const LUAI_MAXSTACK: usize = if cfg!(feature = "api-probe")
+    && option_env!("RS_LUA_LTESTS_STACK").is_some()
+{
+    68_000
+} else {
+    1_000_000
+};
 pub(super) const ERRORSTACKSIZE: usize = LUAI_MAXSTACK + 200;
 
 // Prefix follows lstate.h. All embedded links are constructed in place.
