@@ -15,6 +15,7 @@ PROBES = {
     "unproved_transfer": ("E0133", "fn transfer(mut c: Code<'_>) { c.transfer(&[], 1); }"),
     "unproved_fetch": ("E0133", "fn unproved_fetch(mut c: Code<'_>) { let _ = c.fetch_present(&[]); }"),
     "forged_return": ("E0603", "fn forged_return() { let _ = ldo::Returned(None); }"),
+    "replayed_install": ("E0382", "fn replay(i: ldo::Installed) { i.into_frame(); i.into_frame(); }"),
     "forged_install": ("E0603", "fn forged_install() { let _ = ldo::Installed(std::ptr::null_mut(), std::ptr::null_mut()); }"),
 }
 

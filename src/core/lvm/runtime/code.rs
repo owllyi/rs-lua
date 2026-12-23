@@ -274,6 +274,18 @@ mod tests {
     }
 
     #[test]
+    fn first_word_is_not_a_resumed_or_one_past_pc() {
+        let words = [Instruction(17), Instruction(31)];
+        assert!(Code::first(&[]).is_none());
+        let mut fresh = Code::first(&words).unwrap();
+        assert_eq!(fresh.save(), SavedPc::start(&words));
+        assert_eq!(fresh.fetch(&words).unwrap().0, 17);
+        let mut resumed = Code::enter(&words, fresh.save()).unwrap();
+        assert_eq!(resumed.fetch(&words).unwrap().0, 31);
+        assert!(Code::enter(&words, resumed.save()).is_none());
+    }
+
+    #[test]
     fn executable_and_companion_cursors_cannot_overrun_the_program() {
         assert_eq!(size_of::<Code<'_>>(), size_of::<usize>());
         let storage = [Instruction(OP_EXTRAARG as u32); 8];

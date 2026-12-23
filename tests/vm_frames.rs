@@ -123,3 +123,8 @@ fn tail_calls_preserve_result_arity_and_yielded_arguments() -> Result<()> {
 fn suspended_lookup_commits_once_before_hook_rewrites_the_dynamic_call() -> Result<()> {
     Lua::new()?.exec(include_str!("v6_chain_events.lua"))
 }
+
+#[test]
+fn installation_and_resume_retain_the_exact_closure_after_reentry() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_activation.lua"))
+}

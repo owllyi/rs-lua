@@ -15,7 +15,7 @@ compare() {
     cmp "$work/ref.out" "$work/rs.out"
     printf 'PASS %s\n' "$1"
 }
-for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_debug_reread vm_nested_debug \
+for test in vm_activation vm_frame_lifetime vm_open_upvalues vm_reentry vm_debug_reread vm_nested_debug \
     vm_iteration vm_return vm_compare vm_varargs vm_lists vm_fetch vm_values vm_loadkx \
     vm_arith vm_tables vm_control vm_close_boundary vm_tail_results vm_arith_matrix vm_control_matrix
 do
