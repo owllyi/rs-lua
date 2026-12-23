@@ -82,8 +82,9 @@ pub(super) unsafe fn luaD_reallocstack(
 }
 
 use super::lstate::{FrameState, LuaFrame, Transfer};
+use super::lvm::runtime::SavedPc;
 use super::{lhooks, lresume, ltm};
-use crate::defs::{lobject::TValue, lopcodes::Instruction};
+use crate::defs::lobject::TValue;
 use crate::ffi::lua::{LUA_ERRMEM, LUA_ERRRUN, LUA_MULTRET};
 
 pub(super) type VmResult<T> = Result<T, i32>;
@@ -218,7 +219,7 @@ pub(super) enum Call {
 
 #[derive(Clone, Copy)]
 struct Target {
-    pc: *const Instruction,
+    pc: SavedPc,
     slots: usize,
     fixed: usize,
 }
@@ -238,7 +239,7 @@ impl Target {
                         && p.code[0].op() == crate::defs::lopcodes::OP_VARARGPREP)
             );
             Some(Self {
-                pc: p.code.as_ptr(),
+                pc: SavedPc::start(&p.code),
                 slots: p.slots as usize,
                 fixed: p.params as usize,
             })

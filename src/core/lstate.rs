@@ -1,6 +1,7 @@
 // Lua 5.5.1 lstate.h and lstate.c. See upstream MIT notice.
 use super::lmem::Allocator;
-use crate::defs::{lobject::StackValue, lopcodes::Instruction};
+use super::lvm::runtime::SavedPc;
+use crate::defs::lobject::StackValue;
 use crate::ffi::lua::lua_KFunction;
 use std::{ffi::c_int, ptr::null_mut};
 
@@ -28,7 +29,7 @@ impl StkIdRel {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(super) struct LuaFrame {
-    pub savedpc: *const Instruction,
+    pub savedpc: SavedPc,
     pub trap: c_int,
     pub nextraargs: c_int,
 }

@@ -20,7 +20,7 @@ pub(super) unsafe fn tail(
     l: *mut lua_State,
     i: Instruction,
     slots: usize,
-    pc: *const Instruction,
+    pc: super::SavedPc,
 ) -> VmResult<Tail> {
     unsafe {
         let ci = (*l).ci;
@@ -58,7 +58,7 @@ pub(super) unsafe fn return_values(
     l: *mut lua_State,
     i: Instruction,
     slots: usize,
-    pc: *const Instruction,
+    pc: super::SavedPc,
 ) -> VmResult<()> {
     unsafe {
         let ci = (*l).ci;
@@ -98,7 +98,7 @@ pub(super) unsafe fn closure(
     l: *mut lua_State,
     cl: *mut LClosure,
     i: Instruction,
-    pc: *const Instruction,
+    pc: super::SavedPc,
 ) -> VmResult<()> {
     unsafe {
         let ci = (*l).ci;
@@ -128,7 +128,7 @@ pub(super) unsafe fn table(
     i: Instruction,
     slots: usize,
     extra: usize,
-    pc: *const Instruction,
+    pc: super::SavedPc,
 ) -> VmResult<()> {
     unsafe {
         let ci = (*l).ci;

@@ -3,6 +3,33 @@
 // resumption recover the bounds from the currently rooted prototype.
 use crate::defs::lopcodes::{Instruction, OP_EXTRAARG};
 
+/// A saved instruction boundary, never an arbitrary byte address. This
+/// token alone cannot authorize a dereference. Restore checks membership
+/// and re-derives provenance from the currently rooted code allocation.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::core) struct SavedPc(*const Instruction);
+
+impl SavedPc {
+    pub(in crate::core) fn start(words: &[Instruction]) -> Self {
+        Self(words.as_ptr())
+    }
+
+    pub(in crate::core) fn address(self) -> *const Instruction {
+        self.0
+    }
+
+    // Hook transitions preserve alignment, even for the one-past position.
+    // Range is checked by the caller and by restore before any read.
+    pub(in crate::core) fn after_hook(self) -> Self {
+        Self(self.0.wrapping_add(1))
+    }
+
+    pub(in crate::core) fn replay_hook(self) -> Self {
+        Self(self.0.wrapping_sub(1))
+    }
+}
+
 pub(super) struct Code<'a> {
     pc: *const Instruction,
     end: *const Instruction,
@@ -11,6 +38,27 @@ pub(super) struct Code<'a> {
 
 impl<'a> Code<'a> {
     #[inline]
+    pub fn restore(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
+        let start = words.as_ptr();
+        let offset = saved.0.addr().wrapping_sub(start.addr());
+        // Wrapping subtraction rejects addresses below start as well.
+        // A live slice spans at most isize::MAX bytes, with no wrap.
+        if offset > size_of_val(words) {
+            return None;
+        }
+        debug_assert!(saved.0.is_aligned());
+        Some(Self {
+            pc: start.with_addr(saved.0.addr()),
+            end: words.as_ptr_range().end,
+            allocation: std::marker::PhantomData,
+        })
+    }
+
+    pub fn save(&self) -> SavedPc {
+        SavedPc(self.pc)
+    }
+
+    #[cfg(test)]
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
         let range = words.as_ptr_range();
         if pc < range.start || pc > range.end || !pc.is_aligned() {
@@ -23,6 +71,7 @@ impl<'a> Code<'a> {
         })
     }
 
+    #[cfg(test)]
     #[inline]
     pub fn next_address(&self) -> *const Instruction {
         self.pc

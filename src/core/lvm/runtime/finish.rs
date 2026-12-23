@@ -16,7 +16,7 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
         let func = (*ci).func.ptr;
         let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
         let p = (*cl).prototype;
-        let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+        let mut code = Code::restore(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
         let inst = code.previous(&(*p).code, 1).ok_or(LUA_ERRRUN)?;
         let base = func.add(1);
         let top = (*l).top.ptr;
@@ -49,7 +49,7 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
                 let cond = (*top.sub(1)).get().truth();
                 (*l).top.ptr = top.sub(1);
                 if cond != (inst.0 & 0x8000 != 0) {
-                    (*ci).state.lua.savedpc = code.next_address()
+                    (*ci).state.lua.savedpc = code.save()
                 }
             }
             OP_CONCAT => {
@@ -70,7 +70,7 @@ pub(crate) unsafe fn luaV_finishOp(l: *mut lua_State) -> VmResult<()> {
                     (*l).top.ptr = base.add(a + n);
                 }
                 code.jump(&(*p).code, -1).ok_or(LUA_ERRRUN)?;
-                (*ci).state.lua.savedpc = code.next_address();
+                (*ci).state.lua.savedpc = code.save();
             }
             OP_TFORCALL | OP_CALL | OP_TAILCALL | OP_SETTABUP | OP_SETTABLE | OP_SETI
             | OP_SETFIELD => {}

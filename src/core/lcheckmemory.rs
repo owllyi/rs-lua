@@ -146,7 +146,7 @@ fn check(s: &lua_State) -> bool {
                         return false;
                     }
                     let code = (*pr).code.as_ptr_range();
-                    let saved = (*ci).state.lua.savedpc;
+                    let saved = (*ci).state.lua.savedpc.address();
                     if saved < code.start || saved > code.end {
                         return false;
                     }

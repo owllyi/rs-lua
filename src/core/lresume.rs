@@ -326,7 +326,7 @@ unsafe fn resume_body(l: *mut lua_State, n: usize) -> VmResult<()> {
                 return Err(LUA_ERRRUN);
             }
             // Only traceexec sets HOOKYIELD and does so after saving pc+1.
-            (*ci).state.lua.savedpc = (*ci).state.lua.savedpc.sub(1);
+            (*ci).state.lua.savedpc = (*ci).state.lua.savedpc.replay_hook();
             (*l).top.ptr = (*l).top.ptr.sub(n);
             runtime::luaV_execute(l)?;
         } else {

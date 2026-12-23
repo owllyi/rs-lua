@@ -111,8 +111,12 @@ unsafe fn proto(ci: *mut CallInfo) -> VmResult<*mut RuntimeProto> {
         Ok((*cl).prototype)
     }
 }
-pub(super) unsafe fn position(p: *mut RuntimeProto, pc: *const Instruction) -> VmResult<usize> {
+pub(super) unsafe fn position(
+    p: *mut RuntimeProto,
+    pc: super::lvm::runtime::SavedPc,
+) -> VmResult<usize> {
     unsafe {
+        let pc = pc.address();
         let range = (*p).code.as_ptr_range();
         if pc < range.start || pc > range.end || !pc.is_aligned() {
             return Err(LUA_ERRRUN);
@@ -189,7 +193,7 @@ pub(super) unsafe fn call_event(l: *mut lua_State, ci: *mut CallInfo) -> VmResul
         if position(p, pc)? >= (&(*p).code).len() {
             return Err(LUA_ERRRUN);
         }
-        (*ci).state.lua.savedpc = pc.add(1);
+        (*ci).state.lua.savedpc = pc.after_hook();
         let kind = if (*ci).status & CallInfo::TAIL != 0 {
             4
         } else {
@@ -236,7 +240,7 @@ pub(super) unsafe fn tracecall(l: *mut lua_State, ci: *mut CallInfo) -> VmResult
     unsafe {
         let p = proto(ci)?;
         (*ci).state.lua.trap = 1;
-        if (*ci).state.lua.savedpc == (*p).code.as_ptr() {
+        if (*ci).state.lua.savedpc.address() == (*p).code.as_ptr() {
             if (*p).flags & 3 != 0 {
                 return Ok(0);
             }
@@ -251,7 +255,7 @@ pub(super) unsafe fn tracecall(l: *mut lua_State, ci: *mut CallInfo) -> VmResult
 pub(super) unsafe fn traceexec(
     l: *mut lua_State,
     ci: *mut CallInfo,
-    pc: *const Instruction,
+    pc: super::lvm::runtime::SavedPc,
 ) -> VmResult<i32> {
     unsafe {
         let mask = (*l).hookmask as u8;
@@ -262,7 +266,7 @@ pub(super) unsafe fn traceexec(
         let p = proto(ci)?;
         let pos = position(p, pc)?;
         let i = *(&(*p).code).get(pos).ok_or(LUA_ERRRUN)?;
-        (*ci).state.lua.savedpc = pc.add(1);
+        (*ci).state.lua.savedpc = pc.after_hook();
         let mut count = false;
         if mask & MASKCOUNT != 0 {
             (*l).hookcount = (*l).hookcount.wrapping_sub(1);

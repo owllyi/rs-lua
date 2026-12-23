@@ -182,7 +182,7 @@ unsafe fn report(l: *mut lua_State, parts: &[&[u8]]) -> i32 {
             if let Some(src) = (*p).source.value().string_view() {
                 let id = chunk_id(src.as_bytes());
                 text.extend_from_slice(id.split(|&c| c == 0).next().unwrap_or_default());
-                let pc = (*ci).state.lua.savedpc;
+                let pc = (*ci).state.lua.savedpc.address();
                 let i =
                     pc.addr().saturating_sub((*p).code.as_ptr().addr()) / size_of::<Instruction>();
                 let line = super::lhooks::line_at(p, i.saturating_sub(1));
