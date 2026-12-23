@@ -955,7 +955,7 @@ check-base-frames: full
 	  target/base/rust >target/base/$$test.rs.out; \
 	  cmp target/base/$$test.c.out target/base/$$test.rs.out; \
 	done
-	set -eu; for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_nested_debug vm_iteration vm_return vm_compare vm_varargs vm_lists vm_fetch vm_values vm_loadkx vm_arith vm_tables vm_control; do \
+	set -eu; for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_nested_debug vm_iteration vm_return vm_compare vm_varargs vm_lists vm_fetch vm_values vm_loadkx vm_arith vm_tables vm_control vm_close_boundary; do \
 	  "$(LUA_SRC)/lua" -E tests/$$test.lua; \
 	  target/release/lua -E tests/$$test.lua; \
 	done

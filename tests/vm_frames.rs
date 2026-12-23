@@ -70,3 +70,8 @@ fn table_forwarding_checks_the_last_target_and_preserves_self_on_yield() -> Resu
 fn numeric_bounds_immediate_order_and_generic_close() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_control.lua"))
 }
+
+#[test]
+fn close_errors_unwind_before_the_next_method_and_preserve_identity() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_close_boundary.lua"))
+}
