@@ -42,10 +42,10 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             }
             let mut base = (*ci).func.ptr.add(1);
             let slots = usize::from((*p).slots);
-            check(
-                base <= (*l).stack_last.ptr
-                    && slots <= (*l).stack_last.ptr.offset_from_unsigned(base),
-            )?;
+            // The active function slot and stack_last belong to the same
+            // stack allocation, refreshed after tracecall. A negative gap
+            // rejects a base in the emergency reserve. Slots is a byte.
+            check((*l).stack_last.ptr.offset_from(base) >= slots as isize)?;
             loop {
                 // Poll once per instruction. Claim an observed interrupt
                 // before tracing, even if both events arrived together.
