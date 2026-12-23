@@ -23,7 +23,7 @@ impl Drop for Unlink {
 /// The VM must outlive f. A callback must catch C jumps inside its C
 /// boundary. Suspension transfers all persistent values to VM storage
 /// before returning, and never stores an Entry pointer in a continuation.
-pub(super) unsafe fn scope<T>(
+pub(crate) unsafe fn scope<T>(
     thread: *mut lua_State,
     roots: &[TValue],
     f: impl FnOnce() -> T,
