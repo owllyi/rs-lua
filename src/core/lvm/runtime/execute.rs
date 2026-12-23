@@ -2,7 +2,7 @@ use super::super::validate;
 use super::{boundary, code::Code, numeric, window::Window};
 use crate::core::{
     ldebug,
-    ldo::{self, Call, VmResult},
+    ldo::{self, VmResult},
     lfunc::{LClosure, UpVal},
     lgc, lhooks,
     lobject::luaO_rawarith,
@@ -82,7 +82,8 @@ pub(in crate::core) unsafe fn luaV_execute(
             ($active:expr) => {{
                 // The closure was checked after the last possible allocation.
                 // Nothing between installation and this point may reenter.
-                let (ci, cl) = $active.into_frame();
+                let ci = $active.into_frame();
+                let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
                 let p = (*cl).prototype;
                 let code = Code::first(&(*p).code).ok_or(LUA_ERRRUN)?;
                 debug_assert_eq!((*ci).state.lua.savedpc, code.save());
@@ -437,12 +438,12 @@ pub(in crate::core) unsafe fn luaV_execute(
                         save!();
                         window.retire();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
-                            Call::Lua(active) => {
+                            Some(active) => {
                                 (ci, cl, code) = begin!(active);
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
-                            Call::Host(_) => refresh!(),
+                            None => refresh!(),
                         }
                     }
                     OP_TAILCALL => {
