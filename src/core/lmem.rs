@@ -9,7 +9,7 @@ pub(crate) struct AllocControl {
     pub ud: *mut c_void,
     pub live: usize,
     // The allocator handle is available even in raw table updates.
-    pub(super) remembered: std::cell::Cell<*mut crate::defs::lobject::GCObject>,
+    pub(super) universe: std::cell::Cell<*mut super::lstate::SharedState>,
 }
 #[derive(Clone, Copy)]
 pub(crate) struct Allocator(pub(super) *mut AllocControl);

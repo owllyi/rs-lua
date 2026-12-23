@@ -63,7 +63,7 @@ impl Node {
     }
 
     fn collectable_key(tag: u8) -> bool {
-        tag & 64 != 0 || tag & !DEAD == LUA_TTHREAD
+        tag & 64 != 0
     }
     fn live(self) -> bool {
         self.keytt != LUA_TNIL && self.keytt & DEAD == 0
@@ -75,11 +75,16 @@ const _: () = assert!(size_of::<Node>() == 24);
 /// Sparse and noninteger keys share a power-of-two chained map.
 #[repr(C)]
 pub(crate) struct Table {
-    gc: GCObject,
-    pub gray: *mut GCObject,
-    metatable: *mut Table,
+    next: *mut GCObject,
+    tt: u8,
+    marked: u8,
+    flags: Cell<u8>,
+    lsizenode: u8,
+    asize: u32,
     array: *mut Value,
     nodes: *mut Node,
+    pub(super) metatable: *mut Table,
+    pub gray: *mut GCObject,
 }
 
 // Valid only for the current non-allocating operation on this table.
@@ -162,11 +167,15 @@ impl TValue {
 impl Table {
     #[inline]
     fn asize(&self) -> usize {
-        self.gc.table_array_size() as usize
+        self.asize as usize
     }
     #[inline]
     fn capacity(&self) -> usize {
-        self.gc.table_hash_size()
+        if self.nodes.is_null() {
+            0
+        } else {
+            1usize << self.lsizenode
+        }
     }
     #[inline]
     pub(super) fn has_metatable(&self) -> bool {
@@ -185,7 +194,12 @@ impl Table {
     }
     fn empty() -> Self {
         Self {
-            gc: GCObject::new(LUA_TTABLE),
+            next: null_mut(),
+            tt: LUA_TTABLE,
+            marked: 0,
+            flags: Cell::new(0x3f),
+            lsizenode: 0,
+            asize: 0,
             gray: null_mut(),
             metatable: null_mut(),
             array: null_mut(),
@@ -280,7 +294,7 @@ impl Table {
             }
             self.array = values;
             hint.write((n / 2) as u32);
-            self.gc.set_table_array_size(n as u32);
+            self.asize = n as u32;
             for i in 0..self.capacity() {
                 let slot = self.nodes.add(i);
                 let node = *slot;
@@ -400,7 +414,7 @@ impl Table {
             const _: () = assert!(LUA_TNIL == 0);
             self.nodes.write_bytes(0, n);
         }
-        self.gc.set_table_hash_size(n);
+        self.lsizenode = n.ilog2() as u8;
     }
 
     #[inline]
@@ -539,16 +553,18 @@ impl Table {
             // before a slot is changed, and cannot invoke the collector.
             unsafe { &*self.metatable }
         };
-        mt.gc.index_absent(super::ltm::TM_NEWINDEX)
+        mt.flags.get() & 2 != 0
     }
 
     pub(super) fn index_method(&self, event: usize, name: TValue) -> Option<TValue> {
-        if self.gc.index_absent(event) {
+        if event <= 5 && self.flags.get() & (1 << event) != 0 {
             return None;
         }
         let method = self.luaH_getshort(name);
         if method.tt == LUA_TNIL {
-            self.gc.remember_index_miss(event);
+            if event <= 5 {
+                self.flags.set(self.flags.get() | (1 << event));
+            }
             None
         } else {
             Some(method)
@@ -584,13 +600,11 @@ impl Table {
                 // SAFETY: key is a rooted short string, distinct from this
                 // table. No collection or allocation occurs in this probe.
                 let child = unsafe { &*key.gc_object().unwrap() };
-                if self.gc.needs_back_barrier(child)
-                    || super::lgc::needs_remember(self.gc.age, child.age)
-                {
+                if super::lgc::needs_barrier(self.marked, child.marked) {
                     return SetResult::Miss;
                 }
                 if self.insert_key(alloc, key, value) {
-                    self.gc.invalidate_index_flags();
+                    self.flags.set(0);
                     count_vm!(ShortInsert);
                     SetResult::Inserted
                 } else {
@@ -705,7 +719,7 @@ impl Table {
                 alloc.resize(self.array.cast::<u8>(), Self::array_bytes(self.asize()), 0);
             }
             self.array = staged.array;
-            self.gc.set_table_array_size(plan.array as u32);
+            self.asize = plan.array as u32;
         } else {
             self.resize_array(alloc, plan.array)?;
         }
@@ -717,7 +731,7 @@ impl Table {
         }
         self.release_hash(alloc);
         self.nodes = staged.nodes;
-        self.gc.set_table_hash_size(staged.capacity());
+        self.lsizenode = staged.lsizenode;
         Some(())
     }
 
@@ -729,7 +743,7 @@ impl Table {
             }
             if RESET {
                 self.nodes = null_mut();
-                self.gc.set_table_hash_size(0);
+                self.lsizenode = 0;
             }
         }
     }
@@ -836,12 +850,12 @@ impl Table {
             }
             _ => {}
         }
-        self.gc.invalidate_index_flags();
+        self.flags.set(0);
         None
     }
 
     fn commit_new(&mut self, alloc: Allocator, k: TValue, v: TValue) {
-        self.gc.invalidate_index_flags();
+        self.flags.set(0);
         // A completed rehash resets the hint even when the array size
         // stays the same. A failed allocation leaves the old hint intact.
         if self.asize() != 0 {
@@ -1081,221 +1095,7 @@ struct Growth {
     hash: usize,
 }
 
-impl lua_State {
-    /// Only for a host write at its final destination. The table must be
-    /// live, with no outstanding borrows, and the caller must be at a GC-safe
-    /// point. Internal writers can hold unrooted values and use luaH_set.
-    pub(super) unsafe fn api_set(
-        &mut self,
-        table: *mut Table,
-        key: TValue,
-        value: TValue,
-    ) -> Option<()> {
-        let key = key.normalize_key();
-        // Clearing weak entries can change both density and the required
-        // hash size. Freeze the failed request, never a slot or table borrow.
-        if let Some(plan) = unsafe { (*table).assign(self.alloc, key, value) } {
-            // A weak __newindex chain can be the only path to this table.
-            // A field/global name also need not have a slot of its own.
-            let top = self.top;
-            self.push(unsafe { TValue::object(table.cast()) });
-            self.push(key);
-            self.push(value);
-            let mut staged = Table::empty();
-            let grown = self.try_alloc(|s| unsafe { (*table).grow(s.alloc, plan, &mut staged) });
-            self.top = top;
-            if grown.is_none() {
-                staged.release_hash(self.alloc);
-                return None;
-            }
-            // Weak cleanup can only remove entries. The reserved hash or
-            // array has space, and the write barriers must run after recovery.
-            unsafe {
-                (*table).commit_new(self.alloc, key, value);
-            }
-        }
-        Some(())
-    }
-
-    #[inline]
-    pub fn metatable(&self, v: TValue) -> TValue {
-        if let Some(t) = v.table() {
-            unsafe { (*t).metatable() }
-        } else if let Some(p) = v.userdata() {
-            unsafe { (*p).metatable() }
-        } else {
-            self.heap.metatables[(v.tt & 15) as usize]
-        }
-    }
-    pub fn set_metatable(&mut self, v: TValue, mt: TValue) {
-        if let Some(t) = v.table() {
-            debug_assert!(mt.tt == LUA_TNIL || mt.table().is_some());
-            unsafe { (*t).metatable = mt.table().unwrap_or(null_mut()) }
-        } else if let Some(p) = v.userdata() {
-            debug_assert!(mt.tt == LUA_TNIL || mt.table().is_some());
-            unsafe { (*p).metatable = mt.table().unwrap_or(null_mut()) }
-        } else {
-            self.heap.metatables[(v.tt & 15) as usize] = mt
-        }
-        if let Some(owner) = v
-            .gc_object()
-            .filter(|_| v.table().is_some() || v.userdata().is_some())
-        {
-            unsafe {
-                self.heap.forward_metatable(owner, mt);
-            }
-        }
-        self.heap.barrier(mt);
-        if (v.table().is_some() || v.userdata().is_some()) && self.luaT_gettmbyobj(v, 2).is_some() {
-            self.heap.register_finalizer(v);
-        }
-    }
-    pub fn luaH_new(&mut self, narr: usize, nrec: usize) -> Option<TValue> {
-        self.create_table::<false>(narr, nrec)
-    }
-    /// luaH_new followed by a rooted luaH_resize. The caller reserves a
-    /// result slot and chooses the GC checkpoint after initialization.
-    pub(crate) fn push_table(&mut self, array: usize, records: usize) -> Option<()> {
-        let v = self.create_table::<true>(0, 0)?;
-        self.push(v);
-        self.resize_new_table(self.top - 1, array, records)
-    }
-
-    pub(super) fn resize_new_table(
-        &mut self,
-        at: usize,
-        array: usize,
-        records: usize,
-    ) -> Option<()> {
-        if array == 0 && records == 0 {
-            return Some(());
-        }
-        let hash = if records == 0 {
-            0
-        } else {
-            records.checked_next_power_of_two()?
-        };
-        let table = self.slot(at).table()?;
-        // SAFETY: this is the rooted, still empty result of luaH_new.
-        if unsafe { (*table).asize() != 0 || (*table).capacity() != 0 } {
-            return None;
-        }
-        self.resize_constructor(at, Growth { array, hash })
-    }
-
-    // luaH_resize stages a replacement hash before growing the array,
-    // even if SETLIST keeps the same hash capacity. Only the failed
-    // allocation is retried. A failed array request frees the staged hash.
-    fn resize_constructor(&mut self, at: usize, plan: Growth) -> Option<()> {
-        let mut staged = Table::empty();
-        let resized = self.try_alloc(|s| {
-            let table = s.slot(at).table()?;
-            // SAFETY: at is live below top and the table is rooted for the
-            // entire attempt. No table borrow crosses an emergency collection.
-            unsafe { (*table).grow(s.alloc, plan, &mut staged) }
-        });
-        if resized.is_none() {
-            staged.release_hash(self.alloc);
-        }
-        resized
-    }
-
-    // lvm.c OP_SETLIST checks actual capacity. A hook can replace even
-    // a preallocated fixed-size constructor before this instruction.
-    pub(super) fn set_list(
-        &mut self,
-        at: usize,
-        offset: usize,
-        count: usize,
-    ) -> Result<(), std::ffi::c_int> {
-        use super::lvm::runtime::{bad, memory};
-        let last = offset.checked_add(count).ok_or_else(|| bad(self))?;
-        let t = self.slot(at).table().ok_or_else(|| bad(self))?;
-        // SAFETY: the VM checked the table register and live source range.
-        // Read lengths by value before a possibly collecting resize.
-        let (size, hash) = unsafe { ((*t).asize(), (*t).capacity()) };
-        if last > size {
-            self.resize_constructor(at, Growth { array: last, hash })
-                .ok_or_else(|| memory(self))?;
-        }
-        let t = self.slot(at).table().ok_or_else(|| bad(self))?;
-        // SAFETY: the source slots and table are live. The check above or
-        // a successful resize establishes offset + count <= asize. Neither
-        // writing an element nor either write barrier can reenter Lua.
-        for i in (1..=count).rev() {
-            let value = self.slot(at + i);
-            unsafe {
-                (*t).array_put(offset + i - 1, value);
-                self.alloc.remember_write(t.cast(), value);
-            }
-            self.heap.barrier(value);
-        }
-        Ok(())
-    }
-
-    // Before the final link, this table is detached and contains no live
-    // Lua references. Retry only the failed block, not the whole operation.
-    #[inline]
-    pub(crate) fn create_table<const RECOVER: bool>(
-        &mut self,
-        narr: usize,
-        nrec: usize,
-    ) -> Option<TValue> {
-        unsafe {
-            let new = |s: &mut Self| {
-                let p = s.alloc.new_block::<Table>(LUA_TTABLE);
-                (!p.is_null()).then_some(p)
-            };
-            let p = if RECOVER {
-                self.try_alloc(new)
-            } else {
-                new(self)
-            }?;
-            p.write(Table::empty());
-            let array = |s: &mut Self| (*p).resize_array(s.alloc, narr);
-            let hash =
-                |s: &mut Self| (*p).allocate_hash(s.alloc, nrec.checked_next_power_of_two()?);
-            // luaH_resize reserves the hash part before committing its array.
-            // Both still belong to the unpublished table until heap.link.
-            if (nrec > 0
-                && (if RECOVER {
-                    self.try_alloc(hash)
-                } else {
-                    hash(self)
-                })
-                .is_none())
-                || (narr > 0
-                    && (if RECOVER {
-                        self.try_alloc(array)
-                    } else {
-                        array(self)
-                    })
-                    .is_none())
-            {
-                Table::free(p, self.alloc);
-                return None;
-            }
-            Some(self.heap.link(p.cast()))
-        }
-    }
-    pub fn init_registry(&mut self, main: *mut Self) -> Option<()> {
-        let r = self.luaH_new(3, 0)?;
-        self.initialize_registry(r);
-        let globals = self.luaH_new(0, 0)?;
-        let table = unsafe { &mut *r.table()? };
-        table.luaH_set(self.alloc, TValue::integer(2), globals)?;
-        table.luaH_set(
-            self.alloc,
-            TValue::integer(3),
-            TValue {
-                tt: LUA_TTHREAD,
-                value: Value {
-                    p: main.cast::<c_void>(),
-                },
-            },
-        )
-    }
-}
+pub(super) mod runtime;
 
 // Equivalent to Lua 5.5's l_hashfloat: truncate the signed mantissa from
 // frexp(x) * 2^31, then add the exponent with unsigned wrapping. Extract
@@ -1468,7 +1268,7 @@ mod tests {
             f: host,
             ud: null_mut(),
             live: 0,
-            remembered: Default::default(),
+            universe: Default::default(),
         };
         let alloc = Allocator(&mut control);
         unsafe {
@@ -1505,7 +1305,7 @@ mod tests {
             f: host,
             ud: null_mut(),
             live: 0,
-            remembered: Default::default(),
+            universe: Default::default(),
         };
         let a = Allocator(&mut control);
         unsafe {

@@ -339,3 +339,23 @@ pub(super) unsafe fn barrier_back(l: *mut lua_State, o: *mut GCObject, v: TValue
     }
 }
 pub(super) use finalizer::register as check_finalizer;
+
+#[inline]
+pub(super) fn needs_barrier(owner: u8, child: u8) -> bool {
+    owner & BLACK != 0 && child & WHITE != 0
+}
+
+impl super::lmem::Allocator {
+    /// Table slots may be assigned by a raw writer without an active Lua
+    /// frame. The allocation domain always belongs to the same universe.
+    #[inline]
+    pub(super) unsafe fn remember_write(self, owner: *mut GCObject, v: TValue) {
+        unsafe {
+            if (*owner).marked & BLACK == 0 || v.tt & 64 == 0 || v.value.gc == owner {
+                return;
+            }
+            let g = self.universe.get();
+            barrier_back((*g).mainthread, owner, v);
+        }
+    }
+}

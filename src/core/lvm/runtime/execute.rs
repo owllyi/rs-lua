@@ -195,7 +195,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             .ok_or(LUA_ERRRUN)?;
                         save!();
                         (*l).top.ptr = reg!(a).add(1);
-                        ltm::new_table(l, a, array, records)?;
+                        crate::core::ltable::runtime::new_table(l, a, array, records)?;
                         refresh!();
                     }
                     OP_ADDI..=OP_SHR => {
@@ -498,7 +498,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                             .and_then(|v| v.checked_add((i.0 >> 22) as usize))
                             .ok_or(LUA_ERRRUN)?;
                         save!();
-                        ltm::set_list(l, table, a, offset, count)?;
+                        crate::core::ltable::runtime::set_list(l, table, a, offset, count)?;
                         refresh!();
                     }
                     OP_CLOSURE => {
