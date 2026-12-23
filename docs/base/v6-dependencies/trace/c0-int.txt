@@ -1,0 +1,73 @@
+ADD 37
+b168 mov     eax,r15d
+b16b mov     edx,r15d
+b16e shr     eax,0x10
+b171 shr     edx,0x18
+b174 movzx   eax,al
+b177 shl     rdx,0x4
+b17b shl     rax,0x4
+b17f add     rdx,rbp
+b182 add     rax,rbp
+b185 movzx   ecx,BYTE PTR [rax+0x8]
+b189 cmp     cl,0x3
+b18c je      cc24
+cc24 movzx   ecx,BYTE PTR [rdx+0x8]
+cc28 cmp     cl,0x3
+cc2b je      d75b
+d75b mov     ecx,r15d
+d75e mov     rdx,QWORD PTR [rdx]
+d761 add     rdx,QWORD PTR [rax]
+d764 add     r14,0x8
+d768 shr     ecx,0x7
+d76b movzx   ecx,cl
+d76e shl     rcx,0x4
+d772 add     rcx,rbp
+d775 mov     QWORD PTR [rcx],rdx
+d778 mov     BYTE PTR [rcx+0x8],0x3
+d77c jmp     a300
+a300 test    r9d,r9d
+a303 jne     a430
+a309 mov     r15d,DWORD PTR [r14]
+a30c lea     r13,[r14+0x4]
+a310 mov     eax,r15d
+a313 and     eax,0x7f
+a316 cmp     eax,0x53
+a319 ja      a530
+a31f movsxd  rax,DWORD PTR [r12+rax*4]
+a323 add     rax,r12
+a326 jmp     rax
+FORLOOP 34
+a540 mov     eax,r15d
+a543 shr     eax,0x7
+a546 movzx   eax,al
+a549 shl     rax,0x4
+a54d add     rax,rbp
+a550 cmp     BYTE PTR [rax+0x18],0x3
+a554 je      d1ad
+d1ad mov     rdx,QWORD PTR [rax]
+d1b0 mov     r14,r13
+d1b3 test    rdx,rdx
+d1b6 je      a59e
+d1bc mov     rcx,QWORD PTR [rax+0x20]
+d1c0 sub     rdx,0x1
+d1c4 add     rcx,QWORD PTR [rax+0x10]
+d1c8 mov     QWORD PTR [rax],rdx
+d1cb mov     QWORD PTR [rax+0x20],rcx
+d1cf mov     eax,r15d
+d1d2 shr     eax,0xf
+d1d5 shl     rax,0x2
+d1d9 sub     r14,rax
+d1dc jmp     a59e
+a59e mov     r9d,DWORD PTR [rbx+0x28]
+a5a2 jmp     a300
+a300 test    r9d,r9d
+a303 jne     a430
+a309 mov     r15d,DWORD PTR [r14]
+a30c lea     r13,[r14+0x4]
+a310 mov     eax,r15d
+a313 and     eax,0x7f
+a316 cmp     eax,0x53
+a319 ja      a530
+a31f movsxd  rax,DWORD PTR [r12+rax*4]
+a323 add     rax,r12
+a326 jmp     rax

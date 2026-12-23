@@ -1,0 +1,105 @@
+ADD 47
+411de mov     eax,ebx
+411e0 shr     eax,0xc
+411e3 and     eax,0xff0
+411e8 mov     rdi,QWORD PTR [rsp+0x18]
+411ed mov     rcx,QWORD PTR [rdi+rax*1]
+411f1 movzx   esi,BYTE PTR [rdi+rax*1+0x8]
+411f6 mov     edx,ebx
+411f8 shr     edx,0x14
+411fb and     edx,0xfffffff0
+411fe mov     rax,QWORD PTR [rdi+rdx*1]
+41202 movzx   edx,BYTE PTR [rdi+rdx*1+0x8]
+41207 cmp     esi,0x13
+4120a je      433da
+41210 cmp     esi,0x3
+41213 jne     433eb
+41219 cmp     edx,0x3
+4121c jne     44617
+41222 add     rax,rcx
+41225 mov     cl,0x3
+41227 jmp     446d3
+446d3 mov     r12,QWORD PTR [rsp]
+446d7 test    r11b,0x2
+446db jne     446fc
+446dd add     r12,0x4
+446e1 mov     rdx,QWORD PTR [rsp+0x18]
+446e6 shr     ebx,0x3
+446e9 and     ebx,0xff0
+446ef mov     QWORD PTR [rdx+rbx*1],rax
+446f3 mov     BYTE PTR [rdx+rbx*1+0x8],cl
+446f7 jmp     401a1
+401a1 movzx   eax,BYTE PTR [r13+0x0]
+401a6 test    al,al
+401a8 setne   cl
+401ab or      cl,r11b
+401ae je      40270
+40270 mov     ebx,DWORD PTR [r12]
+40274 add     r12,0x4
+40278 mov     QWORD PTR [rsp],r12
+4027c mov     eax,ebx
+4027e and     al,0x7f
+40280 cmp     al,0x53
+40282 ja      422e1
+40288 mov     ecx,ebx
+4028a and     ecx,0x7f
+4028d movsxd  rcx,DWORD PTR [rbp+rcx*4+0x0]
+40292 add     rcx,rbp
+40295 jmp     rcx
+FORLOOP 56
+421d7 mov     r15,r8
+421da mov     r14d,r11d
+421dd mov     r11,r9
+421e0 mov     edi,ebx
+421e2 shr     edi,0x3
+421e5 and     edi,0xff0
+421eb mov     r12,QWORD PTR [rsp+0x18]
+421f0 lea     rax,[r12+rdi*1]
+421f4 mov     rcx,QWORD PTR [r12+rdi*1]
+421f8 movzx   r9d,BYTE PTR [r12+rdi*1+0x8]
+421fe mov     rdx,QWORD PTR [r12+rdi*1+0x10]
+42203 movzx   r8d,BYTE PTR [r12+rdi*1+0x18]
+42209 mov     rsi,QWORD PTR [r12+rdi*1+0x20]
+4220e movzx   edi,BYTE PTR [r12+rdi*1+0x28]
+42214 cmp     r8b,0x3
+42218 jne     42bf6
+4221e cmp     r9b,0x3
+42222 mov     r12,QWORD PTR [rsp]
+42226 jne     465e4
+4222c test    rcx,rcx
+4222f mov     r9,r11
+42232 mov     r8,r15
+42235 je      44362
+4223b cmp     dil,0x3
+4223f jne     46698
+42245 mov     r11d,r14d
+42248 dec     rcx
+4224b mov     QWORD PTR [rax],rcx
+4224e add     rsi,rdx
+42251 mov     QWORD PTR [rax+0x20],rsi
+42255 shr     ebx,0xf
+42258 test    r11b,0x2
+4225c je      42c99
+42c99 shl     ebx,0x2
+42c9c sub     r12,rbx
+42c9f jmp     44365
+44365 and     r11b,0x2
+44369 or      r11b,BYTE PTR [r8+0x28]
+4436d jmp     401a1
+401a1 movzx   eax,BYTE PTR [r13+0x0]
+401a6 test    al,al
+401a8 setne   cl
+401ab or      cl,r11b
+401ae je      40270
+40270 mov     ebx,DWORD PTR [r12]
+40274 add     r12,0x4
+40278 mov     QWORD PTR [rsp],r12
+4027c mov     eax,ebx
+4027e and     al,0x7f
+40280 cmp     al,0x53
+40282 ja      422e1
+40288 mov     ecx,ebx
+4028a and     ecx,0x7f
+4028d movsxd  rcx,DWORD PTR [rbp+rcx*4+0x0]
+40292 add     rcx,rbp
+40295 jmp     rcx
