@@ -2,6 +2,7 @@
 mod boundary;
 mod code;
 pub(in crate::core) use code::SavedPc;
+mod effect;
 mod execute;
 pub(in crate::core) mod numeric;
 mod window;

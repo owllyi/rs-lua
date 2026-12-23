@@ -3,7 +3,6 @@ use super::{boundary, code::Code, numeric, window::Window};
 use crate::core::{
     ldebug,
     ldo::{self, Call, VmResult},
-    lfunc,
     lfunc::{LClosure, UpVal},
     lgc, lhooks,
     lobject::luaO_rawarith,
@@ -325,27 +324,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                         };
                         store!(a, value);
                     }
-                    OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => {
-                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
-                        let object = if op == OP_SETTABUP {
-                            UpVal::read(capture!(a))
-                        } else {
-                            read!(a)
-                        };
-                        let key = match op {
-                            OP_SETTABLE => read!(b),
-                            OP_SETI => TValue::integer(b as i64),
-                            _ => constant!(b),
-                        };
-                        let value = if k { constant!(c) } else { read!(c) };
-                        protect!(ltm::luaV_set(l, object, key, value));
-                    }
-                    OP_NEWTABLE => {
-                        let extra = code.extra(&(*p).code).ok_or(LUA_ERRRUN)?;
-                        window.retire();
-                        boundary::table(l, i, slots, extra, code.save())?;
-                        refresh!();
-                    }
                     OP_ADDI => arith!(OP_ADD, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
                     OP_ADDK => arith!(OP_ADD, read!(i.b()), constant!(i.c())),
                     OP_SUBK => arith!(OP_SUB, read!(i.b()), constant!(i.c())),
@@ -371,26 +349,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                     OP_BXOR => arith!(OP_BXOR, read!(i.b()), read!(i.c())),
                     OP_SHL => arith!(OP_SHL, read!(i.b()), read!(i.c())),
                     OP_SHR => arith!(OP_SHR, read!(i.b()), read!(i.c())),
-                    OP_MMBIN..=OP_MMBINK => {
-                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
-                        let prev = code.previous(&(*p).code, 2).ok_or(LUA_ERRRUN)?;
-                        check(
-                            matches!(prev.op(), OP_ADDI..=OP_SHR)
-                                && prev.a() < slots
-                                && (ltm::TM_ADD..ltm::TM_UNM).contains(&c),
-                        )?;
-                        let mut x = read!(a);
-                        let mut y = match op {
-                            OP_MMBIN => read!(b),
-                            OP_MMBINI => TValue::integer(b as i64 - 127),
-                            _ => constant!(b),
-                        };
-                        if op != OP_MMBIN && k {
-                            std::mem::swap(&mut x, &mut y)
-                        }
-                        let result = protect!(ltm::luaT_trybinTM(l, x, y, c));
-                        store!(prev.a(), result);
-                    }
                     OP_UNM | OP_BNOT => {
                         let (a, b) = (i.a(), i.b());
                         let x = read!(b);
@@ -408,33 +366,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                         store!(a, result);
                     }
                     OP_NOT => store!(i.a(), TValue::boolean(!read!(i.b()).truth())),
-                    OP_LEN => {
-                        let (a, b) = (i.a(), i.b());
-                        let obj = read!(b);
-                        let v = protect!(ltm::luaV_objlen(l, obj));
-                        store!(a, v);
-                    }
-                    OP_CONCAT => {
-                        let (a, b) = (i.a(), i.b());
-                        debug_assert!(b >= 2 && a + b <= slots);
-                        save!();
-                        (*l).top.ptr = window.limit(a + b);
-                        window.retire();
-                        ltm::luaV_concat(l, b)?;
-                        lua_State::check_gc(l);
-                        refresh!();
-                    }
-                    OP_CLOSE => {
-                        let a = i.a();
-                        check(a < slots)?;
-                        let slot = reg!(a);
-                        protect!(lfunc::close(l, slot, false));
-                    }
-                    OP_TBC => {
-                        let a = i.a();
-                        let slot = reg!(a);
-                        protect!(lfunc::mark_close(l, slot));
-                    }
                     OP_JMP => {
                         jump!(i.sj());
                         events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
@@ -581,75 +512,6 @@ pub(in crate::core) unsafe fn luaV_execute(
                         }
                         events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
-                    OP_TFORPREP | OP_TFORCALL | OP_TFORLOOP => {
-                        let a = i.a();
-                        let mut stage = i;
-                        if op == OP_TFORPREP {
-                            let control = read!(a + 2);
-                            let closing = read!(a + 3);
-                            store!(a + 3, control);
-                            store!(a + 2, closing);
-                            let slot = reg!(a + 2);
-                            protect!(lfunc::mark_close(l, slot));
-                            jump!(i.bx() as isize);
-                            stage = code.companion(&(*p).code).ok_or(LUA_ERRRUN)?;
-                            check(stage.op() == OP_TFORCALL && stage.a() == a)?;
-                        }
-                        if stage.op() == OP_TFORCALL {
-                            check(a + 6 <= slots && a + 3 + stage.c() <= slots)?;
-                            check(ldo::can_replace(l, reg!(a + 3)))?;
-                            store!(a + 5, read!(a + 3));
-                            store!(a + 4, read!(a + 1));
-                            store!(a + 3, read!(a));
-                            (*l).top.ptr = window.limit(a + 6);
-                            save!();
-                            window.retire();
-                            ldo::call_yieldable(l, 2, stage.c() as i32)?;
-                            refresh!();
-                            stage = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
-                            check(stage.op() == OP_TFORLOOP && stage.a() == a)?;
-                        }
-                        if read!(a + 3).tt != LUA_TNIL {
-                            jump!(-(stage.bx() as isize));
-                        }
-                    }
-                    OP_SETLIST => {
-                        let (a, b, k) = (i.a(), i.b(), i.0 & 0x8000 != 0);
-                        let table = read!(a).table().ok_or(LUA_ERRRUN)?;
-                        let vb = b & 63;
-                        let start = window.limit(a + 1);
-                        let count = if vb == 0 {
-                            check((*l).top.ptr >= start)?;
-                            (*l).top.ptr.offset_from_unsigned(start)
-                        } else {
-                            debug_assert!(a + vb < slots);
-                            (*l).top.ptr = (*ci).top.ptr;
-                            vb
-                        };
-                        let high = if k {
-                            code.extra(&(*p).code).ok_or(LUA_ERRRUN)?
-                        } else {
-                            0
-                        };
-                        let offset = high
-                            .checked_mul(1024)
-                            .and_then(|v| v.checked_add((i.0 >> 22) as usize))
-                            .ok_or(LUA_ERRRUN)?;
-                        save!();
-                        window.retire();
-                        crate::core::ltable::runtime::set_list(l, table, a, offset, count)?;
-                        refresh!();
-                    }
-                    OP_CLOSURE => {
-                        window.retire();
-                        boundary::closure(l, cl, i, code.save())?;
-                        refresh!();
-                    }
-                    OP_VARARG => {
-                        let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
-                        debug_assert!(a <= slots && (c == 0 || a + c - 1 <= slots));
-                        protect!(ltm::get_varargs(l, ci, a, c as i32 - 1, k.then_some(b)));
-                    }
                     OP_GETVARG => {
                         let (a, c) = (i.a(), i.c());
                         let value = ltm::get_vararg(l, ci, read!(c))?;
@@ -663,20 +525,17 @@ pub(in crate::core) unsafe fn luaV_execute(
                             return Err(ldebug::global_error(l, cl, i.bx()));
                         }
                     }
-                    OP_VARARGPREP => {
-                        check(code.position(&(*p).code) == Some(1))?;
-                        save!();
-                        window.retire();
-                        ltm::adjust_varargs(l, ci, p)?;
-                        if (*ci).state.lua.trap != 0 {
-                            lhooks::call_event(l, ci)?;
-                            (*l).oldpc = 1;
+                    OP_TFORLOOP => {
+                        if read!(i.a() + 3).tt != LUA_TNIL {
+                            jump!(-(i.bx() as isize));
                         }
-                        refresh!();
                     }
+                    // One operation, never a second fetch loop. The
+                    // boundary owns the cursor and register window until
+                    // success. Errors and yields unwind to the saved PC.
                     _ => {
-                        save!();
-                        return Err(LUA_ERRRUN);
+                        (code, window) = super::effect::apply(l, cl, i, code, window)?;
+                        events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;
                     }
                 }
             }
