@@ -12,6 +12,7 @@
 #include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 
 #ifdef REFERENCE_CONTROL
 static int snapshot(lua_State *L, int64_t out[8]) {
@@ -55,18 +56,19 @@ static void watch(lua_State *T, lua_Debug *ar) {
 }
 
 int main(int argc, char **argv) {
-  assert(argc == 2);
+  int activation = argc == 3 && strcmp(argv[2],"activation") == 0;
+  assert(argc == 2 || activation);
   lua_State *L = luaL_newstate();
   assert(L);
   luaL_openlibs(L);
-  for (int n=0; n<=1; ++n) {
+  for (int n=activation ? -1 : 0; n<=(activation ? 2 : 1); ++n) {
     lua_State *T = lua_newthread(L);
     assert(T && luaL_loadfilex(T, argv[1], "b") == LUA_OK);
-    interval = n ? 7 : 0;
+    interval = n == 2 ? 1 : n == 1 ? 7 : 0;
     tick = 0;
     for (int i=0; i<85; ++i) fetched[i] = 0;
     int yields = 0;
-    lua_sethook(T, watch, LUA_MASKCOUNT, 1);
+    if (n >= 0) lua_sethook(T, watch, LUA_MASKCOUNT, 1);
     int status, count;
     do {
       status = lua_resume(T, L, 0, &count);
@@ -81,10 +83,17 @@ int main(int argc, char **argv) {
     if (status != LUA_OK) fprintf(stderr,"%s\n",lua_tostring(T,-1));
     assert(status == LUA_OK && count == 1 && lua_isinteger(T,-1));
     /* Equal traces alone cannot detect a shared loss of coverage. */
-    assert(lua_tointeger(T,-1) == 50);
+    assert(lua_tointeger(T,-1) == (activation ? 43 : 50));
     assert(yields == 5 + (interval ? tick / interval : 0));
-    for (int op=56; op<=67; ++op) assert(fetched[op]);
-    for (int op=73; op<=77; ++op) assert(fetched[op]);
+    if (!activation) {
+      for (int op=56; op<=67; ++op) assert(fetched[op]);
+      for (int op=73; op<=77; ++op) assert(fetched[op]);
+    }
+    else if (n >= 0) {
+      assert(fetched[54] && fetched[55]);
+      for (int op=68; op<=72; ++op) assert(fetched[op]);
+      assert(fetched[80] && fetched[81] && !fetched[83]);
+    }
     printf("R %d %" PRId64 "\n", tick, (int64_t)lua_tointeger(T,-1));
     lua_pop(L,1);
   }

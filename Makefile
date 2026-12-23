@@ -975,3 +975,7 @@ check-base-control:
 	target/stack-probe/control-c target/stack-probe/control.luac >target/stack-probe/control.c.out
 	target/stack-probe/control-rs target/stack-probe/control.luac >target/stack-probe/control.rs.out
 	cmp target/stack-probe/control.c.out target/stack-probe/control.rs.out
+	"$(LUA_SRC)/luac" -o target/stack-probe/activation.luac tests/vm_activation_trace.lua
+	target/stack-probe/control-c target/stack-probe/activation.luac activation >target/stack-probe/activation.c.out
+	target/stack-probe/control-rs target/stack-probe/activation.luac activation >target/stack-probe/activation.rs.out
+	cmp target/stack-probe/activation.c.out target/stack-probe/activation.rs.out
