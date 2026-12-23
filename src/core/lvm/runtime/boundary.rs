@@ -12,7 +12,7 @@ use crate::ffi::lua::LUA_ERRRUN;
 
 pub(super) enum Tail {
     Reused,
-    Returned,
+    Returned(ldo::Returned),
 }
 
 #[inline(never)]
@@ -47,8 +47,7 @@ pub(super) unsafe fn tail(
             }
             Call::Host(n) => {
                 (*ci).func.ptr = (*ci).func.ptr.sub(delta);
-                ldo::poscall(l, ci, n)?;
-                Ok(Tail::Returned)
+                ldo::poscall(l, ci, n).map(Tail::Returned)
             }
         }
     }
@@ -60,7 +59,7 @@ pub(super) unsafe fn return_values(
     i: Instruction,
     slots: usize,
     pc: super::SavedPc,
-) -> VmResult<()> {
+) -> VmResult<ldo::Returned> {
     unsafe {
         let ci = (*l).ci;
         let mut base = (*ci).func.ptr.add(1);
@@ -89,8 +88,7 @@ pub(super) unsafe fn return_values(
         let available = (*l).stack_last.ptr.offset_from_unsigned(base);
         check(a + n <= available)?;
         (*l).top.ptr = base.add(a + n);
-        ldo::poscall(l, ci, n)?;
-        Ok(())
+        ldo::poscall(l, ci, n)
     }
 }
 

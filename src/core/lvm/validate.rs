@@ -124,7 +124,7 @@ pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
         .map(|x| (x.0 >> 7) as usize);
     match op {
         OP_MOVE | OP_UNM..=OP_LEN => a < n && b < n,
-        OP_LOADI | OP_LOADF | OP_LOADFALSE | OP_LOADTRUE | OP_TBC | OP_RETURN1 => a < n,
+        OP_LOADI | OP_LOADF | OP_LOADFALSE | OP_LOADTRUE | OP_TBC => a < n,
         OP_LFALSESKIP => a < n && target(at + 2),
         OP_LOADK => a < n && i.bx() < klen,
         OP_LOADKX => a < n && extra.is_some_and(|x| x < klen),
@@ -181,7 +181,10 @@ pub(super) fn word(p: &RuntimeProto, at: usize, i: Instruction) -> bool {
             a < n && (b == 0 || a + b <= n) && (op == OP_TAILCALL || c == 0 || a + c - 1 <= n)
         }
         OP_RETURN => a <= n && (b == 0 || a + b - 1 <= n),
-        OP_RETURN0 => true,
+        // Hidden varargs must return through OP_RETURN with displacement.
+        // This also applies to each exact fetch from external storage.
+        OP_RETURN0 => p.flags & 1 == 0,
+        OP_RETURN1 => p.flags & 1 == 0 && a < n,
         OP_FORLOOP => a + 2 < n && (at + 1).checked_sub(i.bx()).is_some_and(target),
         OP_FORPREP => a + 2 < n && target(at + 2 + i.bx()),
         OP_TFORPREP => {

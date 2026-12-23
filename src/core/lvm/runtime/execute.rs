@@ -60,7 +60,7 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
         let mut ci = (*l).ci;
         check(!ci.is_null() && (*ci).is_lua())?;
         'frame: loop {
-            // Host/resume and caller restoration check the frame kind.
+            // Host/resume check the frame kind. Returned carries a Lua caller.
             // Ordinary CALL consumes Installed. Tail calls reuse this CI.
             debug_assert_eq!((*l).ci, ci);
             debug_assert!(!ci.is_null() && (*ci).is_lua());
@@ -169,53 +169,34 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                     }};
                 }
                 macro_rules! leave {
-                    () => {{
-                        if (*ci).status & CallInfo::FRESH != 0 {
+                    ($completed:expr) => {{
+                        let Some(caller) = $completed.resume() else {
                             return Ok(());
-                        }
-                        // Both poscall and the fixed return commit the caller
-                        // before we resume. Never keep its stack base across hooks.
-                        debug_assert_eq!((*ci).previous, (*l).ci);
-                        ci = (*l).ci;
-                        check(!ci.is_null() && (*ci).is_lua())?;
+                        };
+                        ci = caller;
                         trap = (*ci).state.lua.trap;
                         continue 'frame;
                     }};
                 }
-                // lvm.c RETURN0 and RETURN1 share the hook contract. Keep
-                // the arity constant in each handler, including MULTRET.
+                // Only the hook path exposes a result range to a callback.
+                // Both paths retire the window before committing the return.
                 macro_rules! fixed_return {
                     ($n:literal) => {{
                         let a = i.a();
-                        check((*p).flags & 1 == 0)?;
                         let n: usize = $n;
-                        check(ldo::can_replace(l, (*ci).func.ptr))?;
-                        if (*l).hookmask != 0 {
-                            check(a + n <= slots)?;
+                        debug_assert_eq!((*p).flags & 1, 0);
+                        let completed = if (*l).hookmask != 0 {
+                            check(a + n <= slots && ldo::can_replace(l, (*ci).func.ptr))?;
                             (*l).top.ptr = window.limit(a + n);
                             save!();
                             window.retire();
-                            ldo::poscall(l, ci, n)?;
+                            ldo::poscall(l, ci, n)?
                         } else {
-                            let dest = (*ci).func.ptr;
-                            let count = match (*ci).wanted() {
-                                LUA_MULTRET => n,
-                                wanted => wanted as usize,
-                            };
-                            check(count <= (*l).stack_last.ptr.offset_from_unsigned(dest))?;
-                            if n == 1 {
-                                debug_assert!(a < slots);
-                            }
-                            (*l).ci = (*ci).previous;
-                            if n == 1 && count != 0 {
-                                StackValue::move_value(dest, reg!(a));
-                            }
-                            for idx in n..count {
-                                (*dest.add(idx)).set_nil();
-                            }
-                            (*l).top.ptr = dest.add(count);
-                        }
-                        leave!();
+                            let source = if n == 1 { Some(reg!(a)) } else { None };
+                            window.retire();
+                            ldo::return_fixed(l, ci, source)?
+                        };
+                        leave!(completed);
                     }};
                 }
                 // As in lvm.c, each opcode fixes both operand forms and the
@@ -488,13 +469,12 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
-                            boundary::Tail::Returned => leave!(),
+                            boundary::Tail::Returned(done) => leave!(done),
                         }
                     }
                     OP_RETURN => {
                         window.retire();
-                        boundary::return_values(l, i, slots, code.save())?;
-                        leave!();
+                        leave!(boundary::return_values(l, i, slots, code.save())?);
                     }
                     OP_RETURN0 => fixed_return!(0),
                     OP_RETURN1 => fixed_return!(1),

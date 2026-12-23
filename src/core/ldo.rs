@@ -379,9 +379,74 @@ unsafe fn prepare<const TAIL: bool>(
     }
 }
 
+/// A completed return carries only the next Lua CI, never a stack address.
+/// Only OP_CALL installs a non-FRESH Lua frame. Helper/host entries mark
+/// FRESH before execution, and tail replacement preserves that bit.
+pub(super) struct Returned(Option<std::ptr::NonNull<CallInfo>>);
+
+impl Returned {
+    #[inline]
+    pub(super) fn resume(self) -> Option<*mut CallInfo> {
+        self.0.map(std::ptr::NonNull::as_ptr)
+    }
+
+    /// Both frames are active. No call, hook or close may run between
+    /// computing the result top and publishing the previous frame.
+    #[inline(always)]
+    unsafe fn commit(l: *mut lua_State, ci: *mut CallInfo, top: StkId) -> Self {
+        unsafe {
+            debug_assert_eq!((*l).ci, ci);
+            let caller = (*ci).previous;
+            debug_assert!(!caller.is_null());
+            let status = (*ci).status;
+            (*l).top.ptr = top;
+            (*l).ci = caller;
+            if status & (CallInfo::FRESH | CallInfo::C) != 0 {
+                Self(None)
+            } else {
+                debug_assert!((*caller).is_lua());
+                Self(std::ptr::NonNull::new(caller))
+            }
+        }
+    }
+}
+
+/// RETURN0/1 without hooks. The installed function slot is writable even
+/// with no free registers. Only padding beyond it needs a capacity test.
+/// A present source is a verified register of this CI, valid until commit.
+#[inline(always)]
+pub(super) unsafe fn return_fixed(
+    l: *mut lua_State,
+    ci: *mut CallInfo,
+    source: Option<StkId>,
+) -> VmResult<Returned> {
+    unsafe {
+        debug_assert_eq!((*l).hookmask, 0);
+        let dest = (*ci).func.ptr;
+        if !can_replace(l, dest) {
+            return Err(LUA_ERRRUN);
+        }
+        let wanted = (*ci).wanted();
+        let copy = source.is_some() && wanted != 0;
+        let mut top = dest;
+        if wanted > 1 && wanted as usize > (*l).stack_last.ptr.offset_from_unsigned(dest) {
+            return Err(LUA_ERRRUN);
+        }
+        if let Some(src) = source.filter(|_| copy) {
+            StackValue::move_value(dest, src);
+            top = top.add(1);
+        }
+        for _ in i32::from(copy)..wanted {
+            (*top).set_nil();
+            top = top.add(1);
+        }
+        Ok(Returned::commit(l, ci, top))
+    }
+}
+
 /// Commit a result range after hooks and pending closes. No borrowed
 /// result references are retained during either operation.
-pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> VmResult<()> {
+pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> VmResult<Returned> {
     unsafe {
         if (*l).ci != ci || (*ci).previous.is_null() {
             return Err(LUA_ERRRUN);
@@ -415,9 +480,7 @@ pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> 
         for j in copied..wanted {
             (*dest.add(j)).set_nil();
         }
-        (*l).top.ptr = dest.add(wanted);
-        (*l).ci = (*ci).previous;
-        Ok(())
+        Ok(Returned::commit(l, ci, dest.add(wanted)))
     }
 }
 
