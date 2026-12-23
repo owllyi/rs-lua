@@ -94,3 +94,11 @@ The CALL and RETURN1 spans together account for 185 of 257 additional instructio
 The broader P0 host set detected 88 live bytes for a closure capturing one local (expected 80). The 192 representation carried both a physical slot pointer and an owner plus a stack offset. Restored the separate stack descriptor approach of 88e782a, retaining the current frame protocol. A live open cell holds its weak owner and absolute index. Only the sibling descriptor is read to resolve a slot. The VM commits a replacement descriptor after successful allocation and initialization. A failed resize leaves it untouched. Closing switches the payload to a value and keeps the write barriers. This differs from C's long-lived slot pointer to keep accesses to a suspended owner disjoint from the state borrow.
 
 The unmodified closure_storage assertions passed from 0 through 180 captures, including closed-cell sharing. All eleven prior full debug host transcripts still match. The new release comparison target includes closure_storage as its twelfth host.
+
+The C API release of f458657 subsequently passed make check-p0, including 35 continuation chains, 52 compiler comparisons, 104 loader round trips, 52 cross-engine executions and ten million coroutine lifecycles. Memcheck returned zero errors for six C hosts (closure_storage, upvalue_relocation, ancestor_access, debug_thread_retry, tail_preflight and thread_storage) and all five frame scripts. These results apply to this checkpoint only.
+
+### C9 registry lookups, next and table marking
+
+Removed the debug registry and per-thread hook slot hints, cached _LOADED registry slot, short-name conversion bypass and unused next hint path. Follow ldblib.c hookf, loadlib.c ll_require and ltable.c luaH_next. Kept Lua's array length hint, which is part of luaH_getn. Removed the private 32-tag batch traversal. Strong arrays and weak values now use the same scalar tag walk, preserving the Lua string exception.
+
+The full release matched the 12 frame hosts, five frame scripts, search_edges and package_search. Eight independently compiled hosts matched C output (next, hook_lookup, package, gcweak, generational, gcopen, gcparams and gc_checkpoints).

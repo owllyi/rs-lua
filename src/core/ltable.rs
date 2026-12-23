@@ -592,34 +592,6 @@ impl Table {
         true
     }
 
-    /// Read the current occupant of a hash slot. Callers must compare the
-    /// key before using its value, as the table may have been resized or
-    /// swept since the index was recorded.
-    #[inline]
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(crate) fn luaH_hint(&self, slot: usize) -> Option<(TValue, TValue)> {
-        if slot >= self.capacity() {
-            return None;
-        }
-        let node = unsafe { *self.nodes.add(slot) };
-        node.live().then(|| (node.key(), node.val()))
-    }
-
-    /// Return a tentative index alongside the value of a non-array key.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(crate) fn luaH_record(&self, key: TValue) -> (usize, TValue) {
-        debug_assert!(key.array_index().is_none());
-        if self.capacity() == 0 {
-            return (0, TValue::NIL);
-        }
-        let (index, found) = self.position(key);
-        if found {
-            (index, unsafe { (*self.nodes.add(index)).val() })
-        } else {
-            (index, TValue::NIL)
-        }
-    }
-
     pub fn luaH_get(&self, k: TValue) -> TValue {
         if k.tt == (LUA_VSHRSTR | 64) {
             return self.luaH_getshort(k);
@@ -947,61 +919,24 @@ impl Table {
 
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub fn luaH_next(&self, key: TValue) -> Result<Option<(TValue, TValue)>, &'static [u8]> {
-        let mut hint = usize::MAX;
-        self.next_with_hint(key, &mut hint)
-    }
-
-    // Only the index survives between calls. Revalidate against the current
-    // table after resize, deletion, GC, or an intervening nested loop.
-    #[inline]
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(super) fn next_with_hint(
-        &self,
-        key: TValue,
-        hint: &mut usize,
-    ) -> Result<Option<(TValue, TValue)>, &'static [u8]> {
-        if key.tt == (LUA_VSHRSTR | 64)
-            && *hint < self.capacity()
-            && let node = self.node(*hint)
-            && node.live()
-            && node.keytt == key.tt
-            && node.key().string() == key.string()
-        {
-            return Ok(self.next_hash_slot(*hint + 1, hint));
-        }
-        let i = self
+        // ltable.c luaH_next: find the previous key, then walk the
+        // remaining array and hash slots in that order.
+        let mut i = self
             .traversal_index(key)
             .ok_or(&b"invalid key to 'next'"[..])?;
-        Ok(self.next_from_slot(i, hint))
-    }
-
-    // Index in the combined array/hash traversal order. Scan just the
-    // packed tags until a live array value needs to be copied.
-    #[inline]
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(super) fn next_from_slot(&self, i: usize, hint: &mut usize) -> Option<(TValue, TValue)> {
-        if i < self.asize()
-            && let Some(skip) = self.array_tags()[i..]
-                .iter()
-                .position(|&tag| tag != LUA_TNIL)
-        {
-            let pos = i + skip;
-            return Some((TValue::integer(pos as i64 + 1), self.array_get(pos)));
+        while i < self.asize() {
+            if self.array_tags()[i] != LUA_TNIL {
+                return Ok(Some((TValue::integer(i as i64 + 1), self.array_get(i))));
+            }
+            i += 1;
         }
-        self.next_hash_slot(i.saturating_sub(self.asize()), hint)
-    }
-
-    #[inline]
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    fn next_hash_slot(&self, start: usize, hint: &mut usize) -> Option<(TValue, TValue)> {
-        for pos in start..self.capacity() {
+        for pos in i - self.asize()..self.capacity() {
             let node = self.node(pos);
             if node.live() {
-                *hint = pos;
-                return Some((node.key(), node.val()));
+                return Ok(Some((node.key(), node.val())));
             }
         }
-        None
+        Ok(None)
     }
 
     /// Lua 5.5 searches near the last length it observed. The hint is
@@ -1108,50 +1043,11 @@ impl Table {
         } else {
             (false, false)
         };
-        // Skip 32 scalar slots at once, using the same collectable
-        // bit as TValue::gc_object. Mixed blocks retain the weak-value rule.
-        let mut start = 0;
-        const COLLECTABLE: u64 = 0x4040_4040_4040_4040;
-        if self.asize() >= 8 {
-            let mut visit = |start: usize, word: &[u8; 8]| {
-                let mask = u64::from_ne_bytes(*word) & COLLECTABLE;
-                if mask == COLLECTABLE && !wv {
-                    for offset in 0..8 {
-                        heap.mark(self.array_get(start + offset));
-                    }
-                } else if mask != 0 {
-                    for (offset, &tag) in word.iter().enumerate() {
-                        if tag & 64 != 0 && (!wv || tag & 15 == LUA_TSTRING) {
-                            heap.mark(self.array_get(start + offset));
-                        }
-                    }
-                }
-            };
-            let (groups, tail) = self.array_tags().as_chunks::<32>();
-            for group in groups {
-                let words = group.as_chunks::<8>().0;
-                let union = words
-                    .iter()
-                    .fold(0, |bits, word| bits | u64::from_ne_bytes(*word));
-                if union & COLLECTABLE != 0 {
-                    for (i, word) in words.iter().enumerate() {
-                        visit(start + i * 8, word);
-                    }
-                }
-                start += 32;
-            }
-            for word in tail.as_chunks::<8>().0 {
-                visit(start, word);
-                start += 8;
-            }
-        }
-        // Small arrays often contain only numbers. Inspect the tag before
-        // touching the separately stored value, just as in the block scan.
-        if start < self.asize() {
-            for (i, &tag) in self.array_tags().iter().enumerate().skip(start) {
-                if tag & 64 != 0 && (!wv || tag & 15 == LUA_TSTRING) {
-                    heap.mark(self.array_get(i));
-                }
+        // Traverse one array value at a time, including strings held
+        // in weak tables (which Lua never treats as weak references).
+        for (i, &tag) in self.array_tags().iter().enumerate() {
+            if tag & 64 != 0 && (!wv || tag & 15 == LUA_TSTRING) {
+                heap.mark(self.array_get(i));
             }
         }
         for i in 0..self.capacity() {

@@ -129,10 +129,6 @@ impl Transfer {
 #[repr(C)]
 pub(crate) struct Hooks {
     mask: u8,
-    // Untrusted hints occupy the padding before oldline. A truncated or
-    // stale index simply misses the live-key check on the next lookup.
-    pub(crate) hook_slot: u8,
-    pub(crate) registry_slot: u16,
     // Absolute line of oldpc in this activation. A negative value means
     // that the next changed line must be decoded from its prototype.
     oldline: c_int,

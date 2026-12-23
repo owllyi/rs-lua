@@ -175,9 +175,6 @@ pub(crate) struct Heap {
     pub strings: StringTable,
     #[cfg(feature = "c-api")]
     pub libraries: crate::libs::loadlib::Libraries,
-    // A hint into the VM-wide registry. Every hit rechecks the key.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(crate) loaded_slot: u32,
     pub memerrmsg: TValue,
     pub literal_names: [TValue; 3],
     pub metatables: [TValue; 9],
@@ -219,8 +216,6 @@ impl Heap {
             strings: StringTable::new(),
             #[cfg(feature = "c-api")]
             libraries: Default::default(),
-            #[cfg(any(feature = "c-api", feature = "rust-api"))]
-            loaded_slot: 0,
             memerrmsg: TValue::NIL,
             literal_names: [TValue::NIL; 3],
             metatables: [TValue::NIL; 9],

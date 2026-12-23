@@ -198,33 +198,6 @@ enum Lookup {
     SymbolError(TValue),
 }
 
-// Only plain, interned, NUL-free names have identical Lua and C keys.
-// The caller roots the argument for the duration of this comparison.
-#[inline]
-fn plain_name(name: TValue) -> bool {
-    name.tt == (LUA_VSHRSTR | 64)
-        && !unsafe { string_view(name.string().unwrap()).as_bytes() }.contains(&0)
-}
-
-/// The registry can be modified or resized by any Lua or C code.
-/// The slot is usable only while a live node still has the expected key.
-#[inline]
-fn loaded_table(s: &mut lua_State) -> Option<TValue> {
-    const KEY: &[u8] = b"_LOADED";
-    let registry = s.registry.table()?;
-    // SAFETY: the registry roots the live key and value during this lookup.
-    if let Some((k, v)) = unsafe { (*registry).luaH_hint(s.heap.loaded_slot as usize) }
-        && let Some(key) = k.string()
-        && unsafe { string_view(key).as_bytes() == KEY }
-    {
-        return Some(v);
-    }
-    let key = s.cached_string(KEY)?;
-    let (slot, value) = unsafe { (*registry).luaH_record(key) };
-    s.heap.loaded_slot = slot as u32;
-    (value.tt != LUA_TNIL).then_some(value)
-}
-
 struct Package(*mut lua_State);
 
 impl Package {
@@ -710,15 +683,7 @@ impl Package {
         self.native_searcher(true)
     }
 
-    // Use the already interned argument as a key when it has the same
-    // bytes as its C string. External strings and names containing NUL
-    // still follow the normal conversion and allocation path.
-    #[inline]
     fn module_key(&mut self) -> Lua<TValue> {
-        let name = self.arg(1);
-        if plain_name(name) {
-            return Ok(name);
-        }
         let name = self.checked_string(1)?;
         self.string(text(&name))
     }
@@ -804,12 +769,8 @@ impl Package {
         self.checked_string(1)?;
         let s = self.state();
         s.set_top(s.base + 1);
-        let loaded = if let Some(value) = loaded_table(s) {
-            value
-        } else {
-            let registry = s.registry;
-            self.field(registry, b"_LOADED")?
-        };
+        let registry = s.registry;
+        let loaded = self.field(registry, b"_LOADED")?;
         self.state().push(loaded);
         let key = self.module_key()?;
         let cached = unsafe { luaV_get(self.0, loaded, key) }?;

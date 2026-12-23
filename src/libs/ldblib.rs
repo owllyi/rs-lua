@@ -657,16 +657,9 @@ const MASKS: [(u8, u8); 3] = [(b'c', MASKCALL), (b'r', MASKRET), (b'l', MASKLINE
 fn hook_table(s: &mut lua_State, create: bool) -> Option<TValue> {
     const KEY: &[u8] = b"_HOOKKEY";
     let registry = s.registry.table()?;
-    if let Some((k, v)) = unsafe { (*registry).luaH_hint(s.hooks.registry_slot.into()) }
-        && let Some(p) = k.string()
-        && unsafe { string_view(p).as_bytes() == KEY }
-        && (v.table().is_some() || !create)
-    {
-        return Some(v);
-    }
     let key = s.api_string(KEY)?;
-    let (slot, current) = unsafe { (*registry).luaH_record(key) };
-    s.hooks.registry_slot = slot as u16;
+    // SAFETY: the registry is a permanent root. No allocation during lookup.
+    let current = unsafe { (*registry).luaH_get(key) };
     if current.table().is_some() || !create {
         return Some(current);
     }
@@ -683,17 +676,10 @@ fn hook_table(s: &mut lua_State, create: bool) -> Option<TValue> {
 
 fn hook_lookup(s: &mut lua_State, key: TValue) -> Option<(TValue, TValue)> {
     let table = hook_table(s, false)?;
-    let value = table.table().map_or(TValue::NIL, |p| {
-        let hooks = unsafe { &*p };
-        match hooks.luaH_hint(s.hooks.hook_slot.into()) {
-            Some((k, v)) if k.tt == key.tt && unsafe { k.value.p == key.value.p } => v,
-            _ => {
-                let (slot, value) = hooks.luaH_record(key);
-                s.hooks.hook_slot = slot as u8;
-                value
-            }
-        }
-    });
+    // SAFETY: no callback or allocation can change the registry here.
+    let value = table
+        .table()
+        .map_or(TValue::NIL, |p| unsafe { (*p).luaH_get(key) });
     Some((table, value))
 }
 
