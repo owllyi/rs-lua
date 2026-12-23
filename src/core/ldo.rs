@@ -274,6 +274,7 @@ impl Target {
 /// Normal and tail calls share target resolution. For a tail call delta
 /// identifies the hidden argument displacement of the outgoing frame.
 /// The caller supplies a live function slot below top, and saves next PC.
+#[inline(always)]
 pub(super) unsafe fn prepare_call(l: *mut lua_State, func: StkId, wanted: i32) -> VmResult<Call> {
     unsafe { prepare::<false>(l, func, wanted, 0) }
 }
@@ -286,6 +287,28 @@ pub(super) unsafe fn prepare_tailcall(
     unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
 }
 
+// Reentry and argument expansion must not leave a stack pointer live in
+// the caller. A retry starts from the expanded slot, retaining call status.
+enum Resolution {
+    Retry(StkId),
+    Returned(usize),
+}
+
+#[inline(never)]
+unsafe fn resolve_other(l: *mut lua_State, func: StkId, status: &mut u32) -> VmResult<Resolution> {
+    unsafe {
+        if let Some(callback) = (*func).get().as_c_function() {
+            let slot = reserve(l, func, crate::ffi::lua::LUA_MINSTACK)?;
+            let index = slot.offset_from_unsigned((*l).stack.ptr);
+            let ci = successor(l)?;
+            let slot = (*l).stack.ptr.add(index);
+            return lresume::invoke(l, ci, slot, callback, *status).map(Resolution::Returned);
+        }
+        expand_call(l, func, status).map(Resolution::Retry)
+    }
+}
+
+#[inline(always)]
 unsafe fn prepare<const TAIL: bool>(
     l: *mut lua_State,
     mut func: StkId,
@@ -336,17 +359,10 @@ unsafe fn prepare<const TAIL: bool>(
                 target.install(l, ci, func, status);
                 return Ok(Call::Lua(ci));
             }
-            if v.lua_closure().is_some() {
-                return Err(LUA_ERRRUN);
+            match resolve_other(l, func, &mut status)? {
+                Resolution::Retry(slot) => func = slot,
+                Resolution::Returned(n) => return Ok(Call::Host(n)),
             }
-            if let Some(callback) = v.as_c_function() {
-                let func = reserve(l, func, crate::ffi::lua::LUA_MINSTACK)?;
-                let index = func.offset_from_unsigned((*l).stack.ptr);
-                let ci = successor(l)?;
-                let func = (*l).stack.ptr.add(index);
-                return lresume::invoke(l, ci, func, callback, status).map(Call::Host);
-            }
-            func = expand_call(l, func, &mut status)?;
         }
     }
 }

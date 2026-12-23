@@ -126,8 +126,10 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         if (*ci).status & CallInfo::FRESH != 0 {
                             return Ok(());
                         }
-                        ci = (*ci).previous;
-                        debug_assert_eq!(ci, (*l).ci);
+                        // Both poscall and the fixed return commit the caller
+                        // before we resume. Never keep its stack base across hooks.
+                        debug_assert_eq!((*ci).previous, (*l).ci);
+                        ci = (*l).ci;
                         trap = (*ci).state.lua.trap;
                         continue 'frame;
                     }};
@@ -420,8 +422,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
                         save!();
                         match ldo::prepare_call(l, func, c as i32 - 1)? {
                             Call::Lua(next) => {
-                                ci = next;
-                                debug_assert_eq!(ci, (*l).ci);
+                                debug_assert_eq!(next, (*l).ci);
+                                ci = (*l).ci;
                                 trap = (*l).hookmask;
                                 continue 'frame;
                             }
