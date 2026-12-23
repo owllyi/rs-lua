@@ -272,7 +272,6 @@ impl LoadState<'_, Vec<Bytes>> {
         let n = self.name_count(nup)?;
         let names = self.vector(n, Self::loadString)?;
         Ok(Proto {
-            stripped_lines: false,
             first,
             last,
             params,

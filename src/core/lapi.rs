@@ -375,23 +375,20 @@ unsafe extern "C" {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: c_int) -> c_int {
     let l = crate::core::active::resolve(l);
-    // Copy before reentry. The writer can resize the stack and trigger GC.
-    let snapshot = {
-        let s = unsafe { &*l };
-        let Some(f) = s.value(-1).and_then(TValue::lua_closure) else {
-            return -1;
-        };
-        let proto = unsafe { (*f).prototype };
-        unsafe { (*proto).snapshot(strip != 0) }
+    let Some(function) = (unsafe { &*l })
+        .value(-1)
+        .filter(|v| v.lua_closure().is_some())
+    else {
+        return -1;
     };
     let mut status = LUA_OK;
     let write = |block: &[u8]| {
-        // SAFETY: the snapshot owns the bytes until this synchronous
+        // SAFETY: the encoder retains the bytes until this synchronous
         // writer returns. The C guard catches every non-local transfer.
         status = unsafe { rs_write_block(l.cast(), ctx, block.as_ptr(), block.len()) };
         (status == LUA_OK).then_some(())
     };
-    if unsafe { super::ldump::encode_host(l, write, &snapshot, strip != 0) }.is_none() {
+    if unsafe { super::ldump::encode_host(l, function, strip != 0, write) }.is_none() {
         if status != LUA_OK {
             return status;
         }

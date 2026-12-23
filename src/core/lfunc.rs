@@ -50,9 +50,6 @@ pub struct Proto {
     pub(crate) params: u8,
     pub(crate) flags: u8,
     pub(crate) slots: u8,
-    // Stripped snapshots must preserve the presence of the empty writer
-    // record without allocating a dummy line vector per prototype.
-    pub(crate) stripped_lines: bool,
     pub(crate) code: Vec<Instruction>,
     pub(crate) constants: Vec<Constant>,
     pub(crate) up: Vec<[u8; 3]>,
@@ -492,48 +489,6 @@ impl RuntimeProto {
             (*p).children.release(a);
             (*p).locals.release(a);
             a.resize(p, 1, 0);
-        }
-    }
-    #[cfg(feature = "c-api")]
-    pub fn snapshot(&self, strip: bool) -> Proto {
-        // An unstripped host dump writes one name per descriptor, even
-        // after loading stripped code. Missing names encode as null strings.
-
-        Proto {
-            first: self.first as usize,
-            last: self.last as usize,
-            params: self.params,
-            flags: self.flags,
-            slots: self.slots,
-            stripped_lines: strip && !self.lines.is_empty(),
-            code: self.code.to_vec(),
-            constants: self
-                .constants
-                .iter()
-                .copied()
-                .map(TValue::constant)
-                .collect(),
-            up: self.up.iter().map(|u| u.info).collect(),
-            children: self
-                .children
-                .iter()
-                .map(|v| unsafe { (*v.proto().unwrap()).snapshot(strip) })
-                .collect(),
-            debug: if strip {
-                DebugData::default()
-            } else {
-                DebugData {
-                    source: self.source.value().bytes(),
-                    lines: self.lines.to_vec(),
-                    abs: self.abs.to_vec(),
-                    locals: self
-                        .locals
-                        .iter()
-                        .map(|l| (l.name.value().bytes(), l.start as usize, l.end as usize))
-                        .collect(),
-                    names: self.up.iter().map(|u| u.name.value().bytes()).collect(),
-                }
-            },
         }
     }
 }

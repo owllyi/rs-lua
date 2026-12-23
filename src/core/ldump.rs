@@ -5,11 +5,12 @@ use std::collections::HashMap;
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 mod live;
+#[cfg(feature = "c-api")]
+pub(super) use live::encode_host;
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) use live::encode_live;
 
-// Both the reentrant host writer and the non-reentrant, rooted VM encoder
-// use the same wire layout. Only the source of their fields differs.
+// Owned chunks and rooted runtime prototypes share one wire layout.
 trait View<'a>: Copy {
     type Text: Copy;
     fn header(self) -> (usize, usize, u8, u8, u8);
@@ -55,9 +56,6 @@ impl<'a> View<'a> for &'a Proto {
     }
     fn lines(self) -> &'a [u8] {
         &self.debug.lines
-    }
-    fn has_lines(self) -> bool {
-        self.stripped_lines || !self.debug.lines.is_empty()
     }
     fn absolute(self) -> &'a [[u8; 8]] {
         &self.debug.abs
@@ -325,76 +323,6 @@ impl BinaryChunk {
     pub fn encode(&self, strip: bool) -> Vec<u8> {
         encode(&self.0, strip)
     }
-}
-
-// The host controls the transient string index, including failed growth
-// and emergency collection. Values borrow only the owned prototype snapshot.
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
-pub(super) unsafe fn encode_host(
-    l: *mut super::lstate::lua_State,
-    write: impl FnMut(&[u8]) -> Option<()>,
-    p: &Proto,
-    strip: bool,
-) -> Option<()> {
-    use std::hash::{BuildHasher, RandomState};
-    type Entry<'a> = Option<(&'a [u8], usize)>;
-    fn slot(entries: &[Entry<'_>], hash: &RandomState, key: &[u8]) -> usize {
-        let mask = entries.len() - 1;
-        let mut i = hash.hash_one(key) as usize & mask;
-        while entries[i].is_some_and(|(data, _)| data != key) {
-            i = (i + 1) & mask;
-        }
-        i
-    }
-    // The first eight slots are dense. Hash only after the first resize,
-    // retaining the original host allocation and emergency retry schedule.
-    let mut hash = None;
-    let mut entries = super::lmem::Vector::<Entry<'_>>::default();
-    let mut used = 0;
-    let bytes = encode_with(
-        p,
-        strip,
-        |key, insert| {
-            if !insert {
-                if let Some(hash) = &hash {
-                    let i = slot(&entries, hash, key);
-                    if let Some((_, id)) = entries[i] {
-                        return Some(id);
-                    }
-                } else {
-                    for &(data, id) in entries[..used].iter().flatten() {
-                        if data == key {
-                            return Some(id);
-                        }
-                    }
-                }
-                return Some(0);
-            }
-            // Borrow only between writer calls. The snapshot owns every key.
-            let s = unsafe { &mut *l };
-            // Power-of-two capacity and at least one empty slot terminate probing.
-            if used >= entries.len() / 2 {
-                let mut larger = s.vector(entries.len().checked_mul(2)?.max(8), None)?;
-                if used > 0 {
-                    let hash = hash.get_or_insert_with(RandomState::new);
-                    for &(data, id) in entries.iter().flatten() {
-                        let i = slot(&larger, hash, data);
-                        larger[i] = Some((data, id));
-                    }
-                }
-                entries.release(s.alloc);
-                entries = larger;
-            }
-            let i = hash.as_ref().map_or(used, |h| slot(&entries, h, key));
-            used += 1;
-            entries[i] = Some((key, used));
-            Some(0)
-        },
-        write,
-    );
-    entries.release(unsafe { (&*l).alloc });
-    bytes
 }
 
 #[cfg(test)]

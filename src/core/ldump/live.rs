@@ -1,7 +1,6 @@
-//! Direct encoding for a rooted function when no host writer can reenter.
-//! A failed allocation may run emergency GC, but cannot call Lua, move the
-//! prototype arrays or change the function. The C writer still uses the
-//! owned snapshot because a callback may change the stack or close a frame.
+//! Runtime encoders share Lua's auxiliary table. Only immutable prototype
+//! arrays are borrowed across writer calls. The C entry also roots the
+//! graph independently of stack slots that a callback could replace.
 use super::{Sink, View, emit};
 use crate::core::{
     lfunc::{ChildProto, Constant, Local, RuntimeProto, UpDesc},
@@ -100,30 +99,34 @@ fn name(v: TValue) -> Option<TValue> {
     (v.tt != LUA_TNIL).then_some(v)
 }
 
-struct Image<'a> {
-    l: &'a mut lua_State,
+struct Image<W> {
+    // Exclusive between calls to write, never borrowed across them.
+    l: *mut lua_State,
     anchor: TValue,
     count: i64,
-    bytes: &'a mut Vec<u8>,
+    write: W,
 }
-impl Sink for Image<'_> {
+impl<W: FnMut(&[u8]) -> Option<()>> Sink for Image<W> {
     type Text = TValue;
     fn block(&mut self, b: &[u8]) -> Option<()> {
-        self.bytes.try_reserve(b.len()).ok()?;
-        self.bytes.extend_from_slice(b);
-        Some(())
+        (self.write)(b)
     }
     fn string(&mut self, key: TValue, insert: bool) -> Option<usize> {
         let table = self.anchor.table()?;
-        // SAFETY: encode_live holds the dictionary on the stack. Both the key
-        // and its owning function remain rooted even during an emergency retry.
+        // SAFETY: both constructors root the table and the owning function
+        // until emit returns. No table reference survives a writer callback.
         if !insert {
             let id = unsafe { (*table).luaH_get(key) };
             return usize::try_from(id.as_integer().unwrap_or(0)).ok();
         }
         self.count = self.count.checked_add(1)?;
-        unsafe { self.l.api_set(table, key, TValue::integer(self.count)) }?;
-        self.l.heap.barrier(key);
+        // SAFETY: write has returned. Reacquire the state only here.
+        let s = unsafe { &mut *self.l };
+        if !s.reserve(3) {
+            return None;
+        }
+        unsafe { s.api_set(table, key, TValue::integer(self.count)) }?;
+        s.heap.barrier(key);
         Some(0)
     }
     fn terminated<'a>(key: &'a TValue, _: &'a mut Vec<u8>) -> Option<&'a [u8]> {
@@ -154,11 +157,52 @@ pub(crate) fn encode_live(l: &mut lua_State, function: TValue, strip: bool) -> O
                 l,
                 anchor,
                 count: 0,
-                bytes: &mut bytes,
+                write: |b: &[u8]| {
+                    bytes.try_reserve(b.len()).ok()?;
+                    bytes.extend_from_slice(b);
+                    Some(())
+                },
             },
         )
     })();
     l.top = top;
     status?;
     Some(bytes)
+}
+
+/// SAFETY: the caller has exclusive access to l except during synchronous
+/// protected writer calls. All non-local exits must be caught in the shim.
+#[cfg(feature = "c-api")]
+pub(in crate::core) unsafe fn encode_host(
+    l: *mut lua_State,
+    function: TValue,
+    strip: bool,
+    write: impl FnMut(&[u8]) -> Option<()>,
+) -> Option<()> {
+    let s = unsafe { &mut *l };
+    if !s.reserve(1) {
+        return None;
+    }
+    let anchor = s.create_table::<true>(0, 0)?;
+    s.push(anchor);
+    // SAFETY: the function slot owns the loaded graph through allocation.
+    // The scope is traced at both initial and atomic marking, even after
+    // stack growth or callback reentry. GC may write object headers but
+    // cannot resize the immutable vectors borrowed by Function. The shim
+    // restores the original stack after EOF, or propagates a caught error.
+    unsafe {
+        crate::core::active::scope(l, &[function, anchor], || {
+            let p = Function::view((*function.lua_closure()?).prototype);
+            emit(
+                p,
+                strip,
+                Image {
+                    l,
+                    anchor,
+                    count: 0,
+                    write,
+                },
+            )
+        })
+    }
 }
