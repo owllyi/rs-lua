@@ -37,7 +37,8 @@ pub(crate) unsafe fn luaV_execute(l: *mut lua_State) -> VmResult<()> {
             let func = (*ci).func.ptr;
             let cl = (*func).get().lua_closure().ok_or(LUA_ERRRUN)?;
             let p = (*cl).prototype;
-            let mut code = Code::resume(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+            let mut code =
+                Code::resume_aligned(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
             let mut base = if trap == 0 {
                 func.add(1)
             } else {

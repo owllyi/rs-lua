@@ -7,9 +7,21 @@ pub(super) struct Code<'a> {
 }
 
 impl<'a> Code<'a> {
+    #[cfg(test)]
     pub fn resume(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
+        if !pc.is_aligned() {
+            return None;
+        }
+        // SAFETY: the input alignment has just been checked.
+        unsafe { Self::resume_aligned(words, pc) }
+    }
+
+    /// Caller guarantees alignment only. Still validate the current prototype
+    /// and derive provenance from its instruction allocation.
+    pub unsafe fn resume_aligned(words: &'a [Instruction], pc: *const Instruction) -> Option<Self> {
         let range = words.as_ptr_range();
-        if pc < range.start || pc > range.end || !pc.is_aligned() {
+        debug_assert!(pc.is_aligned());
+        if pc < range.start || pc > range.end {
             return None;
         }
         Some(Self {
