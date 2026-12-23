@@ -1155,11 +1155,9 @@ impl Table {
         let i = (k as u64).wrapping_sub(1);
         (i < self.asize() as u64).then_some(i as usize)
     }
-    #[inline]
     pub(crate) fn array_value(&self, k: i64) -> Option<TValue> {
         self.array_slot(k).map(|i| self.array_get(i))
     }
-    #[inline]
     pub fn luaH_getint(&self, k: i64) -> TValue {
         if let Some(value) = self.array_value(k) {
             return value;
