@@ -36,3 +36,9 @@ The independent design review cleared reference and fixture preparation only. At
 * Removed the CALL span certificate from both prototype loaders and the executor. CALL checks the active frame regardless of chunk origin. The bytecode tests include truncation, allocation failures and official exchange.
 * Removed the Lua upvalue getter and setter recognizer in ltm and its plain-dispatch build switch. Both metamethods use luaT_callTM. The meta_access transcript matches the official interpreter.
 * Removed all 47 forced inline annotations from src. Core-only, C, Rust and full feature checks pass. The release compiler remains free to inline.
+
+### C2 frame preparation and entry
+
+The VM now fetches the closure, limits and saved PC from the active frame at each entry. Normal Lua calls reserve the stack and CI before padding arguments. A host entry uses its existing continuation. Tail calls close captures before __call, check capacity against the hidden argument displacement and only then move slots. The actual function offset stays in ci.func. Negative reserve differences require no extra capacity. An invalid tail call cannot discard pending close variables or captures.
+
+Nine host transcripts, including all four tail_preflight failures, match C in the full debug build. The four previously passing Lua controls still pass. This does not close the independent line-table, storage and iterator controls.

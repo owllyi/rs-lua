@@ -324,6 +324,8 @@ pub(crate) fn tryfuncTM(s: &mut lua_State, func: usize) -> Result<(), c_int> {
     use super::ltm::TM_CALL;
     use super::lvm::runtime::error;
     for n in 0..=15 {
+        // Both precall paths reserve space before looking up __call.
+        s.check_stack(1)?;
         let obj = s.slot(func);
         let Some(tm) = s.luaT_gettmbyobj(obj, TM_CALL) else {
             return Err(super::ltm::type_error(
@@ -333,15 +335,14 @@ pub(crate) fn tryfuncTM(s: &mut lua_State, func: usize) -> Result<(), c_int> {
                 Some(lhooks::Operand::Call),
             ));
         };
-        if n == 15 {
-            break;
-        }
-        s.check_stack(1)?;
         for at in (func..s.top).rev() {
             s.put(at + 1, s.slot(at))
         }
         s.top += 1;
         s.put(func, tm);
+        if n == 15 {
+            break;
+        }
         if tm.tt & 15 == LUA_TFUNCTION {
             return Ok(());
         }
@@ -749,46 +750,80 @@ pub(crate) unsafe fn native_protected<T>(
     result.map_err(public_status)
 }
 
-// Lua 5.5.1 ldo.c: prepare the real arguments before committing a CI.
-// Frames use stack offsets because both allocations can move independently.
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[inline]
+// Lua 5.5.1 ldo.c, luaD_precall. A host entry has already reserved a
+// continuation and its CI. VM calls acquire their CI after stack growth.
+// No argument can be published until both allocations have succeeded.
 pub(super) fn luaD_precall_lua(
     s: &mut lua_State,
     func: usize,
     layout: super::ltm::FrameLayout,
     results: Option<c_int>,
-    tail: bool,
     extraargs: u8,
 ) -> Result<(), c_int> {
     use super::lvm::runtime::{bad, memory};
     let base = func + 1;
-    let limit = base + layout.slots as usize;
     if layout.params > layout.slots || s.top < base {
         return Err(bad(s));
     }
     s.check_stack(layout.slots as usize)?;
-    while s.top < base + layout.params as usize {
-        s.push(TValue::NIL)
-    }
     let ci = CallInfo {
         func,
         base,
-        limit: limit as u32,
-        grant_top: 0,
-        nres: 0,
-        pc: 0,
+        limit: (base + layout.slots as usize) as u32,
         wanted: results.unwrap_or_else(|| s.calls.frame().wanted),
-        tail,
         extraargs,
+        ..CallInfo::default()
     };
     if results.is_some() {
-        if s.next_ci(ci).is_none() {
-            return Err(memory(s));
-        }
+        s.next_ci(ci).ok_or_else(|| memory(s))?;
     } else {
-        *s.calls.ci() = ci
+        *s.calls.ci() = ci;
     }
+    s.base = base;
+    while s.top < base + layout.params as usize {
+        s.push(TValue::NIL);
+    }
+    Ok(())
+}
+
+// luaD_pretailcall keeps the caller's result contract and reuses its CI.
+// Only stack offsets and the copied layout survive the reserve. No writes
+// to the outgoing function, arguments or PC are allowed on failure.
+pub(super) fn luaD_pretailcall(
+    s: &mut lua_State,
+    from: usize,
+    layout: super::ltm::FrameLayout,
+) -> Result<(), c_int> {
+    use super::lvm::runtime::bad;
+    let ci = s.calls.frame();
+    let base = ci.func + 1;
+    if layout.params > layout.slots || from >= s.top || from < ci.base || base > ci.base {
+        return Err(bad(s));
+    }
+    // C computes a signed fsize - delta. The hidden vararg displacement
+    // may already cover the new frame, even for a very small callee.
+    let delta = ci.base - base;
+    let slots = layout.slots as usize;
+    if slots >= delta {
+        s.check_stack(slots - delta)?;
+    }
+    let width = s.top - from;
+    for j in 0..width {
+        s.put(ci.func + j, s.slot(from + j));
+    }
+    s.top = ci.func + width;
+    while s.top < base + layout.params as usize {
+        s.push(TValue::NIL);
+    }
+    *s.calls.ci() = CallInfo {
+        func: ci.func,
+        base,
+        limit: (base + slots) as u32,
+        wanted: ci.wanted,
+        tail: true,
+        extraargs: ci.extraargs,
+        ..CallInfo::default()
+    };
     s.base = base;
     Ok(())
 }

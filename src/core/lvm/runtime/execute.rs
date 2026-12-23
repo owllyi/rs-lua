@@ -3,30 +3,8 @@
 // Only stack offsets survive callbacks or a collection. The active frame's
 // function slot roots its closure and immutable bytecode.
 use super::*;
-use crate::core::ldo::{luaD_precall_lua, tryfuncTM};
+use crate::core::ldo::{luaD_precall_lua, luaD_pretailcall, tryfuncTM};
 use std::sync::atomic::Ordering::Relaxed;
-
-#[inline]
-unsafe fn start(
-    l: *mut lua_State,
-    callee: *mut LClosure,
-    at: usize,
-    wanted: Option<c_int>,
-    tail: bool,
-    extra: u8,
-) -> Result<(), c_int> {
-    let proto = unsafe { (*callee).prototype };
-    let layout = FrameLayout::from(unsafe { &*proto });
-    let s = unsafe { &mut *l };
-    luaD_precall_lua(s, at, layout, wanted, tail, extra)?;
-    if layout.flags & (PF_VAHID | PF_VATAB) == 0 && s.hooks.enabled() {
-        unsafe { lhooks::tracecall(l, proto)? }
-        // tracecall publishes a source location for the hook. Start at
-        // code[0] when it returns, including the VARARGPREP marker.
-        unsafe { (*l).calls.ci().pc = 0 };
-    }
-    Ok(())
-}
 
 pub(crate) unsafe fn luaV_execute(
     l: *mut lua_State,
@@ -38,10 +16,10 @@ pub(crate) unsafe fn luaV_execute(
     let ci = s.calls.frame();
     debug_assert_eq!(s.top, ci.func + 1 + nargs);
     let cl = f.lua_closure().ok_or_else(|| bad(s))?;
-    unsafe {
-        start(l, cl, ci.func, None, false, ci.extraargs)?;
-        run(l, stop, false)
-    }
+    // SAFETY: the function slot roots the prototype through this read.
+    let layout = FrameLayout::from(unsafe { &*(*cl).prototype });
+    luaD_precall_lua(s, ci.func, layout, None, ci.extraargs)?;
+    unsafe { run(l, stop, false, true) }
 }
 
 #[inline]
@@ -107,7 +85,8 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
             OP_GETTABUP | OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF | OP_UNM | OP_BNOT
             | OP_LEN | OP_MMBIN | OP_MMBINI | OP_MMBINK => {
                 let dest = if matches!(w.op(), OP_MMBIN | OP_MMBINI | OP_MMBINK) {
-                    ci.base + unsafe { (&*p).code[at - 1].a() }
+                    let prev = at.checked_sub(1).ok_or_else(|| bad(s))?;
+                    ci.base + unsafe { (&*p).code.get(prev) }.ok_or_else(|| bad(s))?.a()
                 } else {
                     a
                 };
@@ -122,7 +101,7 @@ pub(crate) unsafe fn luaV_resume(l: *mut lua_State, stop: usize) -> Result<usize
     }
     unsafe {
         (*l).calls.ci().pc = next;
-        run(l, stop, hook && (*l).hooks.tracing())
+        run(l, stop, hook && (*l).hooks.tracing(), false)
     }
 }
 
@@ -132,12 +111,16 @@ fn invalid(s: &mut lua_State, pc: usize) -> c_int {
     bad(s)
 }
 
-fn call_target(s: &mut lua_State, at: usize, span: usize) -> Result<(TValue, u8), c_int> {
+fn set_call_top(s: &mut lua_State, at: usize, span: usize) -> Result<(), c_int> {
     if span != 0 {
         s.top = at + span;
     } else if s.top <= at {
         return Err(bad(s));
     }
+    Ok(())
+}
+
+fn call_target(s: &mut lua_State, at: usize) -> Result<(TValue, u8), c_int> {
     let callee = s.slot(at);
     if callee.tt & 15 == LUA_TFUNCTION {
         return Ok((callee, 0));
@@ -169,21 +152,27 @@ unsafe fn trace_instruction(
     unsafe { lhooks::trace(l, p, pc, i) }
 }
 
-unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usize, c_int> {
+unsafe fn run(
+    l: *mut lua_State,
+    stop: usize,
+    mut skip_hook: bool,
+    mut startfunc: bool,
+) -> Result<usize, c_int> {
     // The callee remains rooted at its function slot. Never carry a
     // stack address across a hook or a call that might grow the stack.
-    let mut entering = None;
     'frame: loop {
         let s = unsafe { &mut *l };
-        let (cl, base, limit, mut pc) = if let Some((cl, base, limit)) = entering.take() {
-            (cl, base, limit, 0)
-        } else {
-            let ci = s.calls.frame();
-            s.base = ci.base;
-            let cl = s.slot(ci.base - 1).lua_closure().ok_or_else(|| bad(s))?;
-            (cl, ci.base, ci.limit as usize, ci.pc)
-        };
+        let ci = s.calls.frame();
+        s.base = ci.base;
+        let (base, limit, mut pc) = (ci.base, ci.limit as usize, ci.pc);
+        let cl = s.slot(base - 1).lua_closure().ok_or_else(|| bad(s))?;
+        // SAFETY: the frame roots the closure. Only offsets survive hooks.
         let p = unsafe { (*cl).prototype };
+        if startfunc && s.hooks.enabled() && unsafe { (*p).flags } & (PF_VAHID | PF_VATAB) == 0 {
+            unsafe { lhooks::tracecall(l, p)? };
+            unsafe { (*l).calls.ci().pc = 0 };
+        }
+        startfunc = false;
         loop {
             let s = unsafe { &mut *l };
             if crate::CLI_INTERRUPT.load(Relaxed) && crate::CLI_INTERRUPT.swap(false, Relaxed) {
@@ -606,16 +595,18 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_CALL => {
-                    savepc!();
                     let results = c as c_int - 1;
                     if a + b > limit || (results > 0 && a + results as usize > limit) {
                         return Err(bad(s));
                     }
-                    let (callee, extra) = call_target(s, a, b)?;
+                    set_call_top(s, a, b)?;
+                    savepc!();
+                    let (callee, extra) = call_target(s, a)?;
                     if let Some(next) = callee.lua_closure() {
-                        unsafe { start(l, next, a, Some(results), false, extra)? }
-                        let state = unsafe { &*l };
-                        entering = Some((next, state.base, state.calls.frame().limit as usize));
+                        // SAFETY: the callee is rooted at a. Copy before reserve.
+                        let layout = FrameLayout::from(unsafe { &*(*next).prototype });
+                        luaD_precall_lua(s, a, layout, Some(results), extra)?;
+                        startfunc = true;
                         continue 'frame;
                     }
                     let callback = callee.as_c_function().ok_or_else(|| bad(s))?;
@@ -625,26 +616,26 @@ unsafe fn run(l: *mut lua_State, stop: usize, mut skip_hook: bool) -> Result<usi
                     }
                 }
                 OP_TAILCALL => {
-                    savepc!();
                     if a + b > limit {
                         return Err(bad(s));
                     }
-                    let (callee, extra) = call_target(s, a, b)?;
-                    if s.tbclist() >= base {
+                    set_call_top(s, a, b)?;
+                    savepc!();
+                    if k {
+                        s.luaF_closeupval(base);
+                    }
+                    // Reject malformed chunks that would strand a live capture.
+                    if s.tbclist() >= base
+                        || (!s.openupval.is_null() && unsafe { (*s.openupval).level() } >= base)
+                    {
                         return Err(bad(s));
                     }
-                    if !s.openupval.is_null() {
-                        s.luaF_closeupval(base)
-                    }
+                    let (callee, extra) = call_target(s, a)?;
                     if let Some(next) = callee.lua_closure() {
-                        let ci = s.calls.frame();
-                        // Move left to the real slot even after VARARGPREP.
-                        let width = s.top - a;
-                        for j in 0..width {
-                            s.put(ci.func + j, s.slot(a + j))
-                        }
-                        s.top = ci.func + width;
-                        unsafe { start(l, next, ci.func, None, true, ci.extraargs)? }
+                        // SAFETY: the callee is rooted at a. Copy before reserve.
+                        let layout = FrameLayout::from(unsafe { &*(*next).prototype });
+                        luaD_pretailcall(s, a, layout)?;
+                        startfunc = true;
                         continue 'frame;
                     }
                     let callback = callee.as_c_function().ok_or_else(|| bad(s))?;
