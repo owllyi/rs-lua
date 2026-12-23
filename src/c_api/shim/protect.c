@@ -155,7 +155,8 @@ int lua_resume(lua_State *L,lua_State *from,int nargs,int *results) {
 }
 
 int lua_error(lua_State *L) {
-  raise_status(L,LUA_ERRRUN);
+  extern int rs_error_status(const lua_State *);
+  raise_status(L,rs_error_status(L));
 }
 
 /* The host may call back into Lua. No Rust borrow or frame spans the call. */

@@ -121,3 +121,40 @@ pub(crate) unsafe fn move_values(from: *mut lua_State, to: *mut lua_State, n: i3
         (*to).top.ptr = dst.add(n);
     }
 }
+
+#[cfg(feature = "stack-probe")]
+mod probe {
+    use super::*;
+    #[unsafe(no_mangle)]
+    unsafe extern "C" fn rs_test_stacklevel(l: *const lua_State, capacity: bool) -> usize {
+        unsafe {
+            if capacity {
+                (*l).stack_last.ptr.offset_from_unsigned((*l).stack.ptr)
+            } else {
+                (*l).top_index()
+            }
+        }
+    }
+    #[unsafe(no_mangle)]
+    unsafe extern "C" fn rs_test_ncalls(l: *const lua_State) -> i32 {
+        unsafe { (*l).ncalls as i32 }
+    }
+    #[unsafe(no_mangle)]
+    unsafe extern "C" fn rs_test_resetci(l: *mut lua_State) -> bool {
+        unsafe {
+            let n = CallInfo::release_spares((*l).ci, (*l).allocator(), false);
+            (*l).nci -= n as i32;
+            true
+        }
+    }
+    #[unsafe(no_mangle)]
+    unsafe extern "C" fn rs_test_reallocstack(l: *mut lua_State, n: usize) -> bool {
+        unsafe {
+            let g = (*l).global;
+            let Some(size) = (*l).top_index().checked_add(n) else {
+                return false;
+            };
+            crate::core::ldo::luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, size)
+        }
+    }
+}

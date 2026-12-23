@@ -242,3 +242,72 @@ impl lua_State {
         }
     }
 }
+
+#[cfg(feature = "stack-probe")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rs_test_gcphase(l: *mut lua_State, request: i32) -> i32 {
+    let phases = [8, 0, 1, 3];
+    unsafe {
+        let g = (*l).global;
+        if request >= 0 {
+            let Some(&target) = phases.get(request as usize) else {
+                return -1;
+            };
+            if (*g).gckind != 0 || (*g).gcstopem.get() != 0 {
+                return -1;
+            }
+            if target < (*g).gcstate {
+                until(l, 8);
+            }
+            while (*g).gcstate != target {
+                single(l, false);
+                if (*g).gckind != 0 {
+                    return -1;
+                }
+            }
+        }
+        phases
+            .iter()
+            .position(|&st| st == (*g).gcstate)
+            .map_or(-1, |i| i as i32)
+    }
+}
+#[cfg(feature = "stack-probe")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rs_test_gcstate(l: *mut lua_State, enter: bool) -> bool {
+    let phase = if enter { 2 } else { 0 };
+    unsafe { rs_test_gcphase(l, phase) == phase }
+}
+#[cfg(feature = "stack-probe")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rs_test_gccolor(l: *const lua_State) -> i32 {
+    unsafe {
+        let Some(p) = (*l).stack_value(-1).and_then(TValue::gc_object) else {
+            return -1;
+        };
+        let bits = (*p).marked;
+        if bits & ((*(*l).global).currentwhite ^ WHITE) != 0 {
+            3
+        } else if bits & WHITE != 0 {
+            0
+        } else if bits & BLACK != 0 {
+            2
+        } else {
+            1
+        }
+    }
+}
+#[cfg(feature = "stack-probe")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rs_test_black_userdata(l: *const lua_State) -> bool {
+    unsafe { (*l).stack_value(-1).and_then(TValue::userdata).is_some() && rs_test_gccolor(l) == 2 }
+}
+#[cfg(any(feature = "stack-probe", feature = "gc-param-probe"))]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rs_test_gcage(l: *const lua_State) -> i32 {
+    unsafe {
+        (*l).stack_value(1)
+            .and_then(TValue::gc_object)
+            .map_or(-1, |p| i32::from((*p).marked & AGE))
+    }
+}

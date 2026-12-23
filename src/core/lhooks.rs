@@ -308,3 +308,40 @@ pub(super) unsafe fn traceexec(
 
 mod inspect;
 pub(crate) use inspect::{get_local, set_local};
+
+#[cfg(feature = "stack-probe")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rs_test_control_frame(l: *mut lua_State, out: *mut i64) -> i32 {
+    unsafe {
+        let ci = (*l).ci;
+        if !(*ci).is_lua() || out.is_null() {
+            return 0;
+        }
+        let Ok(p) = proto(ci) else { return 0 };
+        let Ok(next) = position(p, (*ci).state.lua.savedpc) else {
+            return 0;
+        };
+        let Some(at) = next.checked_sub(1) else {
+            return 0;
+        };
+        let mut depth = 0i64;
+        let mut frame = ci;
+        while !frame.is_null() {
+            depth += i64::from((*frame).is_lua());
+            frame = (*frame).previous;
+        }
+        let base = (*l).base_index() as i64;
+        let snapshot = [
+            i64::from((*p).first),
+            depth,
+            at as i64,
+            i64::from((&(*p).code)[at].op()),
+            base,
+            (*l).top_index() as i64,
+            base + i64::from((*p).slots),
+            i64::from((*ci).wanted()),
+        ];
+        out.copy_from_nonoverlapping(snapshot.as_ptr(), snapshot.len());
+        1
+    }
+}
