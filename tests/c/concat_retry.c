@@ -1,6 +1,7 @@
 /* Concatenation computes its final length during right-to-left conversion.
  * Deny each allocation and verify the bytes after a moving allocator retry. */
 #include "emergency_track.h"
+#include "lauxlib.h"
 #include <stdio.h>
 
 static int join(lua_State *L) {
@@ -100,7 +101,50 @@ static void empty(void) {
   assert(f.discarded == 1 && !f.ledger.live && !f.ledger.bytes);
 }
 
+static int pause_join(lua_State *L) {
+  assert(lua_gettop(L) == 2);
+  return lua_yield(L, 0);
+}
+
+/* luaV_finishOp continues an interrupted CONCAT without revisiting the
+ * normal opcode's post-concat checkGC. Observe it with a pending debt. */
+static void resumed(int prefix) {
+  Fault f = {0};
+  lua_State *L = lua_newstate(fault_alloc, &f, 47);
+  assert(L);
+  lua_State *T = lua_newthread(L);
+  const char *src = prefix ? "local x=...; return 'v'..x..3"
+                           : "local x=...; return x..3";
+  assert(luaL_loadstring(T, src) == LUA_OK);
+  lua_newtable(T);
+  lua_newtable(T);
+  lua_pushcfunction(T, pause_join);
+  lua_setfield(T, -2, "__concat");
+  lua_setmetatable(T, -2);
+  int n = -1;
+  assert(lua_resume(T, L, 1, &n) == LUA_YIELD && n == 0);
+  assert(lua_checkstack(T, 512));
+  lua_gc(L, LUA_GCGEN);
+  lua_gc(L, LUA_GCSTOP);
+  lua_pushexternalstring(L, discardable, sizeof discardable - 1, discard, &f);
+  lua_pop(L, 1);
+  lua_pushinteger(T, 42);
+  lua_gc(L, LUA_GCRESTART);
+  assert(!f.discarded);
+  assert(lua_resume(T, L, 1, &n) == LUA_OK && n == 1);
+  printf("resumed prefix %d released %d\n", prefix, f.discarded);
+  assert(!f.discarded);
+  if (prefix) assert(!strcmp(lua_tostring(T, -1), "v42"));
+  else assert(lua_tointeger(T, -1) == 42);
+  lua_concat(T, 1);
+  assert(f.discarded == 1);
+  lua_close(L);
+  assert(f.discarded == 1 && !f.ledger.live && !f.ledger.bytes);
+}
+
 int main(void) {
+  resumed(0);
+  resumed(1);
   empty();
   lengths();
   for (int gen = 0; gen <= 1; ++gen) {

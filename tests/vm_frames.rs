@@ -55,3 +55,8 @@ fn fetch_observes_call_then_line_across_varargs_and_tail_calls() -> Result<()> {
 fn value_loads_shared_recursive_captures_and_global_redefinition() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_values.lua"))
 }
+
+#[test]
+fn arithmetic_pairs_and_resumed_concatenation_preserve_operands() -> Result<()> {
+    Lua::new()?.exec(include_str!("vm_arith.lua"))
+}
