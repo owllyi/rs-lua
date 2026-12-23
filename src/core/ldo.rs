@@ -130,6 +130,18 @@ pub(super) fn stack_growth(current: usize, need: usize) -> usize {
     (current + (current >> 1)).min(LUAI_MAXSTACK).max(need)
 }
 
+// luaD_errerr publishes its own message before crossing a protected
+// boundary. The reserve for errors must never grow recursively.
+unsafe fn error_in_handler(l: *mut lua_State) -> i32 {
+    unsafe {
+        let Some(msg) = (*l).api_string(b"error in error handling") else {
+            return LUA_ERRMEM;
+        };
+        (*l).push(msg);
+        crate::ffi::lua::LUA_ERRERR
+    }
+}
+
 /// Return a relocated slot after reserving room above top. No slot
 /// borrow or CI field reference can survive this call.
 pub(super) unsafe fn reserve(l: *mut lua_State, slot: StkId, count: usize) -> VmResult<StkId> {
@@ -143,7 +155,7 @@ pub(super) unsafe fn reserve(l: *mut lua_State, slot: StkId, count: usize) -> Vm
         let offset = slot.offset_from_unsigned(stack);
         let current = last.offset_from_unsigned(stack);
         if current > LUAI_MAXSTACK {
-            return Err(crate::ffi::lua::LUA_ERRERR);
+            return Err(error_in_handler(l));
         }
         let need = top.offset_from_unsigned(stack).saturating_add(count);
         let capacity = if need > LUAI_MAXSTACK {
@@ -408,11 +420,11 @@ pub(super) unsafe fn ccall(
         let increment = if yieldable { 1 } else { 0x10001 };
         let next = prior
             .checked_add(increment)
-            .ok_or(crate::ffi::lua::LUA_ERRERR)?;
+            .ok_or_else(|| error_in_handler(l))?;
         (*l).ncalls = next;
         let result = match next & 0xffff {
             200 => Err(super::ldebug::run_error(l, b"C stack overflow")),
-            220.. => Err(crate::ffi::lua::LUA_ERRERR),
+            220.. => Err(error_in_handler(l)),
             _ => enter_call(l, nargs, wanted),
         };
         (*l).ncalls = prior;
@@ -575,7 +587,6 @@ pub(crate) unsafe fn luaD_unprotected(l: *mut lua_State, status: i32) {
 // interpreter propagates status values, so handle errors at the nearest
 // protected boundary, never once per intervening host call.
 pub(super) unsafe fn handle_error(l: *mut lua_State, mut rc: i32) -> i32 {
-    use crate::ffi::lua::LUA_ERRERR;
     unsafe {
         if rc != LUA_ERRRUN {
             return rc;
@@ -585,7 +596,7 @@ pub(super) unsafe fn handle_error(l: *mut lua_State, mut rc: i32) -> i32 {
             let index = (*l).errfunc as usize / size_of::<StackValue>();
             let top = (*l).top_index();
             if index >= top || top == 0 || (*l).ncalls & 0xffff >= 219 {
-                rc = LUA_ERRERR;
+                rc = error_in_handler(l);
                 break;
             }
             let handler = (*l).slot(index);
@@ -602,9 +613,7 @@ pub(super) unsafe fn handle_error(l: *mut lua_State, mut rc: i32) -> i32 {
             }
         }
         (*l).ncalls = depth;
-        let msg: &[u8] = if rc == LUA_ERRERR {
-            b"error in error handling"
-        } else if rc == LUA_ERRRUN
+        let msg: &[u8] = if rc == LUA_ERRRUN
             && (*l).top_index() > 0
             && (*(*l).top.ptr.sub(1)).get().tt & 15 == 0
         {
