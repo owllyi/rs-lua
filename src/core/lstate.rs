@@ -195,7 +195,7 @@ use super::lfunc::UpVal;
 use crate::defs::lobject::GCObject;
 use std::ffi::c_void;
 pub(super) const EXTRA_STACK: usize = 5;
-pub(super) const LUAI_MAXSTACK: usize = 1_000_000;
+pub(crate) const LUAI_MAXSTACK: usize = 1_000_000;
 pub(super) const ERRORSTACKSIZE: usize = LUAI_MAXSTACK + 200;
 
 // Prefix follows lstate.h. All embedded links are constructed in place.
@@ -366,7 +366,7 @@ impl lua_State {
     /// initialization also makes the optional Rust continuation droppable.
     pub(super) unsafe fn preinit(t: *mut Self, g: *mut SharedState) {
         unsafe {
-            (*g).alloc.universe.set(g);
+            (&(*g).alloc).universe.set(g);
             t.write(Self {
                 next: null_mut(),
                 tt: crate::ffi::lua::LUA_TTHREAD,

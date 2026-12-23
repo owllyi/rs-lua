@@ -4,7 +4,9 @@ use crate::{
     defs::lobject::{GCObject, TValue, Value},
     ffi::lua::*,
 };
-use std::{cell::Cell, ffi::c_void, ptr::null_mut};
+#[cfg(test)]
+use std::ffi::c_void;
+use std::{cell::Cell, ptr::null_mut};
 
 // Preserve the low seven tag bits when deleting a key. A traversal can
 // resume after deleting its current entry without keeping the key alive.

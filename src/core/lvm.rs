@@ -1,5 +1,4 @@
 use super::lfunc::{ChunkError, Proto};
-use crate::core::string_view;
 use crate::defs::{lobject::TValue, lopcodes::*};
 
 /// Legacy selectors retained for source compatibility. All use luaV_execute.

@@ -143,6 +143,10 @@ impl lua_State {
 }
 
 impl lua_Debug {
+    pub(crate) fn function(&self, s: &lua_State) -> Option<TValue> {
+        let ci = live(s, self.i_ci)?;
+        Some(unsafe { (*(*ci).func.ptr).get() })
+    }
     pub(crate) fn info(&mut self, s: &mut lua_State, what: &CStr) -> VmResult<bool> {
         let opts = what.to_bytes();
         let (ci, f, opts) = if let Some(rest) = opts.strip_prefix(b">") {
@@ -201,7 +205,7 @@ impl lua_Debug {
                     }
                     b'u' => {
                         if let Some(p) = proto {
-                            self.nups = (*p).up.len() as u8;
+                            self.nups = (&(*p).up).len() as u8;
                             self.isvararg = ((*p).flags & 3 != 0) as c_char;
                             self.nparams = (*p).params;
                         } else {
@@ -257,7 +261,7 @@ fn valid_lines(s: &mut lua_State, p: Option<*mut RuntimeProto>) -> VmResult<()> 
     };
     s.push(table);
     let t = table.table().ok_or(LUA_ERRRUN)?;
-    let range = unsafe { usize::from((*p).flags & 3 != 0)..(*p).lines.len() };
+    let range = unsafe { usize::from((*p).flags & 3 != 0)..(&(*p).lines).len() };
     for at in range {
         let line = unsafe { line_at(p, at) };
         if line >= 0 {

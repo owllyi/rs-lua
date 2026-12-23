@@ -1,3 +1,4 @@
+pub(super) const MAX_C_CALLS: u16 = 200;
 // Stack relocation. Lua 5.5.1 ldo.c, strict-address branch.
 use super::{
     lfunc::UpVal,
