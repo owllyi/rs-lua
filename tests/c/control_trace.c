@@ -37,10 +37,14 @@ extern int rs_test_control_frame(lua_State *, int64_t *);
 #endif
 
 static int tick, interval;
+/* Lua 5.5.1 opcode numbers, shared by both test hosts. */
+static unsigned char fetched[85];
 static int64_t origin;
 static void watch(lua_State *T, lua_Debug *ar) {
   int64_t f[8];
   assert(ar->event == LUA_HOOKCOUNT && snapshot(T, f));
+  assert(f[3] >= 0 && f[3] < 85);
+  fetched[f[3]] = 1;
   if (!tick) origin = f[4];
   printf("F %d", ++tick);
   for (int i=0; i<8; ++i)
@@ -60,11 +64,14 @@ int main(int argc, char **argv) {
     assert(T && luaL_loadfilex(T, argv[1], "b") == LUA_OK);
     interval = n ? 7 : 0;
     tick = 0;
+    for (int i=0; i<85; ++i) fetched[i] = 0;
+    int yields = 0;
     lua_sethook(T, watch, LUA_MASKCOUNT, 1);
     int status, count;
     do {
       status = lua_resume(T, L, 0, &count);
       if (status == LUA_YIELD) {
+        ++yields;
         printf("Y %d %d\n", tick, count);
         assert(count == 0 && tick < 5000);
         assert(lua_checkstack(T, 512));
@@ -73,6 +80,11 @@ int main(int argc, char **argv) {
     } while (status == LUA_YIELD);
     if (status != LUA_OK) fprintf(stderr,"%s\n",lua_tostring(T,-1));
     assert(status == LUA_OK && count == 1 && lua_isinteger(T,-1));
+    /* Equal traces alone cannot detect a shared loss of coverage. */
+    assert(lua_tointeger(T,-1) == 50);
+    assert(yields == 5 + (interval ? tick / interval : 0));
+    for (int op=56; op<=67; ++op) assert(fetched[op]);
+    for (int op=73; op<=77; ++op) assert(fetched[op]);
     printf("R %d %" PRId64 "\n", tick, (int64_t)lua_tointeger(T,-1));
     lua_pop(L,1);
   }
