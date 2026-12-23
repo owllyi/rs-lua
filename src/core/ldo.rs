@@ -79,3 +79,258 @@ pub(super) unsafe fn luaD_reallocstack(
         true
     }
 }
+
+use super::lstate::{FrameState, LuaFrame, Transfer};
+use super::{lhooks, lresume, ltm};
+use crate::defs::{lobject::TValue, lopcodes::Instruction};
+use crate::ffi::lua::{LUA_ERRMEM, LUA_ERRRUN, LUA_MULTRET};
+
+pub(super) type VmResult<T> = Result<T, i32>;
+
+/// frame owns all slots at and above first. No caller-owned capture may
+/// still alias a destination. Open cells are sorted by decreasing address.
+#[inline]
+pub(super) unsafe fn can_replace(l: *mut lua_State, first: StkId) -> bool {
+    unsafe { (*l).tbclist.ptr < first && UpVal::fits((*l).openupval, first) }
+}
+
+/// Allocate the missing successor without exposing half an activation.
+/// The active CI is stable, but its spare successors and stack may change
+/// during emergency collection. Re-read both after that boundary.
+unsafe fn successor(l: *mut lua_State) -> VmResult<*mut CallInfo> {
+    unsafe {
+        let ci = (*l).ci;
+        if !(*ci).next.is_null() {
+            return Ok((*ci).next);
+        }
+        if (*l).nci == i32::MAX {
+            return Err(LUA_ERRMEM);
+        }
+        let global = (*l).global;
+        let mut next = CallInfo::extend(ci, (*global).alloc);
+        if next.is_null() && (*global).gcstopem.get() == 0 {
+            super::lgc::emergency(l);
+            if !(*ci).next.is_null() {
+                return Ok((*ci).next);
+            }
+            next = CallInfo::extend(ci, (*global).alloc);
+        }
+        if next.is_null() {
+            return Err(LUA_ERRMEM);
+        }
+        (*l).nci += 1;
+        Ok(next)
+    }
+}
+
+/// Return a relocated slot after reserving room above top. No slot
+/// borrow or CI field reference can survive this call.
+pub(super) unsafe fn reserve(l: *mut lua_State, slot: StkId, count: usize) -> VmResult<StkId> {
+    unsafe {
+        let last = (*l).stack_last.ptr;
+        let top = (*l).top.ptr;
+        if top <= last && last.offset_from_unsigned(top) >= count {
+            return Ok(slot);
+        }
+        let stack = (*l).stack.ptr;
+        let offset = slot.offset_from_unsigned(stack);
+        let current = last.offset_from_unsigned(stack);
+        if current > LUAI_MAXSTACK {
+            return Err(crate::ffi::lua::LUA_ERRERR);
+        }
+        let need = top.offset_from_unsigned(stack).saturating_add(count);
+        let capacity = if need > LUAI_MAXSTACK {
+            ERRORSTACKSIZE
+        } else {
+            (current * 2).min(LUAI_MAXSTACK).max(need)
+        };
+        let g = (*l).global;
+        if !luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, capacity) {
+            return Err(LUA_ERRMEM);
+        }
+        if need > LUAI_MAXSTACK {
+            return Err(super::ldebug::run_error(l, b"stack overflow"));
+        }
+        Ok((*l).stack.ptr.add(offset))
+    }
+}
+
+/// Match tryfuncTM. Reserve first, then read the current metamethod.
+/// The function and arguments are copied backwards to permit overlap.
+unsafe fn expand_call(l: *mut lua_State, func: StkId, status: &mut u32) -> VmResult<StkId> {
+    unsafe {
+        let func = reserve(l, func, 1)?;
+        let value = (*func).get();
+        let method = ltm::by_object(l, value, ltm::TM_CALL);
+        if method.tt == crate::ffi::lua::LUA_TNIL {
+            return Err(super::ldebug::call_error(l, value));
+        }
+        let mut slot = (*l).top.ptr;
+        while slot > func {
+            StackValue::move_value(slot, slot.sub(1));
+            slot = slot.sub(1);
+        }
+        (*l).top.ptr = (*l).top.ptr.add(1);
+        (*func).set(method);
+        if *status & 0xf00 == 0xf00 {
+            return Err(super::ldebug::run_error(l, b"'__call' chain too long"));
+        }
+        *status += 1 << 8;
+        Ok(func)
+    }
+}
+
+pub(super) enum Call {
+    Lua(*mut CallInfo),
+    Host(usize),
+}
+
+#[derive(Clone, Copy)]
+struct Target {
+    pc: *const Instruction,
+    slots: usize,
+    fixed: usize,
+}
+impl Target {
+    /// A rooted Lua closure owns its immutable prototype.
+    unsafe fn get(v: TValue) -> Option<Self> {
+        unsafe {
+            let cl = v.lua_closure()?;
+            let p = &*(*cl).prototype;
+            if p.params > p.slots || p.slots == 0 || p.code.is_empty() {
+                return None;
+            }
+            Some(Self {
+                pc: p.code.as_ptr(),
+                slots: p.slots as usize,
+                fixed: p.params as usize,
+            })
+        }
+    }
+
+    /// No allocation between writing func and publishing ci. Caller reserved
+    /// maxstacksize and verified closure identity after the last safepoint.
+    unsafe fn install(self, l: *mut lua_State, ci: *mut CallInfo, func: StkId, status: u32) {
+        unsafe {
+            let base = func.add(1);
+            (*ci).func.ptr = func;
+            (*ci).top.ptr = base.add(self.slots);
+            (*ci).state = FrameState {
+                lua: LuaFrame {
+                    savedpc: self.pc,
+                    trap: 0,
+                    nextraargs: 0,
+                },
+            };
+            (*ci).transfer = Transfer { nres: 0 };
+            (*ci).status = status;
+            (*l).ci = ci;
+            let mut top = (*l).top.ptr;
+            while top < base.add(self.fixed) {
+                (*top).set_nil();
+                top = top.add(1);
+            }
+            (*l).top.ptr = top;
+        }
+    }
+}
+
+/// Normal and tail calls share target resolution. For a tail call delta
+/// identifies the hidden argument displacement of the outgoing frame.
+/// The caller supplies a live function slot below top, and saves next PC.
+pub(super) unsafe fn prepare_call(
+    l: *mut lua_State,
+    mut func: StkId,
+    wanted: i32,
+    tail: Option<usize>,
+) -> VmResult<Call> {
+    if !(LUA_MULTRET..=250).contains(&wanted) {
+        return Err(LUA_ERRRUN);
+    }
+    let mut status = (wanted + 1) as u32;
+    unsafe {
+        loop {
+            if func >= (*l).top.ptr || !can_replace(l, func) {
+                return Err(LUA_ERRRUN);
+            }
+            let v = (*func).get();
+            if let Some(target) = Target::get(v) {
+                let delta = tail.unwrap_or(0);
+                func = reserve(l, func, target.slots.saturating_sub(delta))?;
+                if let Some(delta) = tail {
+                    let ci = (*l).ci;
+                    let orig = (*ci).func.ptr;
+                    if delta > orig.offset_from_unsigned((*l).stack.ptr) || func <= orig {
+                        return Err(LUA_ERRRUN);
+                    }
+                    let dst = orig.sub(delta);
+                    if !can_replace(l, dst) {
+                        return Err(LUA_ERRRUN);
+                    }
+                    let n = (*l).top.ptr.offset_from_unsigned(func);
+                    for j in 0..n {
+                        StackValue::move_value(dst.add(j), func.add(j));
+                    }
+                    (*l).top.ptr = dst.add(n);
+                    target.install(l, ci, dst, (*ci).status | CallInfo::TAIL);
+                    return Ok(Call::Lua(ci));
+                }
+                let index = func.offset_from_unsigned((*l).stack.ptr);
+                let ci = successor(l)?;
+                func = (*l).stack.ptr.add(index);
+                if (*func).get().lua_closure() != v.lua_closure() {
+                    continue;
+                }
+                target.install(l, ci, func, status);
+                return Ok(Call::Lua(ci));
+            }
+            if v.lua_closure().is_some() {
+                return Err(LUA_ERRRUN);
+            }
+            if let Some(callback) = v.as_c_function() {
+                let func = reserve(l, func, crate::ffi::lua::LUA_MINSTACK)?;
+                let index = func.offset_from_unsigned((*l).stack.ptr);
+                let ci = successor(l)?;
+                let func = (*l).stack.ptr.add(index);
+                return lresume::invoke(l, ci, func, callback, status).map(Call::Host);
+            }
+            func = expand_call(l, func, &mut status)?;
+        }
+    }
+}
+
+/// Commit a result range after hooks and pending closes. No borrowed
+/// result references are retained during either operation.
+pub(super) unsafe fn poscall(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> VmResult<()> {
+    unsafe {
+        if (*l).ci != ci || (*ci).previous.is_null() {
+            return Err(LUA_ERRRUN);
+        }
+        if (*l).hookmask & 2 != 0 {
+            lhooks::return_event(l, ci, n)?;
+        }
+        let dest = (*ci).func.ptr;
+        let top = (*l).top.ptr;
+        if top < dest || top.offset_from_unsigned(dest) < n || !can_replace(l, dest) {
+            return Err(LUA_ERRRUN);
+        }
+        let wanted = match (*ci).wanted() {
+            LUA_MULTRET => n,
+            k => k as usize,
+        };
+        if dest > (*l).stack_last.ptr || wanted > (*l).stack_last.ptr.offset_from_unsigned(dest) {
+            return Err(LUA_ERRRUN);
+        }
+        let first = top.sub(n);
+        let copied = n.min(wanted);
+        for j in 0..copied {
+            StackValue::move_value(dest.add(j), first.add(j));
+        }
+        for j in copied..wanted {
+            (*dest.add(j)).set_nil();
+        }
+        (*l).top.ptr = dest.add(wanted);
+        (*l).ci = (*ci).previous;
+        Ok(())
+    }
+}

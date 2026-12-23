@@ -55,3 +55,15 @@ const _: () = {
     assert!(size_of::<LClosure>() == 32);
     assert!(std::mem::offset_of!(LClosure, captures) == 32);
 };
+
+impl TValue {
+    pub(crate) fn as_c_function(self) -> Option<crate::ffi::lua::lua_CFunction> {
+        use crate::ffi::lua::{LUA_VCCL, LUA_VLCF};
+        // SAFETY: the tag selects the function union member or rooted closure.
+        match self.tt {
+            LUA_VLCF => Some(unsafe { self.value.f }),
+            t if t == LUA_VCCL | 64 => Some(unsafe { (*self.value.p.cast::<super::CClosure>()).f }),
+            _ => None,
+        }
+    }
+}
