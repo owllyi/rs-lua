@@ -80,3 +80,36 @@ fn close_errors_unwind_before_the_next_method_and_preserve_identity() -> Result<
 fn debug_getinfo_rereads_the_function_after_option_gc() -> Result<()> {
     Lua::new()?.exec(include_str!("vm_debug_reread.lua"))
 }
+
+#[test]
+fn recursive_self_close_returns_to_the_owner_once() -> Result<()> {
+    Lua::new()?.exec(
+        r#"
+        local co, n
+        n = 0
+        co = coroutine.create(function()
+          local token <close> = setmetatable({}, {__close = function()
+            n = n + 1
+            coroutine.close(co)
+          end})
+          coroutine.yield(20)
+        end)
+        local ok, value = coroutine.resume(co)
+        assert(ok and value == 20)
+        assert(coroutine.close(co))
+        assert(n == 1 and coroutine.status(co) == "dead")
+        assert(coroutine.close(co) and n == 1)
+        "#,
+    )
+}
+
+#[test]
+fn numeric_for_reports_metatable_type_name() -> Result<()> {
+    Lua::new()?.exec(
+        r#"
+        local obj = setmetatable({}, {__name = "Widget"})
+        local success, msg = pcall(function() for i = obj, 2 do end end)
+        assert(not success and msg:find("got Widget", 1, true))
+        "#,
+    )
+}

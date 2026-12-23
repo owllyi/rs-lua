@@ -434,6 +434,10 @@ impl lua_State {
         self.new_string::<true>(bytes)
     }
 
+    pub(super) fn existing_short_key(&self, bytes: &[u8]) -> Option<TValue> {
+        // Lookup only. The caller uses the identity as a key without allocating.
+        unsafe { (*self.global).strings.find(luaS_hash(bytes, self.seed()), bytes) }
+    }
     fn strings(&mut self) -> &mut StringTable {
         unsafe { &mut (*self.global).strings }
     }

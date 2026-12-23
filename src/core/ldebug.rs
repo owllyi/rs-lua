@@ -206,12 +206,22 @@ unsafe fn report(l: *mut lua_State, parts: &[&[u8]]) -> i32 {
 pub(super) unsafe fn run_error(l: *mut lua_State, msg: &[u8]) -> i32 {
     unsafe { report(l, &[msg]) }
 }
-fn typename(v: TValue) -> &'static [u8] {
+// luaT_objtypename. The caller keeps the operand rooted through report.
+unsafe fn typename(l: &lua_State, v: TValue) -> &[u8] {
+    unsafe {
+        if (v.table().is_some() || v.userdata().is_some())
+            && let Some(mt) = l.metatable(v).table()
+            && let Some(key) = l.existing_short_key(b"__name")
+            && let Some(name) = (*mt).luaH_getshort(key).string_view()
+        {
+            return name.as_bytes().split(|&b| b == 0).next().unwrap_or_default();
+        }
+    }
     super::lapi::type_name((v.tt & 15).into()).to_bytes()
 }
 pub(super) unsafe fn type_error(l: *mut lua_State, v: TValue, op: &[u8]) -> i32 {
     unsafe {
-        let ty = typename(v);
+        let ty = typename(&*l, v);
         if let Some((kind, name)) = (*l).operand_name(op, v) {
             report(
                 l,
@@ -236,8 +246,8 @@ pub(super) unsafe fn call_error(l: *mut lua_State, v: TValue) -> i32 {
     unsafe { type_error(l, v, b"call") }
 }
 pub(super) unsafe fn order_error(l: *mut lua_State, x: TValue, y: TValue) -> i32 {
-    let (a, b) = (typename(x), typename(y));
     unsafe {
+        let (a, b) = (typename(&*l, x), typename(&*l, y));
         if a == b {
             report(l, &[b"attempt to compare two ", a, b" values"])
         } else {
@@ -255,7 +265,7 @@ pub(super) unsafe fn for_error(l: *mut lua_State, reason: ForError) -> i32 {
                     b"bad 'for' ",
                     kind.as_bytes(),
                     b" (number expected, got ",
-                    typename(v),
+                    typename(&*l, v),
                     b")",
                 ],
             ),
