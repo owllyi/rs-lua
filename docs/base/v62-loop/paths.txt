@@ -1,0 +1,1064 @@
+base sum ADD
+b9a4e mov eax,ebx
+b9a50 shr eax,0xc
+b9a53 and eax,0xff0
+b9a58 mov rdi,QWORD PTR [rsp+0x18]
+b9a5d mov rcx,QWORD PTR [rdi+rax*1]
+b9a61 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9a66 mov edx,ebx
+b9a68 shr edx,0x14
+b9a6b and edx,0xfffffff0
+b9a6e mov rax,QWORD PTR [rdi+rdx*1]
+b9a72 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9a77 cmp esi,0x13
+b9a7a je bbc4a
+b9a80 cmp esi,0x3
+b9a83 jne bbc5b
+b9a89 cmp edx,0x3
+b9a8c jne bce87
+b9a92 add rax,rcx
+b9a95 mov cl,0x3
+b9a97 jmp bcf43
+bcf43 mov r12,QWORD PTR [rsp]
+bcf47 test r11b,0x2
+bcf4b jne bcf6c
+bcf4d add r12,0x4
+bcf51 mov rdx,QWORD PTR [rsp+0x18]
+bcf56 shr ebx,0x3
+bcf59 and ebx,0xff0
+bcf5f mov QWORD PTR [rdx+rbx*1],rax
+bcf63 mov BYTE PTR [rdx+rbx*1+0x8],cl
+bcf67 jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab51
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+base sum FORLOOP
+baa47 mov r15,r8
+baa4a mov r14d,r11d
+baa4d mov r11,r9
+baa50 mov edi,ebx
+baa52 shr edi,0x3
+baa55 and edi,0xff0
+baa5b mov r12,QWORD PTR [rsp+0x18]
+baa60 lea rax,[r12+rdi*1]
+baa64 mov rcx,QWORD PTR [r12+rdi*1]
+baa68 movzx r9d,BYTE PTR [r12+rdi*1+0x8]
+baa6e mov rdx,QWORD PTR [r12+rdi*1+0x10]
+baa73 movzx r8d,BYTE PTR [r12+rdi*1+0x18]
+baa79 mov rsi,QWORD PTR [r12+rdi*1+0x20]
+baa7e movzx edi,BYTE PTR [r12+rdi*1+0x28]
+baa84 cmp r8b,0x3
+baa88 jne bb466
+baa8e cmp r9b,0x3
+baa92 mov r12,QWORD PTR [rsp]
+baa96 jne bee54
+baa9c test rcx,rcx
+baa9f mov r9,r11
+baaa2 mov r8,r15
+baaa5 je bcbd2
+baaab cmp dil,0x3
+baaaf jne bef08
+baab5 mov r11d,r14d
+baab8 dec rcx
+baabb mov QWORD PTR [rax],rcx
+baabe add rsi,rdx
+baac1 mov QWORD PTR [rax+0x20],rsi
+baac5 shr ebx,0xf
+baac8 test r11b,0x2
+baacc je bb509
+bb509 shl ebx,0x2
+bb50c sub r12,rbx
+bb50f jmp bcbd5
+bcbd5 and r11b,0x2
+bcbd9 or r11b,BYTE PTR [r8+0x28]
+bcbdd jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab51
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+base array GETTABLE
+b8b07 mov ecx,ebx
+b8b09 shr ecx,0x7
+b8b0c movzx r12d,cl
+b8b10 mov ecx,ebx
+b8b12 shr ecx,0x10
+b8b15 movzx ecx,cl
+b8b18 shr ebx,0x18
+b8b1b cmp al,0xb
+b8b1d jne b8daf
+b8daf shl ecx,0x4
+b8db2 mov rdx,QWORD PTR [rsp+0x18]
+b8db7 mov rsi,QWORD PTR [rdx+rcx*1]
+b8dbb movzx ecx,BYTE PTR [rdx+rcx*1+0x8]
+b8dc0 mov QWORD PTR [rsp+0x100],rsi
+b8dc8 mov BYTE PTR [rsp+0x108],cl
+b8dcf cmp al,0xc
+b8dd1 je bad13
+bad13 shl ebx,0x4
+bad16 mov rdi,QWORD PTR [rdx+rbx*1]
+bad1a movzx eax,BYTE PTR [rdx+rbx*1+0x8]
+bad1f mov QWORD PTR [rsp+0x90],rdi
+bad27 mov BYTE PTR [rsp+0x98],al
+bad2e jmp bad40
+bad40 cmp al,0x3
+bad42 jne bad89
+bad44 cmp cl,0x45
+bad47 jne bad84
+bad49 lea rcx,[rdi-0x1]
+bad4d mov eax,DWORD PTR [rsi+0xc]
+bad50 cmp rcx,rax
+bad53 jae bcb8d
+bad59 mov rdx,QWORD PTR [rsi+0x10]
+bad5d lea rax,[rdx+rax*8]
+bad61 add rax,rcx
+bad64 add rax,0x4
+bad68 lea rcx,[rdx+rcx*8]
+bad6c movzx eax,BYTE PTR [rax]
+bad6f test al,al
+bad71 mov rdi,QWORD PTR [rsp+0x18]
+bad76 je be530
+bad7c mov rcx,QWORD PTR [rcx]
+bad7f jmp be661
+be661 shl r12d,0x4
+be665 mov QWORD PTR [rdi+r12*1],rcx
+be669 mov QWORD PTR [rsp+0x18],rdi
+be66e mov BYTE PTR [rdi+r12*1+0x8],al
+be673 mov r12,QWORD PTR [rsp]
+be677 jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab51
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+base array ADD
+b9a4e mov eax,ebx
+b9a50 shr eax,0xc
+b9a53 and eax,0xff0
+b9a58 mov rdi,QWORD PTR [rsp+0x18]
+b9a5d mov rcx,QWORD PTR [rdi+rax*1]
+b9a61 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9a66 mov edx,ebx
+b9a68 shr edx,0x14
+b9a6b and edx,0xfffffff0
+b9a6e mov rax,QWORD PTR [rdi+rdx*1]
+b9a72 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9a77 cmp esi,0x13
+b9a7a je bbc4a
+b9a80 cmp esi,0x3
+b9a83 jne bbc5b
+b9a89 cmp edx,0x3
+b9a8c jne bce87
+b9a92 add rax,rcx
+b9a95 mov cl,0x3
+b9a97 jmp bcf43
+bcf43 mov r12,QWORD PTR [rsp]
+bcf47 test r11b,0x2
+bcf4b jne bcf6c
+bcf4d add r12,0x4
+bcf51 mov rdx,QWORD PTR [rsp+0x18]
+bcf56 shr ebx,0x3
+bcf59 and ebx,0xff0
+bcf5f mov QWORD PTR [rdx+rbx*1],rax
+bcf63 mov BYTE PTR [rdx+rbx*1+0x8],cl
+bcf67 jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab51
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+base array FORLOOP
+baa47 mov r15,r8
+baa4a mov r14d,r11d
+baa4d mov r11,r9
+baa50 mov edi,ebx
+baa52 shr edi,0x3
+baa55 and edi,0xff0
+baa5b mov r12,QWORD PTR [rsp+0x18]
+baa60 lea rax,[r12+rdi*1]
+baa64 mov rcx,QWORD PTR [r12+rdi*1]
+baa68 movzx r9d,BYTE PTR [r12+rdi*1+0x8]
+baa6e mov rdx,QWORD PTR [r12+rdi*1+0x10]
+baa73 movzx r8d,BYTE PTR [r12+rdi*1+0x18]
+baa79 mov rsi,QWORD PTR [r12+rdi*1+0x20]
+baa7e movzx edi,BYTE PTR [r12+rdi*1+0x28]
+baa84 cmp r8b,0x3
+baa88 jne bb466
+baa8e cmp r9b,0x3
+baa92 mov r12,QWORD PTR [rsp]
+baa96 jne bee54
+baa9c test rcx,rcx
+baa9f mov r9,r11
+baaa2 mov r8,r15
+baaa5 je bcbd2
+baaab cmp dil,0x3
+baaaf jne bef08
+baab5 mov r11d,r14d
+baab8 dec rcx
+baabb mov QWORD PTR [rax],rcx
+baabe add rsi,rdx
+baac1 mov QWORD PTR [rax+0x20],rsi
+baac5 shr ebx,0xf
+baac8 test r11b,0x2
+baacc je bb509
+bb509 shl ebx,0x2
+bb50c sub r12,rbx
+bb50f jmp bcbd5
+bcbd5 and r11b,0x2
+bcbd9 or r11b,BYTE PTR [r8+0x28]
+bcbdd jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab51
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+lazy sum ADD
+b9a4e mov eax,ebx
+b9a50 shr eax,0xc
+b9a53 and eax,0xff0
+b9a58 mov rdi,QWORD PTR [rsp+0x18]
+b9a5d mov rcx,QWORD PTR [rdi+rax*1]
+b9a61 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9a66 mov edx,ebx
+b9a68 shr edx,0x14
+b9a6b and edx,0xfffffff0
+b9a6e mov rax,QWORD PTR [rdi+rdx*1]
+b9a72 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9a77 cmp esi,0x13
+b9a7a je bbc3e
+b9a80 cmp esi,0x3
+b9a83 jne bbc4f
+b9a89 cmp edx,0x3
+b9a8c jne bce72
+b9a92 add rax,rcx
+b9a95 mov cl,0x3
+b9a97 jmp bcf2e
+bcf2e mov r12,QWORD PTR [rsp]
+bcf32 test r11b,0x2
+bcf36 jne bcf57
+bcf38 add r12,0x4
+bcf3c mov rdx,QWORD PTR [rsp+0x18]
+bcf41 shr ebx,0x3
+bcf44 and ebx,0xff0
+bcf4a mov QWORD PTR [rdx+rbx*1],rax
+bcf4e mov BYTE PTR [rdx+rbx*1+0x8],cl
+bcf52 jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab28
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+lazy sum FORLOOP
+baa47 mov edx,ebx
+baa49 shr edx,0x3
+baa4c and edx,0xff0
+baa52 mov rsi,QWORD PTR [rsp+0x18]
+baa57 lea rax,[rsi+rdx*1]
+baa5b mov rcx,QWORD PTR [rsi+rdx*1+0x10]
+baa60 movzx edx,BYTE PTR [rsi+rdx*1+0x18]
+baa65 cmp dl,0x3
+baa68 jne bb43d
+baa6e cmp BYTE PTR [rax+0x8],0x3
+baa72 mov r12,QWORD PTR [rsp]
+baa76 jne bed85
+baa7c mov rdx,QWORD PTR [rax]
+baa7f test rdx,rdx
+baa82 je bcab7
+baa88 cmp BYTE PTR [rax+0x28],0x3
+baa8c jne bed85
+baa92 dec rdx
+baa95 mov QWORD PTR [rax],rdx
+baa98 add QWORD PTR [rax+0x20],rcx
+baa9c shr ebx,0xf
+baa9f test r11b,0x2
+baaa3 je bb4fd
+bb4fd shl ebx,0x2
+bb500 sub r12,rbx
+bb503 jmp bcab7
+bcab7 and r11b,0x2
+bcabb or r11b,BYTE PTR [r8+0x28]
+bcabf jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab28
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+lazy array GETTABLE
+b8b07 mov ecx,ebx
+b8b09 shr ecx,0x7
+b8b0c movzx r12d,cl
+b8b10 mov ecx,ebx
+b8b12 shr ecx,0x10
+b8b15 movzx ecx,cl
+b8b18 shr ebx,0x18
+b8b1b cmp al,0xb
+b8b1d jne b8daf
+b8daf shl ecx,0x4
+b8db2 mov rdx,QWORD PTR [rsp+0x18]
+b8db7 mov rsi,QWORD PTR [rdx+rcx*1]
+b8dbb movzx ecx,BYTE PTR [rdx+rcx*1+0x8]
+b8dc0 mov QWORD PTR [rsp+0x100],rsi
+b8dc8 mov BYTE PTR [rsp+0x108],cl
+b8dcf cmp al,0xc
+b8dd1 je bacea
+bacea shl ebx,0x4
+baced mov rdi,QWORD PTR [rdx+rbx*1]
+bacf1 movzx eax,BYTE PTR [rdx+rbx*1+0x8]
+bacf6 mov QWORD PTR [rsp+0x90],rdi
+bacfe mov BYTE PTR [rsp+0x98],al
+bad05 jmp bad17
+bad17 cmp al,0x3
+bad19 jne bad60
+bad1b cmp cl,0x45
+bad1e jne bad5b
+bad20 lea rcx,[rdi-0x1]
+bad24 mov eax,DWORD PTR [rsi+0xc]
+bad27 cmp rcx,rax
+bad2a jae bcb88
+bad30 mov rdx,QWORD PTR [rsi+0x10]
+bad34 lea rax,[rdx+rax*8]
+bad38 add rax,rcx
+bad3b add rax,0x4
+bad3f lea rcx,[rdx+rcx*8]
+bad43 movzx eax,BYTE PTR [rax]
+bad46 test al,al
+bad48 mov rdi,QWORD PTR [rsp+0x18]
+bad4d je be51e
+bad53 mov rcx,QWORD PTR [rcx]
+bad56 jmp be64f
+be64f shl r12d,0x4
+be653 mov QWORD PTR [rdi+r12*1],rcx
+be657 mov QWORD PTR [rsp+0x18],rdi
+be65c mov BYTE PTR [rdi+r12*1+0x8],al
+be661 mov r12,QWORD PTR [rsp]
+be665 jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab28
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+lazy array ADD
+b9a4e mov eax,ebx
+b9a50 shr eax,0xc
+b9a53 and eax,0xff0
+b9a58 mov rdi,QWORD PTR [rsp+0x18]
+b9a5d mov rcx,QWORD PTR [rdi+rax*1]
+b9a61 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9a66 mov edx,ebx
+b9a68 shr edx,0x14
+b9a6b and edx,0xfffffff0
+b9a6e mov rax,QWORD PTR [rdi+rdx*1]
+b9a72 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9a77 cmp esi,0x13
+b9a7a je bbc3e
+b9a80 cmp esi,0x3
+b9a83 jne bbc4f
+b9a89 cmp edx,0x3
+b9a8c jne bce72
+b9a92 add rax,rcx
+b9a95 mov cl,0x3
+b9a97 jmp bcf2e
+bcf2e mov r12,QWORD PTR [rsp]
+bcf32 test r11b,0x2
+bcf36 jne bcf57
+bcf38 add r12,0x4
+bcf3c mov rdx,QWORD PTR [rsp+0x18]
+bcf41 shr ebx,0x3
+bcf44 and ebx,0xff0
+bcf4a mov QWORD PTR [rdx+rbx*1],rax
+bcf4e mov BYTE PTR [rdx+rbx*1+0x8],cl
+bcf52 jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab28
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+lazy array FORLOOP
+baa47 mov edx,ebx
+baa49 shr edx,0x3
+baa4c and edx,0xff0
+baa52 mov rsi,QWORD PTR [rsp+0x18]
+baa57 lea rax,[rsi+rdx*1]
+baa5b mov rcx,QWORD PTR [rsi+rdx*1+0x10]
+baa60 movzx edx,BYTE PTR [rsi+rdx*1+0x18]
+baa65 cmp dl,0x3
+baa68 jne bb43d
+baa6e cmp BYTE PTR [rax+0x8],0x3
+baa72 mov r12,QWORD PTR [rsp]
+baa76 jne bed85
+baa7c mov rdx,QWORD PTR [rax]
+baa7f test rdx,rdx
+baa82 je bcab7
+baa88 cmp BYTE PTR [rax+0x28],0x3
+baa8c jne bed85
+baa92 dec rdx
+baa95 mov QWORD PTR [rax],rdx
+baa98 add QWORD PTR [rax+0x20],rcx
+baa9c shr ebx,0xf
+baa9f test r11b,0x2
+baaa3 je bb4fd
+bb4fd shl ebx,0x2
+bb500 sub r12,rbx
+bb503 jmp bcab7
+bcab7 and r11b,0x2
+bcabb or r11b,BYTE PTR [r8+0x28]
+bcabf jmp b8a11
+b8a11 movzx eax,BYTE PTR [r13+0x0]
+b8a16 test al,al
+b8a18 setne cl
+b8a1b or cl,r11b
+b8a1e je b8ae0
+b8ae0 mov ebx,DWORD PTR [r12]
+b8ae4 add r12,0x4
+b8ae8 mov QWORD PTR [rsp],r12
+b8aec mov eax,ebx
+b8aee and al,0x7f
+b8af0 cmp al,0x53
+b8af2 ja bab28
+b8af8 mov ecx,ebx
+b8afa and ecx,0x7f
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b02 add rcx,rbp
+b8b05 jmp rcx
+outline sum ADD
+b9a9e mov eax,ebx
+b9aa0 shr eax,0xc
+b9aa3 and eax,0xff0
+b9aa8 mov rdi,QWORD PTR [rsp+0x20]
+b9aad mov rcx,QWORD PTR [rdi+rax*1]
+b9ab1 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9ab6 mov edx,ebx
+b9ab8 shr edx,0x14
+b9abb and edx,0xfffffff0
+b9abe mov rax,QWORD PTR [rdi+rdx*1]
+b9ac2 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9ac7 cmp esi,0x13
+b9aca je bbcb8
+b9ad0 cmp esi,0x3
+b9ad3 jne bbcc9
+b9ad9 cmp edx,0x3
+b9adc jne bcf25
+b9ae2 add rax,rcx
+b9ae5 mov cl,0x3
+b9ae7 jmp bcfe7
+bcfe7 mov r13,QWORD PTR [rsp+0x8]
+bcfec test r11b,0x2
+bcff0 jne bcff8
+bcff2 add r13,0x4
+bcff6 jmp bd053
+bd053 mov rdx,QWORD PTR [rsp+0x20]
+bd058 shr ebx,0x3
+bd05b and ebx,0xff0
+bd061 mov QWORD PTR [rdx+rbx*1],rax
+bd065 mov BYTE PTR [rdx+rbx*1+0x8],cl
+bd069 jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja babad
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+outline sum FORLOOP
+baac2 mov r12,r8
+baac5 mov edi,ebx
+baac7 shr edi,0x3
+baaca and edi,0xff0
+baad0 mov r15,QWORD PTR [rsp+0x20]
+baad5 lea r14,[r15+rdi*1]
+baad9 mov rdx,QWORD PTR [r15+rdi*1]
+baadd movzx esi,BYTE PTR [r15+rdi*1+0x8]
+baae3 mov rax,QWORD PTR [r15+rdi*1+0x10]
+baae8 movzx r8d,BYTE PTR [r15+rdi*1+0x18]
+baaee mov rcx,QWORD PTR [r15+rdi*1+0x20]
+baaf3 movzx edi,BYTE PTR [r15+rdi*1+0x28]
+baaf9 cmp r8b,0x3
+baafd jne bb4dd
+bab03 cmp sil,0x3
+bab07 jne bef94
+bab0d test rdx,rdx
+bab10 mov r8,r12
+bab13 mov r13,QWORD PTR [rsp+0x8]
+bab18 je bcc75
+bab1e cmp dil,0x3
+bab22 mov r12,QWORD PTR [rip+0x55e47]
+bab29 jne bf035
+bab2f dec rdx
+bab32 mov QWORD PTR [r14],rdx
+bab35 add rcx,rax
+bab38 mov QWORD PTR [r14+0x20],rcx
+bab3c shr ebx,0xf
+bab3f test r11b,0x2
+bab43 je bb56d
+bb56d shl ebx,0x2
+bb570 sub r13,rbx
+bb573 jmp bd70b
+bd70b and r11b,0x2
+bd70f or r11b,BYTE PTR [r8+0x28]
+bd713 jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja babad
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+outline array GETTABLE
+b8b28 mov ecx,ebx
+b8b2a shr ecx,0x7
+b8b2d movzx r13d,cl
+b8b31 mov ecx,ebx
+b8b33 shr ecx,0x10
+b8b36 movzx ecx,cl
+b8b39 shr ebx,0x18
+b8b3c cmp al,0xb
+b8b3e jne b8ddd
+b8ddd shl ecx,0x4
+b8de0 mov rdx,QWORD PTR [rsp+0x20]
+b8de5 mov rsi,QWORD PTR [rdx+rcx*1]
+b8de9 movzx ecx,BYTE PTR [rdx+rcx*1+0x8]
+b8dee mov QWORD PTR [rsp+0xf0],rsi
+b8df6 mov BYTE PTR [rsp+0xf8],cl
+b8dfd cmp al,0xc
+b8dff je bad78
+bad78 shl ebx,0x4
+bad7b mov rdi,QWORD PTR [rdx+rbx*1]
+bad7f movzx eax,BYTE PTR [rdx+rbx*1+0x8]
+bad84 mov QWORD PTR [rsp+0xa0],rdi
+bad8c mov BYTE PTR [rsp+0xa8],al
+bad93 jmp bada5
+bada5 cmp al,0x3
+bada7 jne badee
+bada9 cmp cl,0x45
+badac jne bade9
+badae lea rcx,[rdi-0x1]
+badb2 mov eax,DWORD PTR [rsi+0xc]
+badb5 cmp rcx,rax
+badb8 jae bcc30
+badbe mov rdx,QWORD PTR [rsi+0x10]
+badc2 lea rax,[rdx+rax*8]
+badc6 add rax,rcx
+badc9 add rax,0x4
+badcd lea rcx,[rdx+rcx*8]
+badd1 movzx eax,BYTE PTR [rax]
+badd4 test al,al
+badd6 mov rdi,QWORD PTR [rsp+0x20]
+baddb je be660
+bade1 mov rcx,QWORD PTR [rcx]
+bade4 jmp be795
+be795 shl r13d,0x4
+be799 mov QWORD PTR [rdi+r13*1],rcx
+be79d mov QWORD PTR [rsp+0x20],rdi
+be7a2 mov BYTE PTR [rdi+r13*1+0x8],al
+be7a7 mov r13,QWORD PTR [rsp+0x8]
+be7ac jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja babad
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+outline array ADD
+b9a9e mov eax,ebx
+b9aa0 shr eax,0xc
+b9aa3 and eax,0xff0
+b9aa8 mov rdi,QWORD PTR [rsp+0x20]
+b9aad mov rcx,QWORD PTR [rdi+rax*1]
+b9ab1 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9ab6 mov edx,ebx
+b9ab8 shr edx,0x14
+b9abb and edx,0xfffffff0
+b9abe mov rax,QWORD PTR [rdi+rdx*1]
+b9ac2 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9ac7 cmp esi,0x13
+b9aca je bbcb8
+b9ad0 cmp esi,0x3
+b9ad3 jne bbcc9
+b9ad9 cmp edx,0x3
+b9adc jne bcf25
+b9ae2 add rax,rcx
+b9ae5 mov cl,0x3
+b9ae7 jmp bcfe7
+bcfe7 mov r13,QWORD PTR [rsp+0x8]
+bcfec test r11b,0x2
+bcff0 jne bcff8
+bcff2 add r13,0x4
+bcff6 jmp bd053
+bd053 mov rdx,QWORD PTR [rsp+0x20]
+bd058 shr ebx,0x3
+bd05b and ebx,0xff0
+bd061 mov QWORD PTR [rdx+rbx*1],rax
+bd065 mov BYTE PTR [rdx+rbx*1+0x8],cl
+bd069 jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja babad
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+outline array FORLOOP
+baac2 mov r12,r8
+baac5 mov edi,ebx
+baac7 shr edi,0x3
+baaca and edi,0xff0
+baad0 mov r15,QWORD PTR [rsp+0x20]
+baad5 lea r14,[r15+rdi*1]
+baad9 mov rdx,QWORD PTR [r15+rdi*1]
+baadd movzx esi,BYTE PTR [r15+rdi*1+0x8]
+baae3 mov rax,QWORD PTR [r15+rdi*1+0x10]
+baae8 movzx r8d,BYTE PTR [r15+rdi*1+0x18]
+baaee mov rcx,QWORD PTR [r15+rdi*1+0x20]
+baaf3 movzx edi,BYTE PTR [r15+rdi*1+0x28]
+baaf9 cmp r8b,0x3
+baafd jne bb4dd
+bab03 cmp sil,0x3
+bab07 jne bef94
+bab0d test rdx,rdx
+bab10 mov r8,r12
+bab13 mov r13,QWORD PTR [rsp+0x8]
+bab18 je bcc75
+bab1e cmp dil,0x3
+bab22 mov r12,QWORD PTR [rip+0x55e47]
+bab29 jne bf035
+bab2f dec rdx
+bab32 mov QWORD PTR [r14],rdx
+bab35 add rcx,rax
+bab38 mov QWORD PTR [r14+0x20],rcx
+bab3c shr ebx,0xf
+bab3f test r11b,0x2
+bab43 je bb56d
+bb56d shl ebx,0x2
+bb570 sub r13,rbx
+bb573 jmp bd70b
+bd70b and r11b,0x2
+bd70f or r11b,BYTE PTR [r8+0x28]
+bd713 jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja babad
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+pair sum ADD
+b9a9e mov eax,ebx
+b9aa0 shr eax,0xc
+b9aa3 and eax,0xff0
+b9aa8 mov rdi,QWORD PTR [rsp+0x20]
+b9aad mov rcx,QWORD PTR [rdi+rax*1]
+b9ab1 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9ab6 mov edx,ebx
+b9ab8 shr edx,0x14
+b9abb and edx,0xfffffff0
+b9abe mov rax,QWORD PTR [rdi+rdx*1]
+b9ac2 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9ac7 cmp esi,0x13
+b9aca je bbc6a
+b9ad0 cmp esi,0x3
+b9ad3 jne bbc7b
+b9ad9 cmp edx,0x3
+b9adc jne bcec3
+b9ae2 add rax,rcx
+b9ae5 mov cl,0x3
+b9ae7 jmp bcf85
+bcf85 mov r13,QWORD PTR [rsp+0x8]
+bcf8a test r11b,0x2
+bcf8e jne bcf96
+bcf90 add r13,0x4
+bcf94 jmp bcff1
+bcff1 mov rdx,QWORD PTR [rsp+0x20]
+bcff6 shr ebx,0x3
+bcff9 and ebx,0xff0
+bcfff mov QWORD PTR [rdx+rbx*1],rax
+bd003 mov BYTE PTR [rdx+rbx*1+0x8],cl
+bd007 jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja bab5c
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+pair sum FORLOOP
+baac2 mov ecx,ebx
+baac4 shr ecx,0x3
+baac7 and ecx,0xff0
+baacd mov rsi,QWORD PTR [rsp+0x20]
+baad2 lea r14,[rsi+rcx*1]
+baad6 mov rax,QWORD PTR [rsi+rcx*1+0x10]
+baadb movzx edx,BYTE PTR [rsi+rcx*1+0x18]
+baae0 movzx esi,BYTE PTR [rsi+rcx*1+0x8]
+baae5 cmp dl,0x3
+baae8 jne bb48c
+baaee cmp sil,0x3
+baaf2 jne bef0a
+baaf8 mov rcx,QWORD PTR [r14]
+baafb test rcx,rcx
+baafe mov r13,QWORD PTR [rsp+0x8]
+bab03 je bd6a7
+bab09 cmp BYTE PTR [r14+0x28],0x3
+bab0e jne befc5
+bab14 dec rcx
+bab17 mov QWORD PTR [r14],rcx
+bab1a add QWORD PTR [r14+0x20],rax
+bab1e shr ebx,0xf
+bab21 test r11b,0x2
+bab25 je bb51f
+bb51f shl ebx,0x2
+bb522 sub r13,rbx
+bb525 jmp bd6a7
+bd6a7 and r11b,0x2
+bd6ab or r11b,BYTE PTR [r8+0x28]
+bd6af jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja bab5c
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+pair array GETTABLE
+b8b28 mov ecx,ebx
+b8b2a shr ecx,0x7
+b8b2d movzx r13d,cl
+b8b31 mov ecx,ebx
+b8b33 shr ecx,0x10
+b8b36 movzx ecx,cl
+b8b39 shr ebx,0x18
+b8b3c cmp al,0xb
+b8b3e jne b8ddd
+b8ddd shl ecx,0x4
+b8de0 mov rdx,QWORD PTR [rsp+0x20]
+b8de5 mov rsi,QWORD PTR [rdx+rcx*1]
+b8de9 movzx ecx,BYTE PTR [rdx+rcx*1+0x8]
+b8dee mov QWORD PTR [rsp+0xf0],rsi
+b8df6 mov BYTE PTR [rsp+0xf8],cl
+b8dfd cmp al,0xc
+b8dff je bad27
+bad27 shl ebx,0x4
+bad2a mov rdi,QWORD PTR [rdx+rbx*1]
+bad2e movzx eax,BYTE PTR [rdx+rbx*1+0x8]
+bad33 mov QWORD PTR [rsp+0xa0],rdi
+bad3b mov BYTE PTR [rsp+0xa8],al
+bad42 jmp bad54
+bad54 cmp al,0x3
+bad56 jne bad9d
+bad58 cmp cl,0x45
+bad5b jne bad98
+bad5d lea rcx,[rdi-0x1]
+bad61 mov eax,DWORD PTR [rsi+0xc]
+bad64 cmp rcx,rax
+bad67 jae bcbe0
+bad6d mov rdx,QWORD PTR [rsi+0x10]
+bad71 lea rax,[rdx+rax*8]
+bad75 add rax,rcx
+bad78 add rax,0x4
+bad7c lea rcx,[rdx+rcx*8]
+bad80 movzx eax,BYTE PTR [rax]
+bad83 test al,al
+bad85 mov rdi,QWORD PTR [rsp+0x20]
+bad8a je be5f6
+bad90 mov rcx,QWORD PTR [rcx]
+bad93 jmp be72b
+be72b shl r13d,0x4
+be72f mov QWORD PTR [rdi+r13*1],rcx
+be733 mov QWORD PTR [rsp+0x20],rdi
+be738 mov BYTE PTR [rdi+r13*1+0x8],al
+be73d mov r13,QWORD PTR [rsp+0x8]
+be742 jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja bab5c
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+pair array ADD
+b9a9e mov eax,ebx
+b9aa0 shr eax,0xc
+b9aa3 and eax,0xff0
+b9aa8 mov rdi,QWORD PTR [rsp+0x20]
+b9aad mov rcx,QWORD PTR [rdi+rax*1]
+b9ab1 movzx esi,BYTE PTR [rdi+rax*1+0x8]
+b9ab6 mov edx,ebx
+b9ab8 shr edx,0x14
+b9abb and edx,0xfffffff0
+b9abe mov rax,QWORD PTR [rdi+rdx*1]
+b9ac2 movzx edx,BYTE PTR [rdi+rdx*1+0x8]
+b9ac7 cmp esi,0x13
+b9aca je bbc6a
+b9ad0 cmp esi,0x3
+b9ad3 jne bbc7b
+b9ad9 cmp edx,0x3
+b9adc jne bcec3
+b9ae2 add rax,rcx
+b9ae5 mov cl,0x3
+b9ae7 jmp bcf85
+bcf85 mov r13,QWORD PTR [rsp+0x8]
+bcf8a test r11b,0x2
+bcf8e jne bcf96
+bcf90 add r13,0x4
+bcf94 jmp bcff1
+bcff1 mov rdx,QWORD PTR [rsp+0x20]
+bcff6 shr ebx,0x3
+bcff9 and ebx,0xff0
+bcfff mov QWORD PTR [rdx+rbx*1],rax
+bd003 mov BYTE PTR [rdx+rbx*1+0x8],cl
+bd007 jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja bab5c
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx
+pair array FORLOOP
+baac2 mov ecx,ebx
+baac4 shr ecx,0x3
+baac7 and ecx,0xff0
+baacd mov rsi,QWORD PTR [rsp+0x20]
+baad2 lea r14,[rsi+rcx*1]
+baad6 mov rax,QWORD PTR [rsi+rcx*1+0x10]
+baadb movzx edx,BYTE PTR [rsi+rcx*1+0x18]
+baae0 movzx esi,BYTE PTR [rsi+rcx*1+0x8]
+baae5 cmp dl,0x3
+baae8 jne bb48c
+baaee cmp sil,0x3
+baaf2 jne bef0a
+baaf8 mov rcx,QWORD PTR [r14]
+baafb test rcx,rcx
+baafe mov r13,QWORD PTR [rsp+0x8]
+bab03 je bd6a7
+bab09 cmp BYTE PTR [r14+0x28],0x3
+bab0e jne befc5
+bab14 dec rcx
+bab17 mov QWORD PTR [r14],rcx
+bab1a add QWORD PTR [r14+0x20],rax
+bab1e shr ebx,0xf
+bab21 test r11b,0x2
+bab25 je bb51f
+bb51f shl ebx,0x2
+bb522 sub r13,rbx
+bb525 jmp bd6a7
+bd6a7 and r11b,0x2
+bd6ab or r11b,BYTE PTR [r8+0x28]
+bd6af jmp b8a21
+b8a21 movzx eax,BYTE PTR [r12]
+b8a26 test al,al
+b8a28 setne cl
+b8a2b or cl,r11b
+b8a2e je b8b00
+b8b00 mov ebx,DWORD PTR [r13+0x0]
+b8b04 add r13,0x4
+b8b08 mov QWORD PTR [rsp+0x8],r13
+b8b0d mov eax,ebx
+b8b0f and al,0x7f
+b8b11 cmp al,0x53
+b8b13 ja bab5c
+b8b19 mov ecx,ebx
+b8b1b and ecx,0x7f
+b8b1e movsxd rcx,DWORD PTR [rbp+rcx*4+0x0]
+b8b23 add rcx,rbp
+b8b26 jmp rcx

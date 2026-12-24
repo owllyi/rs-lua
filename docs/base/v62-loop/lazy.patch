@@ -1,0 +1,23 @@
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -532,5 +532,3 @@
+                         // live tags before updating only the fields that change.
+-                        let counter = read!(a);
+                         let step = read!(a + 1);
+-                        let index = read!(a + 2);
+                         macro_rules! control {
+@@ -546,3 +544,3 @@
+                             let remaining = control!(
+-                                counter
++                                read!(a)
+                                     .as_integer()
+@@ -552,3 +550,3 @@
+                                 let x = control!(
+-                                    index.as_integer().ok_or(numeric::ForError::InvalidControl)
++                                    read!(a + 2).as_integer().ok_or(numeric::ForError::InvalidControl)
+                                 );
+@@ -559,3 +557,3 @@
+                         } else if let Some(next) =
+-                            control!(numeric::float_loop(counter, step, index))
++                            control!(numeric::float_loop(read!(a), step, read!(a + 2)))
+                         {
