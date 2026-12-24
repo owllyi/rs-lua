@@ -1,0 +1,6 @@
+V6 100 1186008 {'assign': 372, 'main': 958, 'write_slot': 433}
+V6 5100 4591191 {'main': 15957, 'assign': 10374, 'write_slot': 10434}
+typed 100 1189901 {'assign': 372, 'main': 957, 'write_slot': 433}
+typed 5100 4772138 {'assign': 10374, 'main': 15971, 'write_slot': 10434}
+int 100 1194065 {'assign': 372, 'write_slot': 433, 'main': 969}
+int 5100 4911459 {'write_slot': 10434, 'main': 15978, 'assign': 10374}

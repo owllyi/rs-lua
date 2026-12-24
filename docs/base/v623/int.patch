@@ -1,0 +1,24 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -588,7 +588,20 @@
+     #[inline(always)]
+     pub(super) fn set_existing(&mut self, alloc: Allocator, key: TValue, v: TValue) -> bool {
+         if let Some(k) = key.as_integer() {
+-            return usize::try_from(k).is_ok_and(|i| self.set_array_hit(alloc, i, v));
++            if let Some(i) = self.array_slot(k) {
++                if self.array_get(i).tt == LUA_TNIL && !self.no_newindex() {
++                    return false;
++                }
++                self.write_array(alloc, i, v);
++                return true;
++            }
++            if let Some(node) = self.findint(k) {
++                // Live integer node in this allocation. No resize before write_node.
++                let i = (node.addr() - self.nodes.addr()) / size_of::<Node>();
++                self.write_node(alloc, i, v);
++                return true;
++            }
++            return false;
+         }
+         if key.tt == (LUA_VSHRSTR | 64) && let Some(node) = self.findshort(key) {
+             // findshort returns a live slot in this node allocation. No resize intervenes.
