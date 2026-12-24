@@ -1,0 +1,5 @@
+host,op,self,instructions,stack_mem,calls,jumps,other_mem,rest
+C,SETTABLE,luaV_execute,54,1,0,7,14,32
+V6,SETTABLE,luaV_execute,106,23,1,13,25,44
+V6,SETTABLE,write_slot,33,0,0,3,5,25
+patch,SETTABLE,luaV_execute,101,23,0,16,23,39
