@@ -1,0 +1,80 @@
+"""Standalone Lua 5.5 CPU benchmark. Run trusted interpreters and fixtures only."""
+import argparse, csv, hashlib, json, os, platform, random, subprocess, tempfile
+from pathlib import Path
+
+GROUPS = dict(game="combat spatial", ai="path behavior", network="packet routing",
+              data="orders join", numeric="matrix motion", serialization="records csv",
+              text="logs template", config="config parseini", objects="objects closure",
+              async_jobs="scheduler events", memory="churn pool", language="ast compile")
+LIBS = dict(dkjson="dkjson/*/dkjson.lua", base64="base64/*/base64.lua",
+            fifo="fifo/*/fifo.lua", toml="lua-toml/*/toml.lua")
+SOURCE = Path(__file__).with_name("cases.lua").read_text(encoding="utf8")
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def invoke(exe, case, reps, lib=None):
+    init = f"local case,reps='{case}',{reps}\n"
+    if lib:
+        path = lib.as_posix().encode()
+        literal = ''.join('\\%03d' % b for b in path)
+        init += f'local m=assert(loadfile("{literal}","t"))("{lib.stem}")\n'
+    with tempfile.TemporaryDirectory() as wd:
+        p = subprocess.run([exe, "-E", "-"], input=init+SOURCE, text=True,
+                           capture_output=True, cwd=wd, timeout=30, check=False,
+                           env={**os.environ,"LC_ALL":"C"})
+    if p.returncode or len(p.stdout.split())!=3:
+        raise RuntimeError((exe,case,p.stderr[:400],p.stdout[:100]))
+    warm,value,sec=p.stdout.split()
+    return (warm,value),float(sec)*1000,p.stderr
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("out",type=Path)
+    ap.add_argument("hosts",nargs="+",help="label=path, first host is reference")
+    ap.add_argument("--pack",type=Path)
+    ap.add_argument("--cpus",default="auto,auto")
+    ap.add_argument("--rounds",type=int,default=10)
+    ap.add_argument("--ms",type=float,default=12)
+    args=ap.parse_args()
+    hosts={k:Path(v).resolve(strict=True) for k,v in (x.split("=",1) for x in args.hosts)}
+    if len(hosts)!=len(args.hosts) or len(hosts)<2 or args.rounds<1 or args.ms<=0:
+        ap.error("use distinct labels, at least two hosts and positive rounds/ms")
+    groups=GROUPS.copy()
+    libs={}
+    if args.pack:
+        for name,pattern in LIBS.items():
+            lib,=args.pack.glob(pattern)
+            libs[name]=lib.resolve()
+        groups["libraries"]=" ".join(LIBS)
+    cases={c:g for g,s in groups.items() for c in s.split()}
+    args.out.mkdir(parents=True,exist_ok=False)
+    cpus=args.cpus.split(",")
+    meta=dict(hosts={k:digest(v) for k,v in hosts.items()},cpus=cpus,rounds=args.rounds,
+              platform=platform.platform(),source=hashlib.sha256(SOURCE.encode()).hexdigest(),
+              fixtures={k:digest(v) for k,v in libs.items()},cases=cases,target_ms=args.ms)
+    (args.out/"meta.json").write_text(json.dumps(meta,indent=2)+"\n")
+    expected={}
+    counts={}
+    with (args.out/"time.csv").open("w",newline="") as f:
+        w=csv.writer(f,lineterminator="\n")
+        w.writerow("batch round case host reps warm checksum ms".split())
+        for batch,cpu in enumerate(cpus):
+            if cpu!="auto": os.sched_setaffinity(0,{int(cpu)})
+            rng=random.Random(6501+batch)
+            for n in range(args.rounds):
+                for case in rng.sample(list(cases),len(cases)):
+                    lib=libs.get(case)
+                    if case not in counts:
+                        _,ms,err=invoke(next(iter(hosts.values())),case,8,lib)
+                        if err: raise RuntimeError(err)
+                        counts[case]=max(1,min(10000,round(args.ms*8/max(ms,0.01))))
+                    reps=counts[case]
+                    for h in rng.sample(list(hosts),len(hosts)):
+                        check,ms,err=invoke(hosts[h],case,reps,lib)
+                        if err or ms<=0 or expected.setdefault(case,check)!=check:
+                            raise RuntimeError((case,h,err,check,expected.get(case)))
+                        w.writerow([batch,n,case,h,reps,*check,round(ms,6)])
+                    f.flush()
+if __name__=="__main__":
+    main()
