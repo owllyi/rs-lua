@@ -1,0 +1,17 @@
+host,op,self,instructions,stack_mem,calls,jumps,other_mem,rest
+jump,MOVE,luaV_execute,29,2,0,4,8,15
+jump,GEI,luaV_execute,73,4,0,15,10,44
+jump,TEST,luaV_execute,60,3,0,12,8,37
+jump,SETI,luaV_execute,105,25,1,15,23,41
+jump,SETI,write_slot,33,0,0,3,5,25
+jump,SETFIELD,luaV_execute,105,24,1,16,21,43
+jump,SETFIELD,main,18,0,0,3,6,9
+jump,SETFIELD,raw_equal,20,0,0,5,4,11
+jump,SETFIELD,write_slot,65,10,2,6,14,33
+jump,GETFIELD,luaV_execute,94,13,0,19,18,44
+both,MOVE,luaV_execute,28,2,0,4,7,15
+both,GEI,luaV_execute,73,5,0,15,9,44
+both,TEST,luaV_execute,60,4,0,12,7,37
+both,SETI,luaV_execute,101,19,0,16,23,43
+both,SETFIELD,luaV_execute,129,32,0,20,26,51
+both,GETFIELD,luaV_execute,91,13,0,19,18,41

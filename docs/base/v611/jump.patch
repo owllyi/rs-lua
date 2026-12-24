@@ -1,0 +1,20 @@
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -502,8 +502,15 @@
+                                 }
+                             }
+                         };
+-                        let j = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
+-                        check(j.op() == OP_JMP)?;
++                        let j = if events & validate::CHECKED != 0 {
++                            let j = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
++                            check(j.op() == OP_JMP)?;
++                            j
++                        } else {
++                            // SAFETY: validate::word requires the immutable comparison
++                            // to be followed by JMP. A suspended operation exits this loop.
++                            code.fetch_present(&(*p).code)
++                        };
+                         if cond == k {
+                             jump!(j.sj());
+                             events = (events & validate::CHECKED) | (*ci).state.lua.trap as u8;

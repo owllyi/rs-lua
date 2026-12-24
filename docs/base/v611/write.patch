@@ -1,0 +1,23 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -578,7 +578,19 @@
+     #[inline(always)]
+     pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+         let key = key.normalize_key();
+-        let slot = self.write_slot(key);
++        let slot = if let Some(i) = key.array_index()
++            && i < self.asize()
++        {
++            WriteSlot::Array(i)
++        } else if key.tt == (LUA_VSHRSTR | 64)
++            && let Some(node) = self.findshort(key)
++        {
++            // findshort returns a live node in this allocation. No mutation
++            // or collector entry occurs before converting it to an index.
++            WriteSlot::Occupied((node.addr() - self.nodes.addr()) / size_of::<Node>())
++        } else {
++            self.write_slot(key)
++        };
+         match slot {
+             WriteSlot::Array(i) if self.array_get(i).tt != LUA_TNIL || self.no_newindex() => {
+                 self.write_array(alloc, i, value);
