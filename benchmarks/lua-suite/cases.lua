@@ -74,16 +74,29 @@ function cases.routing(seed)
   end
   return s
 end
-function cases.orders(seed)
+local function orders(seed,size,keys)
   local groups={}
-  for i=1,2048 do
-    local k=(i*seed)%97
+  for i=1,size do
+    local k=(i*seed)%keys
     if i%11~=0 then groups[k]=(groups[k] or 0)+(i%103+1)*(i%7+1) end
   end
   local a={}
   for _,v in pairs(groups) do a[#a+1]=v end
   table.sort(a)
-  return a[1]+a[#a]+a[#a//2]
+  return a[1]+a[#a]+a[math.max(1,#a//2)]
+end
+function cases.orders(seed) return orders(seed,2048,97) end
+function cases.small(seed) return orders(seed,128,13) end
+function cases.hot(seed) return orders(seed,8192,5) end
+function cases.wide(seed) return orders(seed,8192,2039) end
+function cases.skew(seed)
+  local hist,n={},0
+  for i=1,8192 do
+    local key=i%10==0 and i*seed or i%3
+    hist[key]=(hist[key] or 0)+1
+  end
+  for k,v in pairs(hist) do n=n+k*v end
+  return n
 end
 function cases.join(seed)
   local prices,n={},0
@@ -254,6 +267,42 @@ function cases.toml(seed)
   local x=m.parse('name = "node"\nport = '..seed..'\nactive = true\n')
   assert(x.active)
   return x.port+#x.name
+end
+function cases.classic(seed)
+  local C=m:extend()
+  function C:new(v) self.v=v end
+  function C:add(x) self.v=self.v+x return self.v end
+  local s=0
+  for i=1,256 do s=s+C(i):add(seed) end
+  return s
+end
+function cases.queue(seed)
+  local q,s=m(),0
+  for i=1,512 do
+    q:enqueue(i+seed)
+    if i%2==0 then s=s+q:dequeue() end
+  end
+  while not q:empty() do s=s+q:dequeue() end
+  return s
+end
+function cases.semver(seed)
+  local s=0
+  local limit=m("1."..seed..".0")
+  for i=1,64 do
+    if m("1."..i..".1")<limit then s=s+i end
+  end
+  return s
+end
+function cases.middleclass(seed)
+  local C=m("Item")
+  function C:initialize(v) self.cost=v end
+  local s=0
+  for i=1,256 do
+    local item=C:new(i*seed)
+    assert(item:isInstanceOf(C))
+    s=s+item.cost
+  end
+  return s
 end
 local fn=assert(cases[case])
 local warm=fn(17)

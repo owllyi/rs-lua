@@ -54,7 +54,7 @@ def main():
             for g,values in groups.items():
                 score=statistics.geometric_mean(values)
                 emit("group",g,score)
-                if g!="libraries": scores.append(score)
+                if g not in ("libraries","stress"): scores.append(score)
             emit("total","core",statistics.geometric_mean(scores))
             if "libraries" in groups:
                 emit("total","extended",statistics.geometric_mean(scores+[

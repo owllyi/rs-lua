@@ -38,3 +38,25 @@ python3 report.py trial > trial/summary.csv
 - meta.json 记录程序、场景与可选依赖摘要。time.csv 保留批次、轮次、角色、操作次数、预热结果、校验和及毫秒数。输出不符、超时或数据不完整应停止解读，先查明原因。校验和不能证明所有内部状态一致。
 - report.py 先算每个用例同轮耗时比的中位数，再按组内、组间两级等权几何平均。core 仅含 12 组，extended 增加一个库组，越小越快。all 汇总所有配对。可用 --reference 标签检查重复程序的噪声。观察每个子项，尤其是两批方向不同或重复程序偏离 1.00 的项。
 - 这是可重放的合成负载。没有真实网络、磁盘、并发服务、长时内存压力或生产流量权重。不得单凭总分判断兼容性或上线。不要按脚本名称、迭代常数或输出特判。
+
+## 扩展覆盖与复测
+
+- --stress 添加四项独立压力场景。small 为 128 笔订单和 13 个键，hot 为 8192 笔订单和至多 5 个键（包含单键），wide 为 8192 笔订单和 2039 个键，skew 将约 90% 的写入集中到三个键。stress 只输出组与单项成绩，不进入 core 或 extended。
+- --extra 配合 --pack 使用。在原四个库基础上增加 classic/*/classic.lua、queue/*/queue.lua、semver/*/semver.lua 和 middleclass/*/middleclass.lua。使用八库时库组仍只占扩展总分的 1/13。不同依赖集合的 extended 不可直接比较。
+- python3 -B test_report.py 检查权重和对缺项、重复、校验不一致及非法计时的拒绝。无需安装第三方库。
+- Windows 在本目录用以下 PowerShell 命令复测。使用相同提交的 release 程序，默认不绑核。保留 CPU 型号、系统版本、编译参数和整个 win-trial 目录。不要与 Linux 成绩混算。
+
+```powershell
+py -3 -B test_report.py
+py -3 run.py win-trial C=C:\lua551\lua.exe main=C:\main\lua.exe candidate=C:\candidate\lua.exe repeat=C:\main\lua.exe --rounds 20 --ms 50 --stress
+py -3 report.py win-trial | Set-Content -Encoding utf8 win-trial/summary.csv
+py -3 report.py win-trial --reference main | Set-Content -Encoding utf8 win-trial/control.csv
+```
+
+## 回退判定建议
+
+首先检查所有程序的摘要、相同工作量和输出，确认两个重复角色的二进制摘要一致。至少两个独立批次各 10 轮。建议使用下列人工复核规则，尚不自动阻止合并。
+
+1. 同程序直接配对时，任一批 core 偏离 1 超过 3% 就将本次综合结论标记为未决。单项偏离超过 10% 时单独复测。增加到每项 50 ms 以上、每批 20 轮，排除系统负载后再判断。
+2. 默认以官方 C 的同轮时间为分母。回退检查另用 --reference 指定旧版本。若候选相对旧版两批 core 均慢超过 5%，或同一单项两批均慢超过 10%，且超过该批重复对照的偏差，列为待确认回退。需独立重跑确认，不能只看总分。
+3. 任何结果不一致均优先排查正确性。不同工作量、库集合、操作系统和构建配置分开报告。新增优化必须展示有代表性的命中场景与未命中成本。

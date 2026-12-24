@@ -8,6 +8,8 @@ GROUPS = dict(game="combat spatial", ai="path behavior", network="packet routing
               async_jobs="scheduler events", memory="churn pool", language="ast compile")
 LIBS = dict(dkjson="dkjson/*/dkjson.lua", base64="base64/*/base64.lua",
             fifo="fifo/*/fifo.lua", toml="lua-toml/*/toml.lua")
+EXTRA = dict(classic="classic/*/classic.lua",queue="queue/*/queue.lua",
+             semver="semver/*/semver.lua",middleclass="middleclass/*/middleclass.lua")
 SOURCE = Path(__file__).with_name("cases.lua").read_text(encoding="utf8")
 
 def digest(path):
@@ -33,24 +35,28 @@ def main():
     ap.add_argument("out",type=Path)
     ap.add_argument("hosts",nargs="+",help="label=path, first host is reference")
     ap.add_argument("--pack",type=Path)
+    ap.add_argument("--extra",action="store_true")
+    ap.add_argument("--stress",action="store_true")
     ap.add_argument("--cpus",default="auto,auto")
     ap.add_argument("--rounds",type=int,default=10)
     ap.add_argument("--ms",type=float,default=12)
     args=ap.parse_args()
     hosts={k:Path(v).resolve(strict=True) for k,v in (x.split("=",1) for x in args.hosts)}
-    if len(hosts)!=len(args.hosts) or len(hosts)<2 or args.rounds<1 or args.ms<=0:
+    if len(hosts)!=len(args.hosts) or len(hosts)<2 or args.rounds<1 or not (0<args.ms<10000):
         ap.error("use distinct labels, at least two hosts and positive rounds/ms")
     groups=GROUPS.copy()
     libs={}
+    if args.stress: groups["stress"]="small hot wide skew"
+    if args.extra and not args.pack: ap.error("--extra requires --pack")
     if args.pack:
-        for name,pattern in LIBS.items():
+        for name,pattern in (LIBS | (EXTRA if args.extra else {})).items():
             lib,=args.pack.glob(pattern)
             libs[name]=lib.resolve()
-        groups["libraries"]=" ".join(LIBS)
+        groups["libraries"]=" ".join(libs)
     cases={c:g for g,s in groups.items() for c in s.split()}
     args.out.mkdir(parents=True,exist_ok=False)
     cpus=args.cpus.split(",")
-    meta=dict(hosts={k:digest(v) for k,v in hosts.items()},cpus=cpus,rounds=args.rounds,
+    meta=dict(runner=digest(Path(__file__)),hosts={k:digest(v) for k,v in hosts.items()},cpus=cpus,rounds=args.rounds,
               platform=platform.platform(),source=hashlib.sha256(SOURCE.encode()).hexdigest(),
               fixtures={k:digest(v) for k,v in libs.items()},cases=cases,target_ms=args.ms)
     (args.out/"meta.json").write_text(json.dumps(meta,indent=2)+"\n")
