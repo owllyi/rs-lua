@@ -1,0 +1,168 @@
+pair
+00000000000bf370 0000000000000052 t rs_lua::core::lvm::runtime::numeric::float_loop
+   bb4bb:	call   bf370 <rs_lua::core::lvm::runtime::numeric::float_loop>
+00000000000bf370 <rs_lua::core::lvm::runtime::numeric::float_loop>:
+   bf370:	xor    sil,0x13
+   bf374:	xor    dl,0x13
+   bf377:	or     dl,sil
+   bf37a:	xor    cl,0x13
+   bf37d:	mov    eax,0x2
+   bf382:	or     cl,dl
+   bf384:	jne    bf3be <rs_lua::core::lvm::runtime::numeric::float_loop+0x4e>
+   bf386:	addsd  xmm2,xmm1
+   bf38a:	xor    eax,eax
+   bf38c:	ucomisd xmm0,xmm2
+   bf390:	setae  al
+   bf393:	xor    ecx,ecx
+   bf395:	ucomisd xmm2,xmm0
+   bf399:	setae  cl
+   bf39c:	xorpd  xmm0,xmm0
+   bf3a0:	ucomisd xmm1,xmm0
+   bf3a4:	cmova  ecx,eax
+   bf3a7:	movzx  eax,cl
+   bf3aa:	mov    QWORD PTR [rdi+0x8],rax
+   bf3ae:	movsd  QWORD PTR [rdi+0x10],xmm2
+   bf3b3:	mov    BYTE PTR [rdi+0x18],0x13
+   bf3b7:	mov    rax,0xffffffffffffffff
+   bf3be:	mov    QWORD PTR [rdi],rax
+   bf3c1:	ret
+   bf3c2:	int3
+   bf3c3:	int3
+   bf3c4:	int3
+   bf3c5:	int3
+   bf3c6:	int3
+   bf3c7:	int3
+   bf3c8:	int3
+   bf3c9:	int3
+   bf3ca:	int3
+   bf3cb:	int3
+   bf3cc:	int3
+   bf3cd:	int3
+   bf3ce:	int3
+   bf3cf:	int3
+
+index
+00000000000bf330 0000000000000051 t rs_lua::core::lvm::runtime::numeric::float_loop
+   bb4b3:	call   bf330 <rs_lua::core::lvm::runtime::numeric::float_loop>
+00000000000bf330 <rs_lua::core::lvm::runtime::numeric::float_loop>:
+   bf330:	mov    eax,0x2
+   bf335:	cmp    sil,0x13
+   bf339:	jne    bf37d <rs_lua::core::lvm::runtime::numeric::float_loop+0x4d>
+   bf33b:	cmp    dl,0x13
+   bf33e:	jne    bf37d <rs_lua::core::lvm::runtime::numeric::float_loop+0x4d>
+   bf340:	cmp    BYTE PTR [rcx+0x8],0x13
+   bf344:	jne    bf37d <rs_lua::core::lvm::runtime::numeric::float_loop+0x4d>
+   bf346:	movsd  xmm2,QWORD PTR [rcx]
+   bf34a:	addsd  xmm2,xmm1
+   bf34e:	xor    edx,edx
+   bf350:	ucomisd xmm0,xmm2
+   bf354:	setae  dl
+   bf357:	xor    eax,eax
+   bf359:	ucomisd xmm2,xmm0
+   bf35d:	setae  al
+   bf360:	xorpd  xmm0,xmm0
+   bf364:	ucomisd xmm1,xmm0
+   bf368:	cmova  eax,edx
+   bf36b:	test   al,al
+   bf36d:	je     bf373 <rs_lua::core::lvm::runtime::numeric::float_loop+0x43>
+   bf36f:	movsd  QWORD PTR [rcx],xmm2
+   bf373:	mov    BYTE PTR [rdi+0x8],al
+   bf376:	mov    rax,0xffffffffffffffff
+   bf37d:	mov    QWORD PTR [rdi],rax
+   bf380:	ret
+   bf381:	int3
+   bf382:	int3
+   bf383:	int3
+   bf384:	int3
+   bf385:	int3
+   bf386:	int3
+   bf387:	int3
+   bf388:	int3
+   bf389:	int3
+   bf38a:	int3
+   bf38b:	int3
+   bf38c:	int3
+   bf38d:	int3
+   bf38e:	int3
+   bf38f:	int3
+
+window
+00000000000bf310 000000000000005d t rs_lua::core::lvm::runtime::numeric::float_loop
+   bb491:	call   bf310 <rs_lua::core::lvm::runtime::numeric::float_loop>
+00000000000bf310 <rs_lua::core::lvm::runtime::numeric::float_loop>:
+   bf310:	mov    eax,0x2
+   bf315:	cmp    BYTE PTR [rsi+0x8],0x13
+   bf319:	jne    bf369 <rs_lua::core::lvm::runtime::numeric::float_loop+0x59>
+   bf31b:	cmp    BYTE PTR [rsi+0x18],0x13
+   bf31f:	jne    bf369 <rs_lua::core::lvm::runtime::numeric::float_loop+0x59>
+   bf321:	cmp    BYTE PTR [rsi+0x28],0x13
+   bf325:	jne    bf369 <rs_lua::core::lvm::runtime::numeric::float_loop+0x59>
+   bf327:	movsd  xmm1,QWORD PTR [rsi+0x10]
+   bf32c:	movsd  xmm2,QWORD PTR [rsi]
+   bf330:	movsd  xmm0,QWORD PTR [rsi+0x20]
+   bf335:	addsd  xmm0,xmm1
+   bf339:	xor    ecx,ecx
+   bf33b:	ucomisd xmm2,xmm0
+   bf33f:	setae  cl
+   bf342:	xor    eax,eax
+   bf344:	ucomisd xmm0,xmm2
+   bf348:	setae  al
+   bf34b:	xorpd  xmm2,xmm2
+   bf34f:	ucomisd xmm1,xmm2
+   bf353:	cmova  eax,ecx
+   bf356:	test   al,al
+   bf358:	je     bf35f <rs_lua::core::lvm::runtime::numeric::float_loop+0x4f>
+   bf35a:	movsd  QWORD PTR [rsi+0x20],xmm0
+   bf35f:	mov    BYTE PTR [rdi+0x8],al
+   bf362:	mov    rax,0xffffffffffffffff
+   bf369:	mov    QWORD PTR [rdi],rax
+   bf36c:	ret
+   bf36d:	int3
+   bf36e:	int3
+   bf36f:	int3
+
+inlined
+compact
+00000000000bf340 0000000000000053 t rs_lua::core::lvm::runtime::numeric::float_loop
+   bb4c6:	call   bf340 <rs_lua::core::lvm::runtime::numeric::float_loop>
+00000000000bf340 <rs_lua::core::lvm::runtime::numeric::float_loop>:
+   bf340:	mov    al,0x2
+   bf342:	cmp    BYTE PTR [rdi+0x8],0x13
+   bf346:	jne    bf38f <rs_lua::core::lvm::runtime::numeric::float_loop+0x4f>
+   bf348:	cmp    BYTE PTR [rdi+0x18],0x13
+   bf34c:	jne    bf38f <rs_lua::core::lvm::runtime::numeric::float_loop+0x4f>
+   bf34e:	cmp    BYTE PTR [rdi+0x28],0x13
+   bf352:	jne    bf38f <rs_lua::core::lvm::runtime::numeric::float_loop+0x4f>
+   bf354:	movsd  xmm1,QWORD PTR [rdi+0x10]
+   bf359:	movsd  xmm2,QWORD PTR [rdi]
+   bf35d:	movsd  xmm0,QWORD PTR [rdi+0x20]
+   bf362:	addsd  xmm0,xmm1
+   bf366:	xor    eax,eax
+   bf368:	ucomisd xmm2,xmm0
+   bf36c:	setae  al
+   bf36f:	xor    ecx,ecx
+   bf371:	ucomisd xmm0,xmm2
+   bf375:	setae  cl
+   bf378:	xorpd  xmm2,xmm2
+   bf37c:	ucomisd xmm1,xmm2
+   bf380:	cmova  ecx,eax
+   bf383:	cmp    cl,0x1
+   bf386:	jne    bf390 <rs_lua::core::lvm::runtime::numeric::float_loop+0x50>
+   bf388:	movsd  QWORD PTR [rdi+0x20],xmm0
+   bf38d:	mov    al,0x1
+   bf38f:	ret
+   bf390:	xor    eax,eax
+   bf392:	ret
+   bf393:	int3
+   bf394:	int3
+   bf395:	int3
+   bf396:	int3
+   bf397:	int3
+   bf398:	int3
+   bf399:	int3
+   bf39a:	int3
+   bf39b:	int3
+   bf39c:	int3
+   bf39d:	int3
+   bf39e:	int3
+   bf39f:	int3

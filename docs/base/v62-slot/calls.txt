@@ -1,0 +1,68 @@
+pair
+   bb495:	mov    r13,r9
+   bb498:	movsd  xmm0,QWORD PTR [r14]
+   bb49d:	movsd  xmm2,QWORD PTR [r14+0x20]
+   bb4a3:	movq   xmm1,rax
+   bb4a8:	mov    ecx,DWORD PTR [r14+0x28]
+   bb4ac:	movzx  esi,sil
+   bb4b0:	movzx  edx,dl
+   bb4b3:	lea    rdi,[rsp+0x1a0]
+   bb4bb:	call   bf370 <rs_lua::core::lvm::runtime::numeric::float_loop>
+   bb4c0:	cmp    DWORD PTR [rsp+0x1a0],0xffffffff
+   bb4c8:	jne    bef21 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6671>
+   bb4ce:	cmp    QWORD PTR [rsp+0x1a8],0x1
+   bb4d7:	mov    r10,QWORD PTR [rsp+0x28]
+   bb4dc:	mov    r9,r13
+   bb4df:	mov    r8,r12
+   bb4e2:	jne    bcb03 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4253>
+index
+   bb491:	mov    ebp,r11d
+   bb494:	mov    r14,r9
+   bb497:	movsd  xmm0,QWORD PTR [rcx]
+   bb49b:	add    rcx,0x20
+   bb49f:	movq   xmm1,rax
+   bb4a4:	movzx  esi,sil
+   bb4a8:	movzx  edx,dl
+   bb4ab:	lea    rdi,[rsp+0x1a0]
+   bb4b3:	call   bf330 <rs_lua::core::lvm::runtime::numeric::float_loop>
+   bb4b8:	cmp    DWORD PTR [rsp+0x1a0],0xffffffff
+   bb4c0:	mov    r13,QWORD PTR [rsp+0x8]
+   bb4c5:	jne    bef07 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6657>
+   bb4cb:	cmp    BYTE PTR [rsp+0x1a8],0x1
+   bb4d3:	mov    r10,QWORD PTR [rsp+0x28]
+   bb4d8:	mov    r9,r14
+   bb4db:	mov    r8,r12
+window
+   bb470:	movq   rcx,xmm1
+   bb475:	and    ecx,0x1
+   bb478:	jmp    bc6e3 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3e33>
+   bb47d:	mov    r15,r12
+   bb480:	mov    r12,r8
+   bb483:	mov    ebp,r11d
+   bb486:	mov    r14,r9
+   bb489:	lea    rdi,[rsp+0x1a0]
+   bb491:	call   bf310 <rs_lua::core::lvm::runtime::numeric::float_loop>
+   bb496:	cmp    DWORD PTR [rsp+0x1a0],0xffffffff
+   bb49e:	mov    r13,QWORD PTR [rsp+0x8]
+   bb4a3:	jne    beedd <rs_lua::core::lvm::runtime::execute::luaV_execute+0x662d>
+   bb4a9:	cmp    BYTE PTR [rsp+0x1a8],0x1
+   bb4b1:	mov    r10,QWORD PTR [rsp+0x28]
+   bb4b6:	mov    r9,r14
+   bb4b9:	mov    r8,r12
+compact
+   bb4a8:	cmpeqsd xmm1,xmm0
+   bb4ad:	movq   rcx,xmm1
+   bb4b2:	and    ecx,0x1
+   bb4b5:	jmp    bc713 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3e63>
+   bb4ba:	mov    r12,r8
+   bb4bd:	mov    r15,rbp
+   bb4c0:	mov    ebp,r11d
+   bb4c3:	mov    r14,r9
+   bb4c6:	call   bf340 <rs_lua::core::lvm::runtime::numeric::float_loop>
+   bb4cb:	test   al,al
+   bb4cd:	mov    r13,QWORD PTR [rsp+0x8]
+   bb4d2:	je     bc831 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3f81>
+   bb4d8:	movzx  eax,al
+   bb4db:	cmp    eax,0x2
+   bb4de:	mov    r10,QWORD PTR [rsp+0x28]
+   bb4e3:	mov    r9,r14
