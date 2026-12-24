@@ -1,0 +1,14 @@
+p01 1
+p04 0
+p05 1
+p06 0
+p07 1
+gc_inc 0
+gc_gen 0
+coroutine 0
+dkjson 0
+json.lua 0
+lunajson 0
+lua-cjson 0
+orders 0
+callback 0
