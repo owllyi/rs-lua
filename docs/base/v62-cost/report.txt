@@ -1,0 +1,63 @@
+seed case candidate/C candidate/base >5%slower candidate/repeat gap_ms
+6201 coroutine 1.092 0.583 0 0.925 1.476
+6201 dkjson.both 1.561 0.98 4 0.957 1.784
+6201 dkjson.direct 1.604 1.011 4 1.021 13.192
+6201 dkjson.original 1.651 1.005 4 1.039 13.896
+6201 dkjson.reuse 1.542 0.93 1 1.033 1.916
+6201 gc_gen 1.075 0.976 2 0.992 2.301
+6201 gc_inc 1.244 0.943 2 0.968 5.108
+6201 json.lua.both 1.718 1.024 5 0.911 2.276
+6201 json.lua.direct 1.861 1.019 4 0.993 19.779
+6201 json.lua.original 1.833 1.007 3 1.047 19.247
+6201 json.lua.reuse 1.542 0.986 4 1.017 2.115
+6201 lua-cjson.both 1.479 1.106 8 1.03 0.513
+6201 lua-cjson.direct 1.274 1.001 5 0.983 1.043
+6201 lua-cjson.original 1.28 0.942 3 1.008 0.997
+6201 lua-cjson.reuse 1.357 0.838 1 0.95 0.456
+6201 lunajson.both 1.553 0.983 4 0.933 1.288
+6201 lunajson.direct 1.634 1.031 5 1.006 7.558
+6201 lunajson.original 1.567 0.917 2 0.951 6.97
+6201 lunajson.reuse 1.613 0.965 4 1.018 1.478
+6201 dkjson.original direct gap reduction ms 1.195 positive 8 AA max 15.41
+6201 dkjson.original reuse gap reduction ms 10.954 positive 11 AA max 17.477
+6201 dkjson.original both gap reduction ms 11.502 positive 11 AA max 20.004
+6201 json.lua.original direct gap reduction ms 1.614 positive 7 AA max 21.234
+6201 json.lua.original reuse gap reduction ms 17.627 positive 12 AA max 23.473
+6201 json.lua.original both gap reduction ms 17.166 positive 11 AA max 54.906
+6201 lua-cjson.original direct gap reduction ms 0.363 positive 7 AA max 1.818
+6201 lua-cjson.original reuse gap reduction ms 0.498 positive 8 AA max 1.173
+6201 lua-cjson.original both gap reduction ms 0.251 positive 8 AA max 1.118
+6201 lunajson.original direct gap reduction ms -1.221 positive 4 AA max 6.577
+6201 lunajson.original reuse gap reduction ms 5.292 positive 12 AA max 6.107
+6201 lunajson.original both gap reduction ms 5.736 positive 12 AA max 7.569
+6202 coroutine 1.219 0.602 0 1.035 3.513
+6202 dkjson.both 1.439 0.976 3 0.982 1.493
+6202 dkjson.direct 1.65 1.03 5 1.014 13.167
+6202 dkjson.original 1.623 1.005 4 1.062 13.069
+6202 dkjson.reuse 1.531 0.988 4 0.962 1.99
+6202 gc_gen 1.124 0.978 1 0.994 3.771
+6202 gc_inc 1.187 0.955 0 0.946 3.833
+6202 json.lua.both 1.698 0.981 5 1.04 2.225
+6202 json.lua.direct 1.947 1.034 5 1.004 20.282
+6202 json.lua.original 1.726 0.966 3 0.984 17.503
+6202 json.lua.reuse 1.552 0.951 2 0.926 1.938
+6202 lua-cjson.both 1.399 1.022 5 0.949 0.411
+6202 lua-cjson.direct 1.317 1.026 5 0.984 0.975
+6202 lua-cjson.original 1.188 0.906 2 0.94 0.642
+6202 lua-cjson.reuse 1.321 0.86 5 1.142 0.439
+6202 lunajson.both 1.725 1.048 6 1.042 1.488
+6202 lunajson.direct 1.665 1.029 5 1.035 7.646
+6202 lunajson.original 1.607 1.02 3 1.034 7.251
+6202 lunajson.reuse 1.394 0.908 0 0.967 1.018
+6202 dkjson.original direct gap reduction ms 1.75 positive 8 AA max 18.86
+6202 dkjson.original reuse gap reduction ms 12.011 positive 12 AA max 5.823
+6202 dkjson.original both gap reduction ms 11.814 positive 12 AA max 6.022
+6202 json.lua.original direct gap reduction ms -2.833 positive 2 AA max 22.989
+6202 json.lua.original reuse gap reduction ms 15.661 positive 12 AA max 16.403
+6202 json.lua.original both gap reduction ms 15.401 positive 12 AA max 17.325
+6202 lua-cjson.original direct gap reduction ms -0.357 positive 5 AA max 5.751
+6202 lua-cjson.original reuse gap reduction ms 0.203 positive 8 AA max 3.401
+6202 lua-cjson.original both gap reduction ms 0.23 positive 10 AA max 2.74
+6202 lunajson.original direct gap reduction ms -0.817 positive 6 AA max 19.241
+6202 lunajson.original reuse gap reduction ms 6.565 positive 12 AA max 4.875
+6202 lunajson.original both gap reduction ms 5.747 positive 12 AA max 5.267
