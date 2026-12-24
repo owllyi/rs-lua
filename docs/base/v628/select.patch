@@ -1,0 +1,71 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -578,6 +578,60 @@
+     #[inline(always)]
+     pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+         let key = key.normalize_key();
++        if let Some(k) = key.as_integer() {
++            if let Some(i) = self.array_slot(k) {
++                if self.array_get(i).tt == LUA_TNIL && !self.no_newindex() {
++                    return SetResult::Miss;
++                }
++                self.write_array(alloc, i, value);
++                return SetResult::Updated;
++            }
++            return self.pset_integer_hash(alloc, k, value);
++        }
++        if key.tt == (LUA_VSHRSTR | 64) {
++            return self.pset_short(alloc, key, value);
++        }
++        self.pset_other(alloc, key, value)
++    }
++
++    #[inline(never)]
++    fn pset_integer_hash(&mut self, alloc: Allocator, k: i64, v: TValue) -> SetResult {
++        let mut deleted = None;
++        if self.capacity() != 0 {
++            let mut i = self.int_slot(k);
++            loop {
++                let node = self.node(i);
++                if node.live() && node.key().as_integer() == Some(k) {
++                    self.write_node(alloc, i, v);
++                    return SetResult::Updated;
++                }
++                if node.pending_key().and_then(|key| key.as_integer()) == Some(k) {
++                    deleted = Some(i);
++                }
++                if node.link == 0 {
++                    break;
++                }
++                i = node.link as usize - 1;
++            }
++        }
++        let _ = deleted;
++        SetResult::Miss
++    }
++
++    #[inline(never)]
++    fn pset_short(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
++        if let Some(node) = self.findshort(key) {
++            // This allocation is unchanged between lookup and update.
++            let i = (node.addr() - self.nodes.addr()) / size_of::<Node>();
++            self.write_node(alloc, i, value);
++            count_vm!(ShortUpdate);
++            return SetResult::Updated;
++        }
++        self.pset_other(alloc, key, value)
++    }
++
++    #[inline(never)]
++    fn pset_other(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+         let slot = self.write_slot(key);
+         match slot {
+             WriteSlot::Array(i) if self.array_get(i).tt != LUA_TNIL || self.no_newindex() => {
+@@ -793,6 +847,7 @@
+         }
+     }
+
++    #[inline(always)]
+     fn write_array(&mut self, alloc: Allocator, i: usize, value: TValue) {
+         // SAFETY: i was checked against this array. No collection or resize
+         // occurs between write_slot and this store.

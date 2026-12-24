@@ -1,0 +1,9 @@
+case,host,reps,Ir,pset_integer_hash
+matrix,V6,1,7505944,0
+matrix,reuse,1,7646582,170
+matrix,V6,8,21579998,0
+matrix,reuse,8,22209568,765
+scheduler,V6,1,10192728,0
+scheduler,reuse,1,10312265,10
+scheduler,V6,8,34245578,0
+scheduler,reuse,8,33997276,45

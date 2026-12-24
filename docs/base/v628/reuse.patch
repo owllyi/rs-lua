@@ -1,0 +1,62 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -614,8 +614,21 @@
+                 i = node.link as usize - 1;
+             }
+         }
+-        let _ = deleted;
+-        SetResult::Miss
++        if !self.no_newindex() {
++            return SetResult::Miss;
++        }
++        if v.tt == LUA_TNIL {
++            return SetResult::Updated;
++        }
++        let key = TValue::integer(k);
++        if let Some(i) = deleted {
++            // An integer was matched above. No callback or allocation intervened.
++            self.restore_deleted(alloc, i, key, v);
++        } else if !self.insert_key(alloc, key, v) {
++            return SetResult::Miss;
++        }
++        self.flags.set(0);
++        SetResult::Inserted
+     }
+
+     #[inline(never)]
+@@ -884,6 +897,18 @@
+         true
+     }
+
++    fn restore_deleted(&mut self, alloc: Allocator, i: usize, old: TValue, v: TValue) {
++        // Retain the original key, including the storage of equal
++        // long strings. There is only one continuation for next.
++        self.remember(alloc, old, v);
++        // SAFETY: the pending key is still live and was matched
++        // before any allocation. Only the tag and value change.
++        let slot = unsafe { &mut *self.nodes.add(i) };
++        slot.keytt = old.tt;
++        slot.value = v.value;
++        slot.tt = v.tt;
++    }
++
+     // Resolve the destination afresh on raw writes and after a miss. No
+     // speculative position survives an insertion, allocation or callback.
+     fn assign(&mut self, alloc: Allocator, k: TValue, v: TValue) -> Option<Growth> {
+@@ -891,15 +916,7 @@
+             WriteSlot::Array(i) => self.write_array(alloc, i, v),
+             WriteSlot::Occupied(i) => self.write_node(alloc, i, v),
+             WriteSlot::Deleted(i, old) if v.tt != LUA_TNIL => {
+-                // Retain the original key, including the storage of equal
+-                // long strings. There is only one continuation for next.
+-                self.remember(alloc, old, v);
+-                // SAFETY: the pending key is still live and was matched
+-                // before any allocation. Only the tag and value change.
+-                let slot = unsafe { &mut *self.nodes.add(i) };
+-                slot.keytt = old.tt;
+-                slot.value = v.value;
+-                slot.tt = v.tt;
++                self.restore_deleted(alloc, i, old, v);
+             }
+             WriteSlot::Absent if v.tt != LUA_TNIL => {
+                 if !self.insert_key(alloc, k, v) {
