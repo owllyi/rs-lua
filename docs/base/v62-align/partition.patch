@@ -1,0 +1,64 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -643,5 +643,6 @@
+     // Only scan the array when an integer key can move into it.
+     fn partition(&self, k: TValue) -> Growth {
+-        let mut bins = [0usize; 32];
++        let mut bins = [0u32; 32];
++        let mut eligible = 0usize;
+         let mut count = |key: TValue| {
+             if let Some(i) = key.array_index()
+@@ -649,4 +650,5 @@
+             {
+                 bins[(usize::BITS - i.leading_zeros()) as usize] += 1;
++                eligible += 1;
+             }
+         };
+@@ -662,24 +664,35 @@
+         let mut array = self.asize();
+         let mut hash = used + 1;
+-        if bins.iter().any(|&n| n != 0) {
++        if eligible != 0 {
++            // ltable.c numusearray: count each live slot exactly once.
+             let tags = self.array_tags();
+             let mut lo = 0;
+-            let mut prefix = 0;
+-            let mut promoted = 0;
++            for (j, bin) in bins.iter_mut().enumerate() {
++                if lo == tags.len() {
++                    break;
++                }
++                let end = (1usize << j).min(tags.len());
++                let live = tags[lo..end].iter().filter(|&&t| t != LUA_TNIL).count();
++                *bin += live as u32;
++                eligible += live;
++                hash += live;
++                lo = end;
++            }
++            // computesizes: stop once even promoting every eligible key
++            // cannot justify this candidate. Only populated bins can win.
+             array = 0;
+-            for (j, n) in bins.iter_mut().enumerate() {
++            let mut prefix = 0usize;
++            let mut promoted = 0;
++            for (j, bin) in bins.iter().enumerate() {
+                 let size = 1usize << j;
+-                let end = size.min(self.asize());
+-                let populated = tags[lo..end].iter().filter(|&&t| t != LUA_TNIL).count();
+-                hash += populated;
+-                *n += populated;
+-                prefix += *n;
+-                if *n > 0 && size <= prefix * 3 {
++                if size > eligible.saturating_mul(3) {
++                    break;
++                }
++                prefix += *bin as usize;
++                if *bin != 0 && size <= prefix.saturating_mul(3) {
+                     array = size;
+                     promoted = prefix;
+                 }
+-                lo = end;
+             }
+-            hash += tags[lo..].iter().filter(|&&t| t != LUA_TNIL).count();
+             hash -= promoted;
+         }

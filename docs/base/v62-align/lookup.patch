@@ -1,0 +1,37 @@
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -66,5 +66,7 @@
+         unsafe {
+             let key = (*self.global).tm_names[event];
+-            (*mt).index_method(event, key)
++            // luaT_gettmbyobj does not consult fasttm absence flags.
++            let method = (*mt).luaH_getshort(key);
++            (method.tt != LUA_TNIL).then_some(method)
+         }
+     }
+@@ -130,8 +132,4 @@
+ #[inline]
+ pub(super) unsafe fn luaV_fastget(obj: TValue, key: TValue) -> Result<TValue, Miss> {
+-    if let Some(k) = key.as_integer() {
+-        unsafe { integer(obj, k) }
+-    } else {
+-        unsafe { probe(obj, |t| t.luaH_get(key)) }
+-    }
++    unsafe { probe(obj, |t| t.luaH_get(key)) }
+ }
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -623,8 +623,9 @@
+         }
+         let k = k.normalize_key();
+-        if let Some(i) = k.array_index()
+-            && i < self.asize()
+-        {
+-            return self.array_get(i);
++        if let Some(i) = k.as_integer() {
++            return self.luaH_getint(i);
++        }
++        if k.tt == LUA_TNIL {
++            return TValue::NIL;
+         }
+         if self.capacity() == 0 {
