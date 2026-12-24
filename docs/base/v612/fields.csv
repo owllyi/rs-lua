@@ -1,0 +1,5 @@
+host,op,self,instructions,stack_mem,calls,jumps,other_mem,rest
+fields,MOVE,luaV_execute,28,2,0,4,7,15
+fields,SETI,luaV_execute,96,15,0,16,23,42
+fields,SETFIELD,luaV_execute,125,29,0,20,26,50
+fields,GETFIELD,luaV_execute,90,11,0,19,18,42

@@ -1,0 +1,15 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -577,7 +577,11 @@
+     // cannot allocate, call Lua or retain a slot past a failed probe.
+     #[inline(always)]
+     pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+-        let key = key.normalize_key();
++        let normalized = key.normalize_key();
++        let key = TValue {
++            value: normalized.value,
++            tt: normalized.tt,
++        };
+         let slot = if let Some(i) = key.array_index()
+             && i < self.asize()
+         {

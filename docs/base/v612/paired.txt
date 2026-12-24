@@ -1,0 +1,5 @@
+write before C C 1.03033 1.01629 1.04335
+write repeat C C 1.0186 1.00627 1.0318
+both jump C C 0.98113 0.97103 0.99089
+both jump before write 0.95694 0.94018 0.9725
+repeat before C C 1.00531 0.99331 1.01567
