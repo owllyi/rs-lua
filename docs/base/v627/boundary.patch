@@ -1,0 +1,11 @@
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -210,7 +210,7 @@
+
+ // Same rooted operands as luaV_set. luaH_pset neither allocates nor
+ // reenters Lua and performs the existing write barrier on hits.
+-#[inline(always)]
++#[inline(never)]
+ pub(super) unsafe fn probe_set(l: *mut lua_State, obj: TValue, key: TValue, value: TValue) -> bool {
+     unsafe {
+         if let Some(t) = obj.table() {
