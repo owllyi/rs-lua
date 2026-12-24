@@ -176,10 +176,3 @@ impl UpVal {
         unsafe { &raw const (*p).storage.open.next }
     }
 }
-
-impl UpVal {
-    /// Live rooted cell, no stack movement during comparison.
-    pub(in crate::core) unsafe fn points_at(p: *const Self, slot: StkId) -> bool {
-        unsafe { (*p).location.ptr == slot }
-    }
-}
