@@ -1,0 +1,42 @@
+concat,create,insert,move,pack,remove,sort,unpack
+concat	false|bad argument #1 to 'table.concat' (table expected, got no value)
+concat	false|bad argument #1 to 'table.concat' (table expected, got boolean)
+concat	false|bad argument #2 to 'table.concat' (string expected, got boolean)
+concat	true|2
+create	false|bad argument #1 to 'table.create' (number expected, got no value)
+create	false|bad argument #1 to 'table.create' (number expected, got boolean)
+create	false|bad argument #1 to 'table.create' (number expected, got table)
+create	false|bad argument #1 to 'table.create' (number expected, got table)
+insert	false|bad argument #1 to 'table.insert' (table expected, got no value)
+insert	false|bad argument #1 to 'table.insert' (table expected, got boolean)
+insert	true
+insert	false|wrong number of arguments to 'insert'
+move	false|bad argument #2 to 'table.move' (number expected, got no value)
+move	false|bad argument #2 to 'table.move' (number expected, got no value)
+move	false|bad argument #2 to 'table.move' (number expected, got boolean)
+move	true|table
+pack	true|table
+pack	true|table
+pack	true|table
+pack	true|table
+remove	false|bad argument #1 to 'table.remove' (table expected, got no value)
+remove	false|bad argument #1 to 'table.remove' (table expected, got boolean)
+remove	false|bad argument #2 to 'table.remove' (number expected, got boolean)
+remove	true|1
+sort	false|bad argument #1 to 'table.sort' (table expected, got no value)
+sort	false|bad argument #1 to 'table.sort' (table expected, got boolean)
+sort	false|bad argument #2 to 'table.sort' (function expected, got boolean)
+sort	false|bad argument #2 to 'table.sort' (function expected, got number)
+unpack	false|bad argument #1 to 'table.unpack' (table expected, got no value)
+unpack	false|bad argument #1 to 'table.unpack' (table expected, got boolean)
+unpack	false|bad argument #2 to 'table.unpack' (number expected, got boolean)
+unpack	true|1|2
+9	7/3/8
+3	3
+3,3,5	3	3	5
+len,r1,r3,r2,r1,w2,w1,len,r3,w4,r2,w3,w2,len,r3,r4,w3,w4,r2,w3,r1,w2,len,r1,r2,r3,len,r1,r2,r3
+range	false|bad argument #3 to 'table.move' (too many elements to move)
+wrap	false|bad argument #4 to 'table.move' (destination wrap around)
+large	false|too many results to unpack
+limit	false|bad argument #1 to 'table.create' (out of range)
+hole	false|invalid value (nil) at index 2 in table for 'concat'
