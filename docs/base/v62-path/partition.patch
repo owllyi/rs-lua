@@ -1,0 +1,24 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -660,7 +660,7 @@
+             }
+         }
+         let mut array = self.asize();
+-        let mut hash = used + 1;
++        let mut hash: usize = used + 1;
+         if bins.iter().any(|&n| n != 0) {
+             let tags = self.array_tags();
+             let mut lo = 0;
+@@ -669,6 +669,12 @@
+             array = 0;
+             for (j, n) in bins.iter_mut().enumerate() {
+                 let size = 1usize << j;
++                // After scanning the array, hash still counts *all* live
++                // entries including the incoming key. Even promoting every
++                // one cannot justify this or any larger array beyond 3x.
++                if lo == tags.len() && size > hash.saturating_mul(3) {
++                    break;
++                }
+                 let end = size.min(self.asize());
+                 let populated = tags[lo..end].iter().filter(|&&t| t != LUA_TNIL).count();
+                 hash += populated;
