@@ -1,0 +1,31 @@
+{
+  "runner": "c47376ede0157b9d89ebd6f8958609fd04484b4790a93a4af0d02664fb1572c9",
+  "hosts": {
+    "C": "d4fbd32a7d83c968e384a9ad8e55bd1951dadf85054d06306fd08dc5e2e53ea9",
+    "V6": "69bcf93e6e7ebe81976971041c3e53a5bf741dd3effac5e575a66dbc889d9385",
+    "array": "a0c52e29444b610d291130c31670db225b0372390364b3ff030ab1399b704169",
+    "inline": "9811914904346adcc9bbae3a553749e15884545c07526ae033087e6ce7d2d3d3",
+    "fused": "6f092faa72bc0ce463541913b03b521a0b0cf17c5b11f26c203f15e5a029e487",
+    "repeat": "69bcf93e6e7ebe81976971041c3e53a5bf741dd3effac5e575a66dbc889d9385"
+  },
+  "cpus": [
+    "2",
+    "3"
+  ],
+  "rounds": 10,
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source": "d597ff0df9e5a7086e853fac84cb9128c3d839863a184a7071664bd22680aa84",
+  "fixtures": {},
+  "cases": {
+    "matrix": "focus",
+    "events": "focus",
+    "parseini": "focus",
+    "hot": "focus",
+    "orders": "focus",
+    "skew": "focus",
+    "wide": "focus",
+    "pool": "focus",
+    "combat": "focus"
+  },
+  "target_ms": 18.0
+}

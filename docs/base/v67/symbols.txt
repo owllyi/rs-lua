@@ -1,0 +1,19 @@
+base
+0000000000062bd0 0000000000000175 t <rs_lua::core::ltable::Table>::write_slot
+00000000000b8890 00000000000067e1 t rs_lua::core::lvm::runtime::execute::luaV_execute
+v66
+0000000000062bb0 0000000000000175 t <rs_lua::core::ltable::Table>::write_slot
+0000000000065330 00000000000002da t <rs_lua::core::ltable::Table>::luaH_pset
+00000000000b86a0 00000000000068c1 t rs_lua::core::lvm::runtime::execute::luaV_execute
+array.67
+0000000000062cd0 0000000000000175 t <rs_lua::core::ltable::Table>::write_slot
+0000000000062e50 00000000000002da t <rs_lua::core::ltable::Table>::generic_set
+0000000000063130 00000000000000bf t <rs_lua::core::ltable::Table>::write_array
+00000000000b8bb0 0000000000006a00 t rs_lua::core::lvm::runtime::execute::luaV_execute
+inline.67
+0000000000062c20 0000000000000175 t <rs_lua::core::ltable::Table>::write_slot
+00000000000b8bf0 00000000000068cf t rs_lua::core::lvm::runtime::execute::luaV_execute
+fused.67
+0000000000062c70 0000000000000175 t <rs_lua::core::ltable::Table>::write_slot
+0000000000062df0 00000000000002da t <rs_lua::core::ltable::Table>::generic_set
+00000000000b8a90 0000000000006930 t rs_lua::core::lvm::runtime::execute::luaV_execute
