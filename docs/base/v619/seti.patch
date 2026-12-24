@@ -1,0 +1,51 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -576,6 +576,16 @@
+     // ltable.c luaH_pset and ltable.h luaH_fastseti. This operation
+     // cannot allocate, call Lua or retain a slot past a failed probe.
+     #[inline(always)]
++    pub(super) fn set_array_hit(&mut self, alloc: Allocator, key: usize, value: TValue) -> bool {
++        let index = key.wrapping_sub(1);
++        if index >= self.asize() || (self.array_get(index).tt == LUA_TNIL && !self.no_newindex()) {
++            return false;
++        }
++        self.write_array(alloc, index, value);
++        true
++    }
++
++    #[inline(always)]
+     pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+         let key = key.normalize_key();
+         let slot = self.write_slot(key);
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -325,7 +325,20 @@
+                         };
+                         store!(a, value);
+                     }
+-                    OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => {
++                    OP_SETI => {
++                        let object = read!(i.a());
++                        let value = if i.0 & 0x8000 != 0 { constant!(i.c()) } else { read!(i.c()) };
++                        let index = i.b() as usize;
++                        if !object.table().is_some_and(|t| {
++                            (*t).set_array_hit((*(*l).global).alloc, index, value)
++                        }) {
++                            let key = TValue::integer(index as i64);
++                            if !ltm::probe_set(l, object, key, value) {
++                                protect!(ltm::finish_set(l, object, key, value));
++                            }
++                        }
++                    }
++                    OP_SETTABUP | OP_SETTABLE | OP_SETFIELD => {
+                         let (a, b, c, k) = (i.a(), i.b(), i.c(), i.0 & 0x8000 != 0);
+                         let object = if op == OP_SETTABUP {
+                             UpVal::read(capture!(a))
+@@ -334,7 +347,6 @@
+                         };
+                         let key = match op {
+                             OP_SETTABLE => read!(b),
+-                            OP_SETI => TValue::integer(b as i64),
+                             _ => constant!(b),
+                         };
+                         let value = if k { constant!(c) } else { read!(c) };
