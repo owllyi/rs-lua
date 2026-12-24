@@ -1,0 +1,9 @@
+host,op,self,instructions,stack_mem,calls,jumps,other_mem,rest
+forced,SETTABLE,luaV_execute,104,24,1,13,25,41
+forced,SETTABLE,write_slot,33,0,0,3,5,25
+forced,SETFIELD,luaV_execute,105,24,1,14,22,44
+forced,SETFIELD,main,18,0,0,3,6,9
+forced,SETFIELD,raw_equal,20,0,0,5,4,11
+forced,SETFIELD,write_slot,65,10,2,6,14,33
+forced,GETTABLE,luaV_execute,67,7,0,12,13,35
+forced,GETFIELD,luaV_execute,97,16,0,19,18,44
