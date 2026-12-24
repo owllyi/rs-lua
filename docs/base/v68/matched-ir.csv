@@ -1,0 +1,13 @@
+case,host,instructions_per_1023rd
+depth,C,285.15
+depth,old,498.25
+depth,full,487.87
+lua,C,457.58
+lua,old,760.19
+lua,full,754.79
+localtype,C,560.79
+localtype,old,1128.3
+localtype,full,1110.82
+globaltype,C,594.47
+globaltype,old,1185.67
+globaltype,full,1202.07
