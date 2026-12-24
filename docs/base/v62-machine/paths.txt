@@ -1,0 +1,1986 @@
+base sum ADD
+b9a4e mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a50 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a53 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a58 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a5d mov rcx,QWORD PTR [rdi+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a61 movzx esi,BYTE PTR [rdi+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a66 mov edx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a68 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a6b and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a6e mov rax,QWORD PTR [rdi+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a72 movzx edx,BYTE PTR [rdi+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a77 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a7a je bbc4a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33ba> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a80 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a83 jne bbc5b <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33cb> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a89 cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a8c jne bce87 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x45f7> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a92 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a95 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a97 jmp bcf43 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46b3> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf43 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf47 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf4b jne bcf6c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46dc> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf4d add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf51 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf56 shr ebx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf59 and ebx,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf5f mov QWORD PTR [rdx+rbx*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf63 mov BYTE PTR [rdx+rbx*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf67 jmp b8a11 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a11 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a16 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a18 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1e je b8ae0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aec mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aee and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af0 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af2 ja bab51 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af8 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afa and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b02 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b05 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+base sum FORLOOP
+baa47 mov r15,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa4a mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa4d mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa50 mov edi,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa52 shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa55 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa5b mov r12,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa60 lea rax,[r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa64 mov rcx,QWORD PTR [r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa68 movzx r9d,BYTE PTR [r12+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa6e mov rdx,QWORD PTR [r12+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa73 movzx r8d,BYTE PTR [r12+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa79 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa7e movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa84 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa88 jne bb466 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2bd6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa8e cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa92 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa96 jne bee54 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x65c4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa9c test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa9f mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaa2 mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaa5 je bcbd2 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4342> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaab cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaaf jne bef08 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6678> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baab5 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+baab8 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baabb mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baabe add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baac1 mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+baac5 shr ebx,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+baac8 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baacc je bb509 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb509 shl ebx,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb50c sub r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb50f jmp bcbd5 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4345> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbd5 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbd9 or r11b,BYTE PTR [r8+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbdd jmp b8a11 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a11 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a16 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a18 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1e je b8ae0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aec mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aee and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af0 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af2 ja bab51 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af8 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afa and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b02 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b05 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+base array GETTABLE
+b8b07 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b09 shr ecx,0x7 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b0c movzx r12d,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b10 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b12 shr ecx,0x10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b15 movzx ecx,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b18 shr ebx,0x18 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b1b cmp al,0xb # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b1d jne b8daf <rs_lua::core::lvm::runtime::execute::luaV_execute+0x51f> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8daf shl ecx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8db2 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8db7 mov rsi,QWORD PTR [rdx+rcx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8dbb movzx ecx,BYTE PTR [rdx+rcx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8dc0 mov QWORD PTR [rsp+0x100],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8dc8 mov BYTE PTR [rsp+0x108],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8dcf cmp al,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8dd1 je bad13 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2483> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad13 shl ebx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad16 mov rdi,QWORD PTR [rdx+rbx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad1a movzx eax,BYTE PTR [rdx+rbx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad1f mov QWORD PTR [rsp+0x90],rdi # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad27 mov BYTE PTR [rsp+0x98],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad2e jmp bad40 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24b0> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad40 cmp al,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad42 jne bad89 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24f9> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad44 cmp cl,0x45 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad47 jne bad84 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad49 lea rcx,[rdi-0x1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad4d mov eax,DWORD PTR [rsi+0xc] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad50 cmp rcx,rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad53 jae bcb8d <rs_lua::core::lvm::runtime::execute::luaV_execute+0x42fd> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad59 mov rdx,QWORD PTR [rsi+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad5d lea rax,[rdx+rax*8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad61 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad64 add rax,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad68 lea rcx,[rdx+rcx*8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad6c movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad6f test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad71 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad76 je be530 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5ca0> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad7c mov rcx,QWORD PTR [rcx] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bad7f jmp be661 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5dd1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+be661 shl r12d,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+be665 mov QWORD PTR [rdi+r12*1],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+be669 mov QWORD PTR [rsp+0x18],rdi # rs_lua::core::lvm::runtime::execute::luaV_execute
+be66e mov BYTE PTR [rdi+r12*1+0x8],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+be673 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+be677 jmp b8a11 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a11 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a16 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a18 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1e je b8ae0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aec mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aee and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af0 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af2 ja bab51 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af8 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afa and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b02 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b05 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+base array ADD
+b9a4e mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a50 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a53 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a58 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a5d mov rcx,QWORD PTR [rdi+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a61 movzx esi,BYTE PTR [rdi+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a66 mov edx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a68 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a6b and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a6e mov rax,QWORD PTR [rdi+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a72 movzx edx,BYTE PTR [rdi+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a77 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a7a je bbc4a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33ba> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a80 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a83 jne bbc5b <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33cb> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a89 cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a8c jne bce87 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x45f7> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a92 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a95 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9a97 jmp bcf43 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46b3> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf43 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf47 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf4b jne bcf6c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46dc> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf4d add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf51 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf56 shr ebx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf59 and ebx,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf5f mov QWORD PTR [rdx+rbx*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf63 mov BYTE PTR [rdx+rbx*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf67 jmp b8a11 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a11 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a16 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a18 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1e je b8ae0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aec mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aee and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af0 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af2 ja bab51 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af8 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afa and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b02 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b05 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+base array FORLOOP
+baa47 mov r15,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa4a mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa4d mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa50 mov edi,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa52 shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa55 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa5b mov r12,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa60 lea rax,[r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa64 mov rcx,QWORD PTR [r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa68 movzx r9d,BYTE PTR [r12+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa6e mov rdx,QWORD PTR [r12+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa73 movzx r8d,BYTE PTR [r12+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa79 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa7e movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa84 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa88 jne bb466 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2bd6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa8e cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa92 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa96 jne bee54 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x65c4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa9c test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa9f mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaa2 mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaa5 je bcbd2 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4342> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaab cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaaf jne bef08 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6678> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baab5 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+baab8 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baabb mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baabe add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+baac1 mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+baac5 shr ebx,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+baac8 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baacc je bb509 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb509 shl ebx,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb50c sub r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb50f jmp bcbd5 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4345> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbd5 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbd9 or r11b,BYTE PTR [r8+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbdd jmp b8a11 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a11 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a16 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a18 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8a1e je b8ae0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ae8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aec mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8aee and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af0 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af2 ja bab51 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8af8 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afa and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8afd movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b02 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b05 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+lookup sum ADD
+b8c6d mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c70 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c73 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c78 mov rcx,QWORD PTR [r8+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c7c movzx esi,BYTE PTR [r8+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c82 mov edx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c85 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c88 and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c8b mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c8f movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c95 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c98 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c9c je bace4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x32f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ca2 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ca5 jne bacf5 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3305> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cab cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cae jne bbd96 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43a6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cb4 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cb7 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cb9 jmp bbdd8 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43e8> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbdd8 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbddc je bc036 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4646> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc036 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc03a jmp bd41e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5a2e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd41e shr r15d,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd422 and r15d,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd429 mov QWORD PTR [r8+r15*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd42d mov BYTE PTR [r8+r15*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd432 jmp b7b40 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b40 mov rax,QWORD PTR [rip+0x57619] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b47 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b52 je b7c20 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c20 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c24 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c28 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c31 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c33 ja b9d2e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c39 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3f lea rdx,[rip+0xfffffffffff6af92] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c46 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+lookup sum FORLOOP
+b9c32 mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c35 mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c38 mov r13,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c3b mov edi,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c3e shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c41 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c47 lea rax,[r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c4b mov rcx,QWORD PTR [r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c4f movzx r9d,BYTE PTR [r8+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c55 mov rdx,QWORD PTR [r8+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c5a mov r12,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c5d movzx r8d,BYTE PTR [r8+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c63 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c68 mov r15,r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c6b movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c71 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c75 mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c79 jne ba56a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2b7a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c7f cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c83 jne bdb24 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c89 test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c8c je bba27 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4037> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c92 cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c96 jne bdb24 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c9c mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c9f mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ca2 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ca5 mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ca8 add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cab mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9caf shr r13d,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cb3 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cb6 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cba je ba60a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c1a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba60a shl r13d,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba60e sub rbx,r13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba611 mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba614 jmp bba33 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4043> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bba33 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bba37 or r11b,BYTE PTR [rbp+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bba3b jmp b7b40 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b40 mov rax,QWORD PTR [rip+0x57619] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b47 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b52 je b7c20 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c20 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c24 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c28 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c31 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c33 ja b9d2e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c39 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3f lea rdx,[rip+0xfffffffffff6af92] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c46 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+lookup array GETTABLE
+b7c4f mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c52 shr ecx,0x7 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c55 movzx r12d,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c59 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c5c shr ecx,0x10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c5f movzx ecx,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c62 shr r15d,0x18 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c66 cmp al,0xb # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c68 jne b80af <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6bf> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b80af shl ecx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b80b2 mov rsi,QWORD PTR [r8+rcx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b80b6 movzx ecx,BYTE PTR [r8+rcx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b80bc mov QWORD PTR [rsp+0x100],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b80c4 mov BYTE PTR [rsp+0x108],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b80cb cmp al,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b80cd je b9ef2 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2502> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ef2 mov rdx,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ef5 mov r15d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ef8 shl edx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9efb mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eff movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f05 mov QWORD PTR [rsp+0xc0],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f0d mov BYTE PTR [rsp+0xc8],dl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f14 jmp b9f65 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2575> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f65 cmp cl,0x45 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f68 jne b9fad <rs_lua::core::lvm::runtime::execute::luaV_execute+0x25bd> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f6a mov QWORD PTR [rsp+0x20],r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f6f mov r14,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f72 mov rbx,r10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f75 lea rdi,[rsp+0x30] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f7a lea rdx,[rsp+0xc0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f82 call QWORD PTR [rip+0x552a8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+64340 push rbp # <rs_lua::core::ltable::Table>::luaH_get
+64341 push r15 # <rs_lua::core::ltable::Table>::luaH_get
+64343 push r14 # <rs_lua::core::ltable::Table>::luaH_get
+64345 push r13 # <rs_lua::core::ltable::Table>::luaH_get
+64347 push r12 # <rs_lua::core::ltable::Table>::luaH_get
+64349 push rbx # <rs_lua::core::ltable::Table>::luaH_get
+6434a sub rsp,0x18 # <rs_lua::core::ltable::Table>::luaH_get
+6434e mov r14,rdx # <rs_lua::core::ltable::Table>::luaH_get
+64351 mov r15,rsi # <rs_lua::core::ltable::Table>::luaH_get
+64354 mov rbx,rdi # <rs_lua::core::ltable::Table>::luaH_get
+64357 movzx eax,BYTE PTR [rdx+0x8] # <rs_lua::core::ltable::Table>::luaH_get
+6435b cmp eax,0x12 # <rs_lua::core::ltable::Table>::luaH_get
+6435e jg 64379 <<rs_lua::core::ltable::Table>::luaH_get+0x39> # <rs_lua::core::ltable::Table>::luaH_get
+64360 test eax,eax # <rs_lua::core::ltable::Table>::luaH_get
+64362 je 645a8 <<rs_lua::core::ltable::Table>::luaH_get+0x268> # <rs_lua::core::ltable::Table>::luaH_get
+64368 cmp eax,0x3 # <rs_lua::core::ltable::Table>::luaH_get
+6436b jne 644a3 <<rs_lua::core::ltable::Table>::luaH_get+0x163> # <rs_lua::core::ltable::Table>::luaH_get
+64371 mov rsi,QWORD PTR [r14] # <rs_lua::core::ltable::Table>::luaH_get
+64374 jmp 64475 <<rs_lua::core::ltable::Table>::luaH_get+0x135> # <rs_lua::core::ltable::Table>::luaH_get
+64475 lea rcx,[rsi-0x1] # <rs_lua::core::ltable::Table>::luaH_get
+64479 mov eax,DWORD PTR [r15+0xc] # <rs_lua::core::ltable::Table>::luaH_get
+6447d cmp rcx,rax # <rs_lua::core::ltable::Table>::luaH_get
+64480 jae 64520 <<rs_lua::core::ltable::Table>::luaH_get+0x1e0> # <rs_lua::core::ltable::Table>::luaH_get
+64486 mov rcx,QWORD PTR [r15+0x10] # <rs_lua::core::ltable::Table>::luaH_get
+6448a lea rax,[rcx+rax*8] # <rs_lua::core::ltable::Table>::luaH_get
+6448e movzx eax,BYTE PTR [rsi+rax*1+0x3] # <rs_lua::core::ltable::Table>::luaH_get
+64493 mov rcx,QWORD PTR [rcx+rsi*8-0x8] # <rs_lua::core::ltable::Table>::luaH_get
+64498 mov QWORD PTR [rbx],rcx # <rs_lua::core::ltable::Table>::luaH_get
+6449b mov BYTE PTR [rbx+0x8],al # <rs_lua::core::ltable::Table>::luaH_get
+6449e jmp 645b0 <<rs_lua::core::ltable::Table>::luaH_get+0x270> # <rs_lua::core::ltable::Table>::luaH_get
+645b0 mov rax,rbx # <rs_lua::core::ltable::Table>::luaH_get
+645b3 add rsp,0x18 # <rs_lua::core::ltable::Table>::luaH_get
+645b7 pop rbx # <rs_lua::core::ltable::Table>::luaH_get
+645b8 pop r12 # <rs_lua::core::ltable::Table>::luaH_get
+645ba pop r13 # <rs_lua::core::ltable::Table>::luaH_get
+645bc pop r14 # <rs_lua::core::ltable::Table>::luaH_get
+645be pop r15 # <rs_lua::core::ltable::Table>::luaH_get
+645c0 pop rbp # <rs_lua::core::ltable::Table>::luaH_get
+645c1 ret # <rs_lua::core::ltable::Table>::luaH_get
+b9f88 movzx eax,BYTE PTR [rsp+0x38] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f8d test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f8f je bb27c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x388c> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f95 mov rcx,QWORD PTR [rsp+0x30] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f9a mov r10,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9f9d mov r9,r14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9fa0 mov r11d,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9fa3 mov r8,QWORD PTR [rsp+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9fa8 jmp bca5b <rs_lua::core::lvm::runtime::execute::luaV_execute+0x506b> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bca5b mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bca5f shl r12d,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bca63 mov QWORD PTR [r8+r12*1],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bca67 mov BYTE PTR [r8+r12*1+0x8],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bca6c mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bca6f jmp b7b40 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b40 mov rax,QWORD PTR [rip+0x57619] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b47 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b52 je b7c20 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c20 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c24 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c28 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c31 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c33 ja b9d2e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c39 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3f lea rdx,[rip+0xfffffffffff6af92] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c46 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+lookup array ADD
+b8c6d mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c70 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c73 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c78 mov rcx,QWORD PTR [r8+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c7c movzx esi,BYTE PTR [r8+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c82 mov edx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c85 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c88 and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c8b mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c8f movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c95 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c98 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c9c je bace4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x32f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ca2 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ca5 jne bacf5 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3305> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cab cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cae jne bbd96 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43a6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cb4 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cb7 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8cb9 jmp bbdd8 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43e8> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbdd8 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbddc je bc036 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4646> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc036 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc03a jmp bd41e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5a2e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd41e shr r15d,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd422 and r15d,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd429 mov QWORD PTR [r8+r15*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd42d mov BYTE PTR [r8+r15*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd432 jmp b7b40 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b40 mov rax,QWORD PTR [rip+0x57619] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b47 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b52 je b7c20 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c20 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c24 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c28 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c31 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c33 ja b9d2e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c39 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3f lea rdx,[rip+0xfffffffffff6af92] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c46 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+lookup array FORLOOP
+b9c32 mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c35 mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c38 mov r13,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c3b mov edi,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c3e shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c41 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c47 lea rax,[r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c4b mov rcx,QWORD PTR [r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c4f movzx r9d,BYTE PTR [r8+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c55 mov rdx,QWORD PTR [r8+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c5a mov r12,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c5d movzx r8d,BYTE PTR [r8+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c63 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c68 mov r15,r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c6b movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c71 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c75 mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c79 jne ba56a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2b7a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c7f cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c83 jne bdb24 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c89 test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c8c je bba27 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4037> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c92 cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c96 jne bdb24 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c9c mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9c9f mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ca2 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ca5 mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ca8 add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cab mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9caf shr r13d,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cb3 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cb6 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9cba je ba60a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c1a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba60a shl r13d,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba60e sub rbx,r13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba611 mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba614 jmp bba33 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4043> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bba33 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bba37 or r11b,BYTE PTR [rbp+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bba3b jmp b7b40 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b40 mov rax,QWORD PTR [rip+0x57619] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b47 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b4f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7b52 je b7c20 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c20 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c24 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c28 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c2f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c31 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c33 ja b9d2e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c39 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c3f lea rdx,[rip+0xfffffffffff6af92] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c46 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7c4d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+I sum ADD
+b97fd mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9800 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9803 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9808 mov rcx,QWORD PTR [r8+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b980c movzx esi,BYTE PTR [r8+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9812 mov edx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9815 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9818 and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b981b mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b981f movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9825 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9828 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b982c je bb874 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x32f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9832 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9835 jne bb885 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3305> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b983b cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b983e jne bc926 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43a6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9844 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9847 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9849 jmp bc968 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43e8> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc968 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc96c je bcbc6 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4646> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbc6 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbca jmp bdfae <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5a2e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfae shr r15d,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfb2 and r15d,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfb9 mov QWORD PTR [r8+r15*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfbd mov BYTE PTR [r8+r15*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfc2 jmp b86d0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d0 mov rax,QWORD PTR [rip+0x57549] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d7 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86da test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86dc setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86df or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86e2 je b87b0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b0 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bc mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bf and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c1 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c3 ja ba8be <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c9 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cc and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cf lea rdx,[rip+0xfffffffffff6a4ca] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87d6 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87da add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87dd jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+I sum FORLOOP
+ba7c2 mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7c5 mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7c8 mov r13,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7cb mov edi,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ce shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7d1 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7d7 lea rax,[r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7db mov rcx,QWORD PTR [r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7df movzx r9d,BYTE PTR [r8+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7e5 mov rdx,QWORD PTR [r8+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ea mov r12,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ed movzx r8d,BYTE PTR [r8+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f3 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f8 mov r15,r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7fb movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba801 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba805 mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba809 jne bb0fa <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2b7a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba80f cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba813 jne be6b4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba819 test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba81c je bc5b7 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4037> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba822 cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba826 jne be6b4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba82c mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba82f mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba832 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba835 mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba838 add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83b mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83f shr r13d,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba843 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba846 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba84a je bb19a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c1a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb19a shl r13d,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb19e sub rbx,r13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a1 mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a4 jmp bc5c3 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4043> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc5c3 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc5c7 or r11b,BYTE PTR [rbp+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc5cb jmp b86d0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d0 mov rax,QWORD PTR [rip+0x57549] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d7 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86da test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86dc setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86df or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86e2 je b87b0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b0 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bc mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bf and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c1 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c3 ja ba8be <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c9 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cc and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cf lea rdx,[rip+0xfffffffffff6a4ca] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87d6 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87da add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87dd jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+I array GETTABLE
+b87df mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87e2 shr ecx,0x7 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87e5 movzx r12d,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87e9 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87ec shr ecx,0x10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87ef movzx ecx,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87f2 shr r15d,0x18 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87f6 cmp al,0xb # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87f8 jne b8c3f <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6bf> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c3f shl ecx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c42 mov rsi,QWORD PTR [r8+rcx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c46 movzx ecx,BYTE PTR [r8+rcx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c4c mov QWORD PTR [rsp+0x100],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c54 mov BYTE PTR [rsp+0x108],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c5b cmp al,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8c5d je baa82 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2502> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa82 mov rdx,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa85 mov r15d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa88 shl edx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa8b mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa8f movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa95 mov QWORD PTR [rsp+0xc0],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+baa9d mov BYTE PTR [rsp+0xc8],dl # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaa4 jmp baaf5 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2575> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaf5 cmp cl,0x45 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaf8 jne bab3d <rs_lua::core::lvm::runtime::execute::luaV_execute+0x25bd> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baafa mov QWORD PTR [rsp+0x20],r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaff mov r14,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab02 mov rbx,r10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab05 lea rdi,[rsp+0x30] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab0a lea rdx,[rsp+0xc0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab12 call QWORD PTR [rip+0x551d8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+64820 push rbp # <rs_lua::core::ltable::Table>::luaH_get
+64821 push r15 # <rs_lua::core::ltable::Table>::luaH_get
+64823 push r14 # <rs_lua::core::ltable::Table>::luaH_get
+64825 push r13 # <rs_lua::core::ltable::Table>::luaH_get
+64827 push r12 # <rs_lua::core::ltable::Table>::luaH_get
+64829 push rbx # <rs_lua::core::ltable::Table>::luaH_get
+6482a sub rsp,0x38 # <rs_lua::core::ltable::Table>::luaH_get
+6482e mov r14,rdx # <rs_lua::core::ltable::Table>::luaH_get
+64831 movzx eax,BYTE PTR [rdx+0x8] # <rs_lua::core::ltable::Table>::luaH_get
+64835 cmp al,0x44 # <rs_lua::core::ltable::Table>::luaH_get
+64837 jne 648e2 <<rs_lua::core::ltable::Table>::luaH_get+0xc2> # <rs_lua::core::ltable::Table>::luaH_get
+648e2 cmp al,0x13 # <rs_lua::core::ltable::Table>::luaH_get
+648e4 jne 64950 <<rs_lua::core::ltable::Table>::luaH_get+0x130> # <rs_lua::core::ltable::Table>::luaH_get
+64950 movupd xmm0,XMMWORD PTR [r14] # <rs_lua::core::ltable::Table>::luaH_get
+64955 movapd XMMWORD PTR [rsp+0x10],xmm0 # <rs_lua::core::ltable::Table>::luaH_get
+6495b mov rax,QWORD PTR [rsp+0x10] # <rs_lua::core::ltable::Table>::luaH_get
+64960 cmp BYTE PTR [rsp+0x18],0x3 # <rs_lua::core::ltable::Table>::luaH_get
+64965 sete cl # <rs_lua::core::ltable::Table>::luaH_get
+64968 test rax,rax # <rs_lua::core::ltable::Table>::luaH_get
+6496b setg dl # <rs_lua::core::ltable::Table>::luaH_get
+6496e test cl,dl # <rs_lua::core::ltable::Table>::luaH_get
+64970 je 649a7 <<rs_lua::core::ltable::Table>::luaH_get+0x187> # <rs_lua::core::ltable::Table>::luaH_get
+64972 lea rdx,[rax-0x1] # <rs_lua::core::ltable::Table>::luaH_get
+64976 mov ecx,DWORD PTR [rsi+0xc] # <rs_lua::core::ltable::Table>::luaH_get
+64979 cmp rdx,rcx # <rs_lua::core::ltable::Table>::luaH_get
+6497c jae 649a7 <<rs_lua::core::ltable::Table>::luaH_get+0x187> # <rs_lua::core::ltable::Table>::luaH_get
+6497e mov rdx,QWORD PTR [rsi+0x10] # <rs_lua::core::ltable::Table>::luaH_get
+64982 lea rcx,[rdx+rcx*8] # <rs_lua::core::ltable::Table>::luaH_get
+64986 movzx ecx,BYTE PTR [rax+rcx*1+0x3] # <rs_lua::core::ltable::Table>::luaH_get
+6498b mov rax,QWORD PTR [rdx+rax*8-0x8] # <rs_lua::core::ltable::Table>::luaH_get
+64990 jmp 64a26 <<rs_lua::core::ltable::Table>::luaH_get+0x206> # <rs_lua::core::ltable::Table>::luaH_get
+64a26 mov QWORD PTR [rdi],rax # <rs_lua::core::ltable::Table>::luaH_get
+64a29 mov BYTE PTR [rdi+0x8],cl # <rs_lua::core::ltable::Table>::luaH_get
+64a2c jmp 64a41 <<rs_lua::core::ltable::Table>::luaH_get+0x221> # <rs_lua::core::ltable::Table>::luaH_get
+64a41 mov rax,rdi # <rs_lua::core::ltable::Table>::luaH_get
+64a44 add rsp,0x38 # <rs_lua::core::ltable::Table>::luaH_get
+64a48 pop rbx # <rs_lua::core::ltable::Table>::luaH_get
+64a49 pop r12 # <rs_lua::core::ltable::Table>::luaH_get
+64a4b pop r13 # <rs_lua::core::ltable::Table>::luaH_get
+64a4d pop r14 # <rs_lua::core::ltable::Table>::luaH_get
+64a4f pop r15 # <rs_lua::core::ltable::Table>::luaH_get
+64a51 pop rbp # <rs_lua::core::ltable::Table>::luaH_get
+64a52 ret # <rs_lua::core::ltable::Table>::luaH_get
+bab18 movzx eax,BYTE PTR [rsp+0x38] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab1d test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab1f je bbe0c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x388c> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab25 mov rcx,QWORD PTR [rsp+0x30] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab2a mov r10,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab2d mov r9,r14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab30 mov r11d,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab33 mov r8,QWORD PTR [rsp+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab38 jmp bd5eb <rs_lua::core::lvm::runtime::execute::luaV_execute+0x506b> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd5eb mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd5ef shl r12d,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd5f3 mov QWORD PTR [r8+r12*1],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd5f7 mov BYTE PTR [r8+r12*1+0x8],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd5fc mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd5ff jmp b86d0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d0 mov rax,QWORD PTR [rip+0x57549] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d7 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86da test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86dc setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86df or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86e2 je b87b0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b0 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bc mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bf and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c1 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c3 ja ba8be <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c9 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cc and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cf lea rdx,[rip+0xfffffffffff6a4ca] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87d6 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87da add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87dd jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+I array ADD
+b97fd mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9800 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9803 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9808 mov rcx,QWORD PTR [r8+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b980c movzx esi,BYTE PTR [r8+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9812 mov edx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9815 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9818 and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b981b mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b981f movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9825 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9828 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b982c je bb874 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x32f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9832 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9835 jne bb885 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3305> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b983b cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b983e jne bc926 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43a6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9844 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9847 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9849 jmp bc968 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43e8> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc968 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc96c je bcbc6 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4646> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbc6 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcbca jmp bdfae <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5a2e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfae shr r15d,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfb2 and r15d,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfb9 mov QWORD PTR [r8+r15*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfbd mov BYTE PTR [r8+r15*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdfc2 jmp b86d0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d0 mov rax,QWORD PTR [rip+0x57549] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d7 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86da test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86dc setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86df or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86e2 je b87b0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b0 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bc mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bf and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c1 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c3 ja ba8be <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c9 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cc and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cf lea rdx,[rip+0xfffffffffff6a4ca] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87d6 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87da add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87dd jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+I array FORLOOP
+ba7c2 mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7c5 mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7c8 mov r13,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7cb mov edi,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ce shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7d1 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7d7 lea rax,[r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7db mov rcx,QWORD PTR [r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7df movzx r9d,BYTE PTR [r8+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7e5 mov rdx,QWORD PTR [r8+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ea mov r12,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ed movzx r8d,BYTE PTR [r8+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f3 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f8 mov r15,r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7fb movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba801 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba805 mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba809 jne bb0fa <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2b7a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba80f cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba813 jne be6b4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba819 test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba81c je bc5b7 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4037> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba822 cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba826 jne be6b4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba82c mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba82f mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba832 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba835 mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba838 add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83b mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83f shr r13d,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba843 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba846 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba84a je bb19a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c1a> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb19a shl r13d,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb19e sub rbx,r13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a1 mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a4 jmp bc5c3 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4043> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc5c3 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc5c7 or r11b,BYTE PTR [rbp+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc5cb jmp b86d0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d0 mov rax,QWORD PTR [rip+0x57549] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86d7 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86da test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86dc setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86df or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b86e2 je b87b0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b0 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bc mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bf and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c1 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c3 ja ba8be <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87c9 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cc and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87cf lea rdx,[rip+0xfffffffffff6a4ca] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87d6 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87da add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87dd jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+MT sum ADD
+b8e5e mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e60 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e63 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e68 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e6d mov rcx,QWORD PTR [rdi+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e71 movzx esi,BYTE PTR [rdi+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e76 mov edx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e78 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e7b and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e7e mov rax,QWORD PTR [rdi+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e82 movzx edx,BYTE PTR [rdi+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e87 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e8a je bb05a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33ba> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e90 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e93 jne bb06b <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33cb> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e99 cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e9c jne bc297 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x45f7> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ea2 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ea5 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ea7 jmp bc353 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46b3> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc353 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc357 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc35b jne bc37c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46dc> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc35d add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc361 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc366 shr ebx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc369 and ebx,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc36f mov QWORD PTR [rdx+rbx*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc373 mov BYTE PTR [rdx+rbx*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc377 jmp b7e21 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e21 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e26 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e28 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2e je b7ef0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efc mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efe and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f00 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f02 ja b9f61 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f08 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f12 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f15 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+MT sum FORLOOP
+b9e57 mov r15,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e5a mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e5d mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e60 mov edi,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e62 shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e65 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e6b mov r12,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e70 lea rax,[r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e74 mov rcx,QWORD PTR [r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e78 movzx r9d,BYTE PTR [r12+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e7e mov rdx,QWORD PTR [r12+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e83 movzx r8d,BYTE PTR [r12+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e89 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e8e movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e94 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e98 jne ba876 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2bd6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e9e cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ea2 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ea6 jne be264 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x65c4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eac test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eaf mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eb2 mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eb5 je bbfe2 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4342> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ebb cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ebf jne be318 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6678> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ec5 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ec8 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ecb mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ece add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ed1 mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ed5 shr ebx,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ed8 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9edc je ba919 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba919 shl ebx,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba91c sub r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba91f jmp bbfe5 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4345> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbfe5 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbfe9 or r11b,BYTE PTR [r8+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbfed jmp b7e21 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e21 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e26 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e28 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2e je b7ef0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efc mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efe and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f00 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f02 ja b9f61 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f08 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f12 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f15 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+MT array GETTABLE
+b7f17 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f19 shr ecx,0x7 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f1c movzx r12d,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f20 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f22 shr ecx,0x10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f25 movzx ecx,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f28 shr ebx,0x18 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f2b cmp al,0xb # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f2d jne b81bf <rs_lua::core::lvm::runtime::execute::luaV_execute+0x51f> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81bf shl ecx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81c2 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81c7 mov rsi,QWORD PTR [rdx+rcx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81cb movzx ecx,BYTE PTR [rdx+rcx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81d0 mov QWORD PTR [rsp+0x100],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81d8 mov BYTE PTR [rsp+0x108],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81df cmp al,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b81e1 je ba123 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2483> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba123 shl ebx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba126 mov rdi,QWORD PTR [rdx+rbx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba12a movzx eax,BYTE PTR [rdx+rbx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba12f mov QWORD PTR [rsp+0x90],rdi # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba137 mov BYTE PTR [rsp+0x98],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba13e jmp ba150 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24b0> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba150 cmp al,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba152 jne ba199 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24f9> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba154 cmp cl,0x45 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba157 jne ba194 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba159 lea rcx,[rdi-0x1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba15d mov eax,DWORD PTR [rsi+0xc] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba160 cmp rcx,rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba163 jae bbf9d <rs_lua::core::lvm::runtime::execute::luaV_execute+0x42fd> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba169 mov rdx,QWORD PTR [rsi+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba16d lea rax,[rdx+rax*8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba171 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba174 add rax,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba178 lea rcx,[rdx+rcx*8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba17c movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba17f test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba181 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba186 je bd940 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5ca0> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba18c mov rcx,QWORD PTR [rcx] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba18f jmp bda71 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5dd1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bda71 shl r12d,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bda75 mov QWORD PTR [rdi+r12*1],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bda79 mov QWORD PTR [rsp+0x18],rdi # rs_lua::core::lvm::runtime::execute::luaV_execute
+bda7e mov BYTE PTR [rdi+r12*1+0x8],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bda83 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bda87 jmp b7e21 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e21 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e26 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e28 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2e je b7ef0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efc mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efe and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f00 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f02 ja b9f61 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f08 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f12 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f15 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+MT array ADD
+b8e5e mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e60 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e63 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e68 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e6d mov rcx,QWORD PTR [rdi+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e71 movzx esi,BYTE PTR [rdi+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e76 mov edx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e78 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e7b and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e7e mov rax,QWORD PTR [rdi+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e82 movzx edx,BYTE PTR [rdi+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e87 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e8a je bb05a <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33ba> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e90 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e93 jne bb06b <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33cb> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e99 cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8e9c jne bc297 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x45f7> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ea2 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ea5 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8ea7 jmp bc353 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46b3> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc353 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc357 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc35b jne bc37c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46dc> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc35d add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc361 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc366 shr ebx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc369 and ebx,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc36f mov QWORD PTR [rdx+rbx*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc373 mov BYTE PTR [rdx+rbx*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc377 jmp b7e21 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e21 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e26 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e28 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2e je b7ef0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efc mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efe and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f00 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f02 ja b9f61 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f08 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f12 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f15 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+MT array FORLOOP
+b9e57 mov r15,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e5a mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e5d mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e60 mov edi,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e62 shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e65 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e6b mov r12,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e70 lea rax,[r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e74 mov rcx,QWORD PTR [r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e78 movzx r9d,BYTE PTR [r12+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e7e mov rdx,QWORD PTR [r12+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e83 movzx r8d,BYTE PTR [r12+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e89 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e8e movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e94 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e98 jne ba876 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2bd6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9e9e cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ea2 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ea6 jne be264 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x65c4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eac test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eaf mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eb2 mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9eb5 je bbfe2 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4342> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ebb cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ebf jne be318 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6678> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ec5 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ec8 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ecb mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ece add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ed1 mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ed5 shr ebx,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9ed8 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9edc je ba919 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba919 shl ebx,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba91c sub r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba91f jmp bbfe5 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4345> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbfe5 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbfe9 or r11b,BYTE PTR [r8+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbfed jmp b7e21 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e21 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e26 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e28 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2b or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7e2e je b7ef0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef0 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef4 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7ef8 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efc mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7efe and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f00 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f02 ja b9f61 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f08 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f0d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f12 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b7f15 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+partition sum ADD
+b97ee mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97f0 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97f3 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97f8 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97fd mov rcx,QWORD PTR [rdi+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9801 movzx esi,BYTE PTR [rdi+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9806 mov edx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9808 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b980b and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b980e mov rax,QWORD PTR [rdi+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9812 movzx edx,BYTE PTR [rdi+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9817 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b981a je bb9ea <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33ba> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9820 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9823 jne bb9fb <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33cb> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9829 cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b982c jne bcc27 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x45f7> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9832 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9835 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9837 jmp bcce3 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46b3> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcce3 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcce7 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcceb jne bcd0c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46dc> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcced add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccf1 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccf6 shr ebx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccf9 and ebx,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccff mov QWORD PTR [rdx+rbx*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcd03 mov BYTE PTR [rdx+rbx*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcd07 jmp b87b1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b1 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b6 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bb or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87be je b8880 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8880 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8884 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8888 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888c mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888e and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8890 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8892 ja ba8f1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8898 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a2 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a5 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+partition sum FORLOOP
+ba7e7 mov r15,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ea mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ed mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f0 mov edi,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f2 shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f5 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7fb mov r12,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba800 lea rax,[r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba804 mov rcx,QWORD PTR [r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba808 movzx r9d,BYTE PTR [r12+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba80e mov rdx,QWORD PTR [r12+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba813 movzx r8d,BYTE PTR [r12+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba819 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba81e movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba824 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba828 jne bb206 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2bd6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba82e cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba832 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba836 jne bebf4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x65c4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83c test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83f mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba842 mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba845 je bc972 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4342> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba84b cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba84f jne beca8 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6678> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba855 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba858 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba85b mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba85e add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba861 mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba865 shr ebx,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba868 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba86c je bb2a9 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb2a9 shl ebx,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb2ac sub r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb2af jmp bc975 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4345> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc975 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc979 or r11b,BYTE PTR [r8+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc97d jmp b87b1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b1 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b6 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bb or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87be je b8880 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8880 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8884 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8888 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888c mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888e and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8890 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8892 ja ba8f1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8898 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a2 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a5 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+partition array GETTABLE
+b88a7 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a9 shr ecx,0x7 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88ac movzx r12d,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88b0 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88b2 shr ecx,0x10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88b5 movzx ecx,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88b8 shr ebx,0x18 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88bb cmp al,0xb # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88bd jne b8b4f <rs_lua::core::lvm::runtime::execute::luaV_execute+0x51f> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b4f shl ecx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b52 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b57 mov rsi,QWORD PTR [rdx+rcx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b5b movzx ecx,BYTE PTR [rdx+rcx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b60 mov QWORD PTR [rsp+0x100],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b68 mov BYTE PTR [rsp+0x108],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b6f cmp al,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8b71 je baab3 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2483> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baab3 shl ebx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baab6 mov rdi,QWORD PTR [rdx+rbx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaba movzx eax,BYTE PTR [rdx+rbx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baabf mov QWORD PTR [rsp+0x90],rdi # rs_lua::core::lvm::runtime::execute::luaV_execute
+baac7 mov BYTE PTR [rsp+0x98],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+baace jmp baae0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24b0> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baae0 cmp al,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baae2 jne bab29 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24f9> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baae4 cmp cl,0x45 # rs_lua::core::lvm::runtime::execute::luaV_execute
+baae7 jne bab24 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x24f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baae9 lea rcx,[rdi-0x1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaed mov eax,DWORD PTR [rsi+0xc] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaf0 cmp rcx,rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaf3 jae bc92d <rs_lua::core::lvm::runtime::execute::luaV_execute+0x42fd> # rs_lua::core::lvm::runtime::execute::luaV_execute
+baaf9 mov rdx,QWORD PTR [rsi+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+baafd lea rax,[rdx+rax*8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab01 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab04 add rax,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab08 lea rcx,[rdx+rcx*8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab0c movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab0f test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab11 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab16 je be2d0 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5ca0> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab1c mov rcx,QWORD PTR [rcx] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bab1f jmp be401 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5dd1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+be401 shl r12d,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+be405 mov QWORD PTR [rdi+r12*1],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+be409 mov QWORD PTR [rsp+0x18],rdi # rs_lua::core::lvm::runtime::execute::luaV_execute
+be40e mov BYTE PTR [rdi+r12*1+0x8],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+be413 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+be417 jmp b87b1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b1 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b6 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bb or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87be je b8880 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8880 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8884 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8888 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888c mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888e and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8890 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8892 ja ba8f1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8898 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a2 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a5 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+partition array ADD
+b97ee mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97f0 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97f3 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97f8 mov rdi,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b97fd mov rcx,QWORD PTR [rdi+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9801 movzx esi,BYTE PTR [rdi+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9806 mov edx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9808 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b980b and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b980e mov rax,QWORD PTR [rdi+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9812 movzx edx,BYTE PTR [rdi+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9817 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b981a je bb9ea <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33ba> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9820 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9823 jne bb9fb <rs_lua::core::lvm::runtime::execute::luaV_execute+0x33cb> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9829 cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b982c jne bcc27 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x45f7> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9832 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9835 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9837 jmp bcce3 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46b3> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcce3 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcce7 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcceb jne bcd0c <rs_lua::core::lvm::runtime::execute::luaV_execute+0x46dc> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcced add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccf1 mov rdx,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccf6 shr ebx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccf9 and ebx,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bccff mov QWORD PTR [rdx+rbx*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcd03 mov BYTE PTR [rdx+rbx*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcd07 jmp b87b1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b1 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b6 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bb or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87be je b8880 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8880 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8884 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8888 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888c mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888e and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8890 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8892 ja ba8f1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8898 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a2 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a5 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+partition array FORLOOP
+ba7e7 mov r15,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ea mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7ed mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f0 mov edi,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f2 shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7f5 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba7fb mov r12,QWORD PTR [rsp+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba800 lea rax,[r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba804 mov rcx,QWORD PTR [r12+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba808 movzx r9d,BYTE PTR [r12+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba80e mov rdx,QWORD PTR [r12+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba813 movzx r8d,BYTE PTR [r12+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba819 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba81e movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba824 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba828 jne bb206 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2bd6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba82e cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba832 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba836 jne bebf4 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x65c4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83c test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba83f mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba842 mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba845 je bc972 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4342> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba84b cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba84f jne beca8 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6678> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba855 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba858 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba85b mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba85e add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba861 mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba865 shr ebx,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba868 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba86c je bb2a9 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb2a9 shl ebx,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb2ac sub r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb2af jmp bc975 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4345> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc975 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc979 or r11b,BYTE PTR [r8+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bc97d jmp b87b1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x181> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b1 movzx eax,BYTE PTR [r13+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b6 test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87b8 setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87bb or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b87be je b8880 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x250> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8880 mov ebx,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8884 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8888 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888c mov eax,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b888e and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8890 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8892 ja ba8f1 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x22c1> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b8898 mov ecx,ebx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889a and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b889d movsxd rcx,DWORD PTR [rbp+rcx*4+0x0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a2 add rcx,rbp # rs_lua::core::lvm::runtime::execute::luaV_execute
+b88a5 jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+lua sum ADD
+20708 mov eax,r15d # luaV_execute
+2070b lea rcx,[rbx+0x4] # luaV_execute
+2070f shr eax,0x10 # luaV_execute
+20712 movzx eax,al # luaV_execute
+20715 shl rax,0x4 # luaV_execute
+20719 lea rdx,[rbp+rax*1+0x0] # luaV_execute
+2071e mov eax,r15d # luaV_execute
+20721 shr eax,0x18 # luaV_execute
+20724 movzx esi,BYTE PTR [rdx+0x8] # luaV_execute
+20728 shl rax,0x4 # luaV_execute
+2072c add rax,rbp # luaV_execute
+2072f cmp sil,0x3 # luaV_execute
+20733 jne 1fc96 <luaV_execute+0xfe6> # luaV_execute
+20739 movzx esi,BYTE PTR [rax+0x8] # luaV_execute
+2073d cmp sil,0x3 # luaV_execute
+20741 je 21a28 <luaV_execute+0x2d78> # luaV_execute
+21a28 mov esi,r15d # luaV_execute
+21a2b mov rax,QWORD PTR [rax] # luaV_execute
+21a2e add rax,QWORD PTR [rdx] # luaV_execute
+21a31 shr esi,0x7 # luaV_execute
+21a34 movzx esi,sil # luaV_execute
+21a38 shl rsi,0x4 # luaV_execute
+21a3c add rsi,rbp # luaV_execute
+21a3f mov QWORD PTR [rsi],rax # luaV_execute
+21a42 mov BYTE PTR [rsi+0x8],0x3 # luaV_execute
+21a46 jmp 1fbc0 <luaV_execute+0xf10> # luaV_execute
+1fbc0 mov rbx,rcx # luaV_execute
+1fbc3 add rcx,0x4 # luaV_execute
+1fbc7 test r8d,r8d # luaV_execute
+1fbca je 1fb29 <luaV_execute+0xe79> # luaV_execute
+1fb29 mov r15d,DWORD PTR [rbx] # luaV_execute
+1fb2c mov rbx,rcx # luaV_execute
+1fb2f mov eax,r15d # luaV_execute
+1fb32 and eax,0x7f # luaV_execute
+1fb35 mov rax,QWORD PTR [r12+rax*8] # luaV_execute
+1fb39 jmp rax # luaV_execute
+lua sum FORLOOP
+1f688 mov eax,r15d # luaV_execute
+1f68b shr eax,0x7 # luaV_execute
+1f68e movzx eax,al # luaV_execute
+1f691 shl rax,0x4 # luaV_execute
+1f695 add rax,rbp # luaV_execute
+1f698 cmp BYTE PTR [rax+0x18],0x3 # luaV_execute
+1f69c je 21819 <luaV_execute+0x2b69> # luaV_execute
+21819 mov rdx,QWORD PTR [rax] # luaV_execute
+2181c test rdx,rdx # luaV_execute
+2181f je 1f6cc <luaV_execute+0xa1c> # luaV_execute
+21825 mov rcx,QWORD PTR [rax+0x20] # luaV_execute
+21829 sub rdx,0x1 # luaV_execute
+2182d add rcx,QWORD PTR [rax+0x10] # luaV_execute
+21831 mov QWORD PTR [rax],rdx # luaV_execute
+21834 mov QWORD PTR [rax+0x20],rcx # luaV_execute
+21838 mov eax,r15d # luaV_execute
+2183b shr eax,0xf # luaV_execute
+2183e shl rax,0x2 # luaV_execute
+21842 sub rbx,rax # luaV_execute
+21845 jmp 1f6cc <luaV_execute+0xa1c> # luaV_execute
+1f6cc mov r8d,DWORD PTR [r14+0x28] # luaV_execute
+1f6d0 test r8d,r8d # luaV_execute
+1f6d3 jne 20587 <luaV_execute+0x18d7> # luaV_execute
+1f6d9 mov r15d,DWORD PTR [rbx] # luaV_execute
+1f6dc add rbx,0x4 # luaV_execute
+1f6e0 mov eax,r15d # luaV_execute
+1f6e3 and eax,0x7f # luaV_execute
+1f6e6 mov rax,QWORD PTR [r12+rax*8] # luaV_execute
+1f6ea jmp rax # luaV_execute
+lua array GETTABLE
+20df0 mov ecx,r15d # luaV_execute
+20df3 mov r9d,r15d # luaV_execute
+20df6 shr r15d,0x18 # luaV_execute
+20dfa mov eax,0x30 # luaV_execute
+20dff shr ecx,0x7 # luaV_execute
+20e02 shr r9d,0x10 # luaV_execute
+20e06 shl r15,0x4 # luaV_execute
+20e0a movzx ecx,cl # luaV_execute
+20e0d movzx r9d,r9b # luaV_execute
+20e11 shl rcx,0x4 # luaV_execute
+20e15 shl r9,0x4 # luaV_execute
+20e19 add r15,rbp # luaV_execute
+20e1c add r9,rbp # luaV_execute
+20e1f add rcx,rbp # luaV_execute
+20e22 cmp BYTE PTR [r15+0x8],0x3 # luaV_execute
+20e27 movzx edx,BYTE PTR [r9+0x8] # luaV_execute
+20e2c je 21688 <luaV_execute+0x29d8> # luaV_execute
+21688 cmp dl,0x45 # luaV_execute
+2168b jne 1ed80 <luaV_execute+0xd0> # luaV_execute
+21691 mov rdi,QWORD PTR [r9] # luaV_execute
+21694 mov rsi,QWORD PTR [r15] # luaV_execute
+21697 mov eax,DWORD PTR [rdi+0xc] # luaV_execute
+2169a lea rdx,[rsi-0x1] # luaV_execute
+2169e cmp rdx,rax # luaV_execute
+216a1 jae 226ac <luaV_execute+0x39fc> # luaV_execute
+216a7 mov rdi,QWORD PTR [rdi+0x10] # luaV_execute
+216ab movzx eax,BYTE PTR [rdi+rsi*1+0x3] # luaV_execute
+216b0 test al,0xf # luaV_execute
+216b2 je 1ed80 <luaV_execute+0xd0> # luaV_execute
+216b8 shl rdx,0x3 # luaV_execute
+216bc mov BYTE PTR [rcx+0x8],al # luaV_execute
+216bf sub rdi,rdx # luaV_execute
+216c2 mov rax,QWORD PTR [rdi-0x8] # luaV_execute
+216c6 mov QWORD PTR [rcx],rax # luaV_execute
+216c9 jmp 1edc0 <luaV_execute+0x110> # luaV_execute
+1edc0 test r8d,r8d # luaV_execute
+1edc3 jne 1ee20 <luaV_execute+0x170> # luaV_execute
+1edc5 mov rax,rbx # luaV_execute
+1edc8 add rbx,0x4 # luaV_execute
+1edcc mov r15d,DWORD PTR [rax] # luaV_execute
+1edcf mov eax,r15d # luaV_execute
+1edd2 and eax,0x7f # luaV_execute
+1edd5 jmp QWORD PTR [r12+rax*8] # luaV_execute
+lua array ADD
+20708 mov eax,r15d # luaV_execute
+2070b lea rcx,[rbx+0x4] # luaV_execute
+2070f shr eax,0x10 # luaV_execute
+20712 movzx eax,al # luaV_execute
+20715 shl rax,0x4 # luaV_execute
+20719 lea rdx,[rbp+rax*1+0x0] # luaV_execute
+2071e mov eax,r15d # luaV_execute
+20721 shr eax,0x18 # luaV_execute
+20724 movzx esi,BYTE PTR [rdx+0x8] # luaV_execute
+20728 shl rax,0x4 # luaV_execute
+2072c add rax,rbp # luaV_execute
+2072f cmp sil,0x3 # luaV_execute
+20733 jne 1fc96 <luaV_execute+0xfe6> # luaV_execute
+20739 movzx esi,BYTE PTR [rax+0x8] # luaV_execute
+2073d cmp sil,0x3 # luaV_execute
+20741 je 21a28 <luaV_execute+0x2d78> # luaV_execute
+21a28 mov esi,r15d # luaV_execute
+21a2b mov rax,QWORD PTR [rax] # luaV_execute
+21a2e add rax,QWORD PTR [rdx] # luaV_execute
+21a31 shr esi,0x7 # luaV_execute
+21a34 movzx esi,sil # luaV_execute
+21a38 shl rsi,0x4 # luaV_execute
+21a3c add rsi,rbp # luaV_execute
+21a3f mov QWORD PTR [rsi],rax # luaV_execute
+21a42 mov BYTE PTR [rsi+0x8],0x3 # luaV_execute
+21a46 jmp 1fbc0 <luaV_execute+0xf10> # luaV_execute
+1fbc0 mov rbx,rcx # luaV_execute
+1fbc3 add rcx,0x4 # luaV_execute
+1fbc7 test r8d,r8d # luaV_execute
+1fbca je 1fb29 <luaV_execute+0xe79> # luaV_execute
+1fb29 mov r15d,DWORD PTR [rbx] # luaV_execute
+1fb2c mov rbx,rcx # luaV_execute
+1fb2f mov eax,r15d # luaV_execute
+1fb32 and eax,0x7f # luaV_execute
+1fb35 mov rax,QWORD PTR [r12+rax*8] # luaV_execute
+1fb39 jmp rax # luaV_execute
+lua array FORLOOP
+1f688 mov eax,r15d # luaV_execute
+1f68b shr eax,0x7 # luaV_execute
+1f68e movzx eax,al # luaV_execute
+1f691 shl rax,0x4 # luaV_execute
+1f695 add rax,rbp # luaV_execute
+1f698 cmp BYTE PTR [rax+0x18],0x3 # luaV_execute
+1f69c je 21819 <luaV_execute+0x2b69> # luaV_execute
+21819 mov rdx,QWORD PTR [rax] # luaV_execute
+2181c test rdx,rdx # luaV_execute
+2181f je 1f6cc <luaV_execute+0xa1c> # luaV_execute
+21825 mov rcx,QWORD PTR [rax+0x20] # luaV_execute
+21829 sub rdx,0x1 # luaV_execute
+2182d add rcx,QWORD PTR [rax+0x10] # luaV_execute
+21831 mov QWORD PTR [rax],rdx # luaV_execute
+21834 mov QWORD PTR [rax+0x20],rcx # luaV_execute
+21838 mov eax,r15d # luaV_execute
+2183b shr eax,0xf # luaV_execute
+2183e shl rax,0x2 # luaV_execute
+21842 sub rbx,rax # luaV_execute
+21845 jmp 1f6cc <luaV_execute+0xa1c> # luaV_execute
+1f6cc mov r8d,DWORD PTR [r14+0x28] # luaV_execute
+1f6d0 test r8d,r8d # luaV_execute
+1f6d3 jne 20587 <luaV_execute+0x18d7> # luaV_execute
+1f6d9 mov r15d,DWORD PTR [rbx] # luaV_execute
+1f6dc add rbx,0x4 # luaV_execute
+1f6e0 mov eax,r15d # luaV_execute
+1f6e3 and eax,0x7f # luaV_execute
+1f6e6 mov rax,QWORD PTR [r12+rax*8] # luaV_execute
+1f6ea jmp rax # luaV_execute
+inline sum ADD
+ba19d mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1a0 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1a3 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1a8 mov rcx,QWORD PTR [r8+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1ac movzx esi,BYTE PTR [r8+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1b2 mov edx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1b5 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1b8 and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1bb mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1bf movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1c5 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1c8 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1cc je bc214 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x32f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1d2 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1d5 jne bc225 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3305> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1db cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1de jne bd2c6 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43a6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1e4 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1e7 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1e9 jmp bd308 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43e8> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd308 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd30c je bd566 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4646> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd566 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd56a jmp be94e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5a2e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+be94e shr r15d,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+be952 and r15d,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+be959 mov QWORD PTR [r8+r15*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+be95d mov BYTE PTR [r8+r15*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+be962 jmp b9070 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9070 mov rax,QWORD PTR [rip+0x57ae9] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9077 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9082 je b9150 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9150 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9154 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9158 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9161 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9163 ja bb25e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9169 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916f lea rdx,[rip+0xfffffffffff69b62] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9176 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+inline sum FORLOOP
+bb162 mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb165 mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb168 mov r13,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb16b mov edi,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb16e shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb171 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb177 lea rax,[r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb17b mov rcx,QWORD PTR [r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb17f movzx r9d,BYTE PTR [r8+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb185 mov rdx,QWORD PTR [r8+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb18a mov r12,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb18d movzx r8d,BYTE PTR [r8+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb193 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb198 mov r15,r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb19b movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a1 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a5 mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a9 jne bba99 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2b79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1af cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1b3 jne bf054 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1b9 test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1bc je bcf57 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4037> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1c2 cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1c6 jne bf054 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1cc mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1cf mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1d2 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1d5 mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1d8 add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1db mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1df shr r13d,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1e3 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1e6 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1ea je bbb39 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c19> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb39 shl r13d,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb3d sub rbx,r13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb40 mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb43 jmp bcf63 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4043> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf63 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf67 or r11b,BYTE PTR [rbp+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf6b jmp b9070 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9070 mov rax,QWORD PTR [rip+0x57ae9] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9077 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9082 je b9150 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9150 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9154 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9158 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9161 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9163 ja bb25e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9169 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916f lea rdx,[rip+0xfffffffffff69b62] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9176 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+inline array GETTABLE
+b917f mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9182 shr ecx,0x7 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9185 movzx r12d,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9189 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b918c shr ecx,0x10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b918f movzx ecx,cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9192 shr r15d,0x18 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9196 cmp al,0xb # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9198 jne b95df <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6bf> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b95df shl ecx,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b95e2 mov rdx,QWORD PTR [r8+rcx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b95e6 movzx ecx,BYTE PTR [r8+rcx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b95ec mov QWORD PTR [rsp+0x100],rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b95f4 mov BYTE PTR [rsp+0x108],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b95fb cmp al,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+b95fd je bb422 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2502> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb422 mov rsi,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb425 mov r15d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb428 shl esi,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb42b mov rax,QWORD PTR [r8+rsi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb42f movzx esi,BYTE PTR [r8+rsi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb435 mov QWORD PTR [rsp+0xc0],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb43d mov BYTE PTR [rsp+0xc8],sil # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb445 jmp bb496 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2576> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb496 cmp cl,0x45 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb499 jne bb4dd <rs_lua::core::lvm::runtime::execute::luaV_execute+0x25bd> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb49b mov QWORD PTR [rsp+0x20],r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4a0 mov r14,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4a3 mov rbx,r10 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4a6 lea rdi,[rsp+0x30] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4ab lea rsi,[rsp+0xc0] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4b3 call 56330 <rs_lua::core::ltm::luaV_fastget::{closure#0}> # rs_lua::core::lvm::runtime::execute::luaV_execute
+56330 push rbp # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56331 push r15 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56333 push r14 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56335 push r13 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56337 push r12 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56339 push rbx # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5633a sub rsp,0x18 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5633e mov r14,rsi # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56341 mov rbx,rdi # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56344 movzx eax,BYTE PTR [rsi+0x8] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56348 cmp eax,0x12 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5634b jg 56366 <rs_lua::core::ltm::luaV_fastget::{closure#0}+0x36> # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5634d test eax,eax # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5634f je 565a8 <rs_lua::core::ltm::luaV_fastget::{closure#0}+0x278> # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56355 cmp eax,0x3 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56358 jne 56498 <rs_lua::core::ltm::luaV_fastget::{closure#0}+0x168> # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5635e mov rsi,QWORD PTR [r14] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56361 jmp 5646b <rs_lua::core::ltm::luaV_fastget::{closure#0}+0x13b> # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5646b lea rcx,[rsi-0x1] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5646f mov eax,DWORD PTR [rdx+0xc] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56472 cmp rcx,rax # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56475 jae 56520 <rs_lua::core::ltm::luaV_fastget::{closure#0}+0x1f0> # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5647b mov rcx,QWORD PTR [rdx+0x10] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5647f lea rax,[rcx+rax*8] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56483 movzx eax,BYTE PTR [rsi+rax*1+0x3] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56488 mov rcx,QWORD PTR [rcx+rsi*8-0x8] # rs_lua::core::ltm::luaV_fastget::{closure#0}
+5648d mov QWORD PTR [rbx],rcx # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56490 mov BYTE PTR [rbx+0x8],al # rs_lua::core::ltm::luaV_fastget::{closure#0}
+56493 jmp 565b0 <rs_lua::core::ltm::luaV_fastget::{closure#0}+0x280> # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565b0 add rsp,0x18 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565b4 pop rbx # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565b5 pop r12 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565b7 pop r13 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565b9 pop r14 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565bb pop r15 # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565bd pop rbp # rs_lua::core::ltm::luaV_fastget::{closure#0}
+565be ret # rs_lua::core::ltm::luaV_fastget::{closure#0}
+bb4b8 movzx eax,BYTE PTR [rsp+0x38] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4bd test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4bf je bc7ac <rs_lua::core::lvm::runtime::execute::luaV_execute+0x388c> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4c5 mov rcx,QWORD PTR [rsp+0x30] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4ca mov r10,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4cd mov r9,r14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4d0 mov r11d,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4d3 mov r8,QWORD PTR [rsp+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb4d8 jmp bdf8b <rs_lua::core::lvm::runtime::execute::luaV_execute+0x506b> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdf8b mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdf8f shl r12d,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdf93 mov QWORD PTR [r8+r12*1],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdf97 mov BYTE PTR [r8+r12*1+0x8],al # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdf9c mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bdf9f jmp b9070 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9070 mov rax,QWORD PTR [rip+0x57ae9] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9077 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9082 je b9150 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9150 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9154 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9158 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9161 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9163 ja bb25e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9169 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916f lea rdx,[rip+0xfffffffffff69b62] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9176 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+inline array ADD
+ba19d mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1a0 shr eax,0xc # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1a3 and eax,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1a8 mov rcx,QWORD PTR [r8+rax*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1ac movzx esi,BYTE PTR [r8+rax*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1b2 mov edx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1b5 shr edx,0x14 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1b8 and edx,0xfffffff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1bb mov rax,QWORD PTR [r8+rdx*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1bf movzx edx,BYTE PTR [r8+rdx*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1c5 cmp esi,0x13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1c8 mov r12,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1cc je bc214 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x32f4> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1d2 cmp esi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1d5 jne bc225 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x3305> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1db cmp edx,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1de jne bd2c6 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43a6> # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1e4 add rax,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1e7 mov cl,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+ba1e9 jmp bd308 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x43e8> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd308 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd30c je bd566 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4646> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd566 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bd56a jmp be94e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x5a2e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+be94e shr r15d,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+be952 and r15d,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+be959 mov QWORD PTR [r8+r15*1],rax # rs_lua::core::lvm::runtime::execute::luaV_execute
+be95d mov BYTE PTR [r8+r15*1+0x8],cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+be962 jmp b9070 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9070 mov rax,QWORD PTR [rip+0x57ae9] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9077 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9082 je b9150 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9150 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9154 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9158 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9161 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9163 ja bb25e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9169 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916f lea rdx,[rip+0xfffffffffff69b62] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9176 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+inline array FORLOOP
+bb162 mov r14d,r11d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb165 mov r11,r9 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb168 mov r13,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb16b mov edi,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb16e shr edi,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb171 and edi,0xff0 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb177 lea rax,[r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb17b mov rcx,QWORD PTR [r8+rdi*1] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb17f movzx r9d,BYTE PTR [r8+rdi*1+0x8] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb185 mov rdx,QWORD PTR [r8+rdi*1+0x10] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb18a mov r12,r8 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb18d movzx r8d,BYTE PTR [r8+rdi*1+0x18] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb193 mov rsi,QWORD PTR [r12+rdi*1+0x20] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb198 mov r15,r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb19b movzx edi,BYTE PTR [r12+rdi*1+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a1 cmp r8b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a5 mov rbx,QWORD PTR [rsp] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1a9 jne bba99 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2b79> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1af cmp r9b,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1b3 jne bf054 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1b9 test rcx,rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1bc je bcf57 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4037> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1c2 cmp dil,0x3 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1c6 jne bf054 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x6134> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1cc mov r9,r11 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1cf mov r8,r15 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1d2 dec rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1d5 mov QWORD PTR [rax],rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1d8 add rsi,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1db mov QWORD PTR [rax+0x20],rsi # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1df shr r13d,0xf # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1e3 mov r11d,r14d # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1e6 test r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bb1ea je bbb39 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x2c19> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb39 shl r13d,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb3d sub rbx,r13 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb40 mov r12,rbx # rs_lua::core::lvm::runtime::execute::luaV_execute
+bbb43 jmp bcf63 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x4043> # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf63 and r11b,0x2 # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf67 or r11b,BYTE PTR [rbp+0x28] # rs_lua::core::lvm::runtime::execute::luaV_execute
+bcf6b jmp b9070 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x150> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9070 mov rax,QWORD PTR [rip+0x57ae9] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9077 movzx eax,BYTE PTR [rax] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907a test al,al # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907c setne cl # rs_lua::core::lvm::runtime::execute::luaV_execute
+b907f or cl,r11b # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9082 je b9150 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x230> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9150 mov r15d,DWORD PTR [r12] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9154 add r12,0x4 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9158 mov QWORD PTR [rsp],r12 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915c mov eax,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b915f and al,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9161 cmp al,0x53 # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9163 ja bb25e <rs_lua::core::lvm::runtime::execute::luaV_execute+0x233e> # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9169 mov ecx,r15d # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916c and ecx,0x7f # rs_lua::core::lvm::runtime::execute::luaV_execute
+b916f lea rdx,[rip+0xfffffffffff69b62] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b9176 movsxd rcx,DWORD PTR [rdx+rcx*4] # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917a add rcx,rdx # rs_lua::core::lvm::runtime::execute::luaV_execute
+b917d jmp rcx # rs_lua::core::lvm::runtime::execute::luaV_execute
