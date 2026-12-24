@@ -1,0 +1,16 @@
+case,host,instructions_per_1023rd
+ast,C,604.92
+ast,guard,1147.8
+ast,direct,1081.37
+builtin,C,332.99
+builtin,guard,723.18
+builtin,direct,652.23
+abs,C,270.83
+abs,guard,571.96
+abs,direct,501.16
+identity,C,233.17
+identity,guard,350.77
+identity,direct,350.91
+depth,C,285.44
+depth,guard,487.63
+depth,direct,487.8
