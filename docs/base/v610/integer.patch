@@ -1,0 +1,69 @@
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -450,7 +450,16 @@
+                             }
+                             OP_LT | OP_LE => {
+                                 let (x, y) = (read!(a), read!(b));
+-                                protect!(ltm::luaV_order(l, x, y, op == OP_LE))
++                                match (x.as_integer(), y.as_integer()) {
++                                    (Some(a), Some(b)) => {
++                                        if op == OP_LE {
++                                            a <= b
++                                        } else {
++                                            a < b
++                                        }
++                                    }
++                                    _ => protect!(ltm::luaV_order(l, x, y, op == OP_LE)),
++                                }
+                             }
+                             OP_EQK => read!(a).raw_equal(constant!(b)),
+                             OP_EQI => read!(a).raw_equal(TValue::integer(b as i64 - 127)),
+@@ -464,22 +473,33 @@
+                             }
+                             _ => {
+                                 let x = read!(a);
+-                                let y = if c != 0 {
+-                                    TValue::float((b as i64 - 127) as f64)
+-                                } else {
+-                                    TValue::integer(b as i64 - 127)
+-                                };
+-                                let (left, right) = if matches!(op, OP_GTI | OP_GEI) {
+-                                    (y, x)
++                                if let Some(v) = x.as_integer() {
++                                    let im = b as i64 - 127;
++                                    match op {
++                                        OP_LTI => v < im,
++                                        OP_LEI => v <= im,
++                                        OP_GTI => v > im,
++                                        OP_GEI => v >= im,
++                                        _ => unreachable!(),
++                                    }
+                                 } else {
+-                                    (x, y)
+-                                };
+-                                protect!(ltm::luaV_order(
+-                                    l,
+-                                    left,
+-                                    right,
+-                                    matches!(op, OP_LEI | OP_GEI)
+-                                ))
++                                    let y = if c != 0 {
++                                        TValue::float((b as i64 - 127) as f64)
++                                    } else {
++                                        TValue::integer(b as i64 - 127)
++                                    };
++                                    let (left, right) = if matches!(op, OP_GTI | OP_GEI) {
++                                        (y, x)
++                                    } else {
++                                        (x, y)
++                                    };
++                                    protect!(ltm::luaV_order(
++                                        l,
++                                        left,
++                                        right,
++                                        matches!(op, OP_LEI | OP_GEI)
++                                    ))
++                                }
+                             }
+                         };
+                         let j = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;

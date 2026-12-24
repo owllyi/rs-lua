@@ -1,0 +1,45 @@
+C 7330262.5
+48,437,246 (53.02%)  ???:rs_lua::core::lvm::runtime::execute::luaV_execute
+5,819,320 ( 6.37%)  ???:rs_lua::core::ldo::resolve_other'2
+5,173,482 ( 5.66%)  ???:rs_lua::core::ldo::poscall
+4,606,329 ( 5.04%)  ???:<rs_lua::core::ltable::Table>::write_slot
+3,885,601 ( 4.25%)  ???:rs_lua::libs::lbaselib::evaluate
+3,071,927 ( 3.36%)  ???:rs_lua::core::ldo::checked_entry'2
+2,137,344 ( 2.34%)  ???:rs_lua::core::ltm::luaV_order
+2,077,688 ( 2.27%)  ???:rs_lua::core::ltm::luaV_get
+2,074,284 ( 2.27%)  ???:rs_invoke_c'2
+1,783,296 ( 1.95%)  ???:rs_lua::libs::lbaselib::integer
+1,498,224 ( 1.64%)  ???:__sigsetjmp
+1,376,641 ( 1.51%)  ???:<rs_lua::core::ltable::Table>::main
+1,312,181 ( 1.44%)  ???:<rs_lua::defs::lobject::TValue>::raw_equal
+706,560 ( 0.77%)  ???:rs_lua::libs::lmathlib::evaluate
+guard 7321200.0
+46,809,062 (51.77%)  ???:rs_lua::core::lvm::runtime::execute::luaV_execute
+5,819,320 ( 6.44%)  ???:rs_lua::core::ldo::resolve_other'2
+5,585,867 ( 6.18%)  ???:<rs_lua::core::ltable::Table>::write_slot
+5,173,482 ( 5.72%)  ???:rs_lua::core::ldo::poscall
+3,885,601 ( 4.30%)  ???:rs_lua::libs::lbaselib::evaluate
+3,071,927 ( 3.40%)  ???:rs_lua::core::ldo::checked_entry'2
+2,770,576 ( 3.06%)  ???:<rs_lua::defs::lobject::TValue>::raw_equal
+2,077,688 ( 2.30%)  ???:rs_lua::core::ltm::luaV_get
+2,074,284 ( 2.29%)  ???:rs_invoke_c'2
+1,783,296 ( 1.97%)  ???:rs_lua::libs::lbaselib::integer
+1,498,224 ( 1.66%)  ???:__sigsetjmp
+1,403,587 ( 1.55%)  ???:<rs_lua::core::ltable::Table>::main
+706,560 ( 0.78%)  ???:rs_lua::libs::lmathlib::evaluate
+619,367 ( 0.68%)  ???:0x00000000000a0fe0
+direct 7311673.8
+46,726,130 (51.73%)  ???:rs_lua::core::lvm::runtime::execute::luaV_execute
+5,819,320 ( 6.44%)  ???:rs_lua::core::ldo::resolve_other'2
+5,586,861 ( 6.19%)  ???:<rs_lua::core::ltable::Table>::write_slot
+5,173,482 ( 5.73%)  ???:rs_lua::core::ldo::poscall
+3,885,601 ( 4.30%)  ???:rs_lua::libs::lbaselib::evaluate
+3,071,927 ( 3.40%)  ???:rs_lua::core::ldo::checked_entry'2
+2,772,172 ( 3.07%)  ???:<rs_lua::defs::lobject::TValue>::raw_equal
+2,077,688 ( 2.30%)  ???:rs_lua::core::ltm::luaV_get
+2,074,284 ( 2.30%)  ???:rs_invoke_c'2
+1,783,296 ( 1.97%)  ???:rs_lua::libs::lbaselib::integer
+1,498,224 ( 1.66%)  ???:__sigsetjmp
+1,404,112 ( 1.55%)  ???:<rs_lua::core::ltable::Table>::main
+706,560 ( 0.78%)  ???:rs_lua::libs::lmathlib::evaluate
+619,483 ( 0.69%)  ???:0x00000000000a0fe0
