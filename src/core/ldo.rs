@@ -755,6 +755,10 @@ pub(super) unsafe fn handle_error(l: *mut lua_State, mut rc: i32) -> i32 {
         if rc != LUA_ERRRUN {
             return rc;
         }
+        #[cfg(feature = "c-api")]
+        if lresume::take_received_error(l) {
+            return rc;
+        }
         let depth = (*l).ncalls;
         while (*l).errfunc != 0 {
             let index = (*l).errfunc as usize / size_of::<StackValue>();

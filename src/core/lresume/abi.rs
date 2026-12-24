@@ -34,6 +34,7 @@ unsafe extern "C" fn rs_copy_failure(
     l: *mut lua_State,
     receiver: *mut lua_State,
     relay: *mut i32,
+    reader: i32,
 ) -> i32 {
     unsafe {
         *relay = FORWARD;
@@ -44,7 +45,16 @@ unsafe extern "C" fn rs_copy_failure(
         // has EXTRA_STACK space for the error even during stack overflow.
         let value = (*(*l).top.ptr.sub(1)).get();
         (*receiver).push(value);
-        i32::from((*l).status).max(LUA_ERRRUN)
+        let status = i32::from((*l).status).max(LUA_ERRRUN);
+        // luaD_throw transfers the final object, not a new luaG_errormsg.
+        // Only touch the receiver's live synchronous boundary.
+        let b = (*receiver).error_boundary.cast::<Boundary>();
+        // A reader returns status to lua_load locally. Do not suppress a
+        // later error from its caller in the enclosing protected call.
+        if reader == 0 && status == LUA_ERRRUN && !b.is_null() {
+            (*b).received_error = true;
+        }
+        status
     }
 }
 

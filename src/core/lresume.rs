@@ -34,6 +34,10 @@ impl Drop for Native {
 }
 
 struct Boundary {
+    // A transferred error has already gone through the throwing thread.
+    // Scope this to the synchronous receiver, never to the whole thread.
+    #[cfg(feature = "c-api")]
+    received_error: bool,
     prior: *mut Boundary,
     from: *mut lua_State,
 }
@@ -46,7 +50,12 @@ impl Drop for Restore {
 unsafe fn boundary<T>(l: *mut lua_State, from: *mut lua_State, f: impl FnOnce() -> T) -> T {
     unsafe {
         let prior = (*l).error_boundary.cast::<Boundary>();
-        let mut entry = Boundary { prior, from };
+        let mut entry = Boundary {
+            prior,
+            from,
+            #[cfg(feature = "c-api")]
+            received_error: false,
+        };
         (*l).error_boundary = (&raw mut entry).cast();
         let guard = Restore(l, prior);
         let result = active::scope(l, &[], f);
@@ -57,6 +66,16 @@ unsafe fn boundary<T>(l: *mut lua_State, from: *mut lua_State, f: impl FnOnce() 
 pub(super) unsafe fn protected<T>(l: *mut lua_State, f: impl FnOnce() -> T) -> T {
     unsafe { boundary(l, null_mut(), f) }
 }
+#[cfg(feature = "c-api")]
+pub(super) unsafe fn take_received_error(l: *mut lua_State) -> bool {
+    // SAFETY: boundary installs a live stack record until Restore runs.
+    // No callback or stack movement occurs between lookup and consumption.
+    unsafe {
+        let b = (*l).error_boundary.cast::<Boundary>();
+        !b.is_null() && std::mem::take(&mut (*b).received_error)
+    }
+}
+
 pub(crate) fn yieldable(s: &lua_State) -> bool {
     s.ncalls >> 16 == 0
 }
