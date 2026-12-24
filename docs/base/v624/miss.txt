@@ -1,0 +1,4 @@
+V6 100 1188400 {'main': 969, 'write_slot': 433, 'assign': 372}
+V6 5100 4594040 {'main': 15973, 'write_slot': 10434, 'assign': 10374}
+one 100 1159725 {'main': 867, 'assign': 172, 'write_slot': 333}
+one 5100 3143626 {'main': 10858, 'assign': 174, 'write_slot': 5334}
