@@ -575,6 +575,7 @@ impl Table {
 
     // ltable.c luaH_pset and ltable.h luaH_fastseti. This operation
     // cannot allocate, call Lua or retain a slot past a failed probe.
+    #[inline(always)]
     pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
         let key = key.normalize_key();
         let slot = self.write_slot(key);

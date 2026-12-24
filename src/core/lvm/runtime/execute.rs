@@ -338,7 +338,9 @@ pub(in crate::core) unsafe fn luaV_execute(
                             _ => constant!(b),
                         };
                         let value = if k { constant!(c) } else { read!(c) };
-                        protect!(ltm::luaV_set(l, object, key, value));
+                        if !ltm::probe_set(l, object, key, value) {
+                            protect!(ltm::finish_set(l, object, key, value));
+                        }
                     }
                     OP_NEWTABLE => {
                         let extra = code.extra(&(*p).code).ok_or(LUA_ERRRUN)?;

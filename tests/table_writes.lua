@@ -114,3 +114,27 @@ do
   check()
   debug.sethook()
 end
+
+-- Only the first miss has been probed when protected execution begins.
+-- A downstream hit must bypass its handler, including after a yielding miss.
+do
+  local calls = 0
+  local sink = setmetatable({[1]=false}, {__newindex=function(t,k,v)
+    calls = calls+1
+    coroutine.yield(k)
+    rawset(t,k,v)
+  end})
+  local mid = setmetatable({}, {__newindex=sink})
+  local proxy = setmetatable({}, {__newindex=mid})
+  local co = coroutine.create(function()
+    proxy[1] = 9
+    proxy.field = {n=7}
+    proxy.field = 13
+    return sink[1]+sink.field
+  end)
+  local ok,v = coroutine.resume(co)
+  assert(ok and v=="field" and sink[1]==9 and calls==1)
+  collectgarbage("collect")
+  ok,v = coroutine.resume(co)
+  assert(ok and v==22 and calls==1 and next(proxy)==nil and next(mid)==nil)
+end
