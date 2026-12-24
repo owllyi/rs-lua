@@ -1,0 +1,79 @@
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -83,6 +83,7 @@
+     flags: Cell<u8>,
+     lsizenode: u8,
+     asize: u32,
++    // Points at the hint. Payload i is at -(i+1), allocation base at -asize.
+     array: *mut Value,
+     nodes: *mut Node,
+     pub(super) metatable: *mut Table,
+@@ -225,13 +226,13 @@
+         debug_assert_ne!(self.asize(), 0);
+         // SAFETY: every nonempty array owns an initialized, aligned u32
+         // between its payloads and tags. No resize during this borrow.
+-        unsafe { &*self.array.add(self.asize()).cast::<Cell<u32>>() }
++        unsafe { &*self.array.cast::<Cell<u32>>() }
+     }
+     #[inline]
+     fn tags_ptr(&self) -> *mut u8 {
+         debug_assert_ne!(self.asize(), 0);
+         // SAFETY: resize_array reserves this tag suffix after the hint.
+-        unsafe { self.array.add(self.asize()).cast::<u32>().add(1).cast() }
++        unsafe { self.array.cast::<u32>().add(1).cast() }
+     }
+
+     fn array_tags(&self) -> &[u8] {
+@@ -249,14 +250,14 @@
+             let tt = *self.tags_ptr().add(i);
+             TValue {
+                 tt,
+-                value: *self.array.add(i),
++                value: *self.array.sub(i + 1),
+             }
+         }
+     }
+     fn array_put(&mut self, i: usize, v: TValue) {
+         debug_assert!(i < self.asize());
+         unsafe {
+-            self.array.add(i).write(v.value);
++            self.array.sub(i + 1).write(v.value);
+             self.tags_ptr().add(i).write(v.tt);
+         }
+     }
+@@ -288,13 +289,13 @@
+                 const _: () = assert!(LUA_TNIL == 0);
+                 p.write_bytes(0, Self::array_bytes(n));
+             } else {
+-                std::ptr::copy_nonoverlapping(self.array, values, old);
++                std::ptr::copy_nonoverlapping(self.array.sub(old), values.add(n - old), old);
+                 std::ptr::copy_nonoverlapping(self.tags_ptr(), tags, old);
+-                values.add(old).write_bytes(0, n - old);
++                values.write_bytes(0, n - old);
+                 tags.add(old).write_bytes(LUA_TNIL, n - old);
+-                alloc.resize(self.array.cast::<u8>(), Self::array_bytes(old), 0);
++                alloc.resize(self.array.sub(old).cast::<u8>(), Self::array_bytes(old), 0);
+             }
+-            self.array = values;
++            self.array = values.add(n);
+             hint.write((n / 2) as u32);
+             self.asize = n as u32;
+             for i in 0..self.capacity() {
+@@ -719,7 +720,7 @@
+                 }
+             }
+             unsafe {
+-                alloc.resize(self.array.cast::<u8>(), Self::array_bytes(self.asize()), 0);
++                alloc.resize(self.array.sub(self.asize()).cast::<u8>(), Self::array_bytes(self.asize()), 0);
+             }
+             self.array = staged.array;
+             self.asize = plan.array as u32;
+@@ -1082,7 +1083,7 @@
+     pub unsafe fn free(p: *mut Self, alloc: Allocator) {
+         unsafe {
+             if (*p).asize() > 0 {
+-                alloc.resize((*p).array.cast::<u8>(), Self::array_bytes((*p).asize()), 0);
++                alloc.resize((*p).array.sub((*p).asize()).cast::<u8>(), Self::array_bytes((*p).asize()), 0);
+             }
+             // The header is about to be freed. Only a live table replacing
+             // its hash storage needs to reset the pointer and capacity.
