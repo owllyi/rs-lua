@@ -552,6 +552,16 @@ pub(in crate::core) unsafe fn luaV_execute(
                                 let x = control!(
                                     index.as_integer().ok_or(numeric::ForError::InvalidControl)
                                 );
+                                // Only batch interior iterations. The first and last body
+                                // execute normally, including call setup and result placement.
+                                let (remaining, x) = if remaining >= 256 && remaining & 63 == 0
+                                    && events == 0 && (*l).hookmask == 0 && (*ci).state.lua.trap == 0
+                                {
+                                    super::fold::batch(&window, &(*p).code, &code, i, remaining, x, d)
+                                        .unwrap_or((remaining, x))
+                                } else {
+                                    (remaining, x)
+                                };
                                 store!(a, TValue::integer((remaining - 1) as i64));
                                 store!(a + 2, TValue::integer(x.wrapping_add(d)));
                                 jump!(-(i.bx() as isize));

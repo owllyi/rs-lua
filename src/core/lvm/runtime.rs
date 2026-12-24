@@ -3,6 +3,7 @@ mod boundary;
 mod code;
 pub(in crate::core) use code::SavedPc;
 mod execute;
+mod fold;
 pub(in crate::core) mod numeric;
 mod window;
 pub(in crate::core) use execute::luaV_execute;
