@@ -1,0 +1,6 @@
+write before C C 1.02497 1.00633 1.04062
+write repeat C C 1.02422 1.00209 1.0581
+split before C C 1.00878 0.98565 1.03533
+split repeat C C 1.00874 0.9923 1.02916
+split write C C 0.97758 0.95166 1.01073
+repeat before C C 0.99256 0.97482 1.0157
