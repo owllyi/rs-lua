@@ -1,0 +1,43 @@
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -114,7 +114,7 @@
+                 // The storage classification belongs to the program and
+                 // cannot be cleared by a hook resetting its trap bit.
+                 let pending = crate::CLI_INTERRUPT.load(Relaxed);
+-                let i = if events | (pending as u8) != 0 {
++                if events | (pending as u8) != 0 {
+                     let checked = events & validate::CHECKED;
+                     if pending || events & 1 != 0 {
+                         window.retire();
+@@ -129,22 +129,17 @@
+                         events = checked | trace as u8;
+                         window = Window::restore(l, ci, cl, slots)?;
+                     }
+-                    let i = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
++                    code = Code::enter(&(*p).code, code.save()).ok_or(LUA_ERRRUN)?;
++                    let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)?;
++                    let word = *(&(*p).code).get(at).ok_or(LUA_ERRRUN)?;
+                     if checked != 0 {
+-                        let at = code.position(&(*p).code).ok_or(LUA_ERRRUN)? - 1;
+-                        check(validate::word(&*p, at, i))?;
++                        check(validate::word(&*p, at, word))?;
+                     }
+-                    i
+-                } else {
+-                    // SAFETY: entry and every taken jump require pc < end.
+-                    // With CHECKED clear, the immutable last word is RETURN,
+-                    // RETURN0 or RETURN1. All three leave this loop. A helper
+-                    // fetch uses companion() or tests for JMP/TFORLOOP.
+-                    // The validated MMBIN skip cannot cross a final return.
+-                    // Hook polling never advances this local cursor. Every
+-                    // resumed or replaced frame passes the entry check again.
+-                    code.fetch_present(&(*p).code)
+-                };
++                }
++                // SAFETY: the event path proved this PC is present after any
++                // callback. Otherwise the immutable terminal program and
++                // validated jumps guarantee the next fetch is in bounds.
++                let i = code.fetch_present(&(*p).code);
+                 let op = i.op();
+                 // SAFETY: use only fields/spans proved by validate::word for
+                 // this opcode. CLOSE admits the one-past index, MMBIN uses

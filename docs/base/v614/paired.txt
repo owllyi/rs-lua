@@ -1,0 +1,5 @@
+common before C C 1.00892 0.99051 1.02291
+combined write C C 0.94983 0.92912 0.97539
+combined before C C 0.9886 0.97281 1.00241
+combined write before common 0.94835 0.92921 0.98205
+repeat before C C 1.00621 0.99583 1.01992
