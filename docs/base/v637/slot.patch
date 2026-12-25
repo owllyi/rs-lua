@@ -1,0 +1,57 @@
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -505,5 +505,12 @@
+             return Err(LUA_ERRRUN);
+         }
+-        match prepare_call(l, top.sub(nargs + 1), wanted)? {
++        enter_slot(l, top.sub(nargs + 1), wanted)
++    }
++}
++
++#[inline(always)]
++unsafe fn enter_slot(l: *mut lua_State, slot: StkId, wanted: i32) -> VmResult<()> {
++    unsafe {
++        match prepare_call(l, slot, wanted)? {
+             Call::Host(_) => Ok(()),
+             Call::Lua(active) => {
+@@ -584,4 +591,27 @@
+     }
+ }
++/// Caller installed top = slot + nargs + 1 inside a validated window.
++/// The depth slow path may move the stack and must recover from top.
++#[inline(never)]
++pub(super) unsafe fn call_at(
++    l: *mut lua_State,
++    slot: StkId,
++    nargs: usize,
++    wanted: i32,
++) -> VmResult<()> {
++    unsafe {
++        debug_assert_eq!(slot.add(nargs + 1), (*l).top.ptr);
++        debug_assert!(slot > (*(*l).ci).func.ptr);
++        let prior = (*l).ncalls;
++        if prior & 0xffff >= 199 {
++            return call_yieldable(l, nargs, wanted);
++        }
++        (*l).ncalls = prior + 1;
++        let result = enter_slot(l, slot, wanted);
++        (*l).ncalls = prior;
++        result
++    }
++}
++
+ pub(super) unsafe fn call_yieldable(l: *mut lua_State, nargs: usize, wanted: i32) -> VmResult<()> {
+     unsafe { ccall(l, nargs, wanted, true) }
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -604,8 +604,9 @@
+                             store!(a + 4, read!(a + 1));
+                             store!(a + 3, read!(a));
++                            let slot = reg!(a + 3);
+                             (*l).top.ptr = window.limit(a + 6);
+                             save!();
+                             window.retire();
+-                            ldo::call_yieldable(l, 2, stage.c() as i32)?;
++                            ldo::call_at(l, slot, 2, stage.c() as i32)?;
+                             refresh!();
+                             stage = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;

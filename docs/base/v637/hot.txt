@@ -1,0 +1,20 @@
+V6 0xb8e18 65160.0 mov    %r12,%r8
+V6 0xb8e35 65160.0 jmp    *%rcx
+V6 37936.0 movl   $0x1,0x10(%rsp)
+V6 37936.0 movl   $0x2,0x8(%rsp)
+V6 22442.86 mov    0x20(%rsp),%r10
+V6 12025.29 mov    %rsi,0x120(%rsp)
+V6 12025.29 mov    %cl,0x128(%rsp)
+V6 10876.14 mov    0x18(%rsp),%r13
+V6 10614.29 mov    0x38(%rsp),%rdx
+V6 9649.29 mov    0x30(%rsp),%rcx
+trial 0xb9218 65160.0 mov    %r12,(%rsp)
+trial 0xb923b 65160.0 jmp    *%rcx
+trial 65160.0 mov    %r12,(%rsp)
+trial 56664.57 mov    (%rsp),%rbx
+trial 37935.0 movl   $0x1,0x8(%rsp)
+trial 34460.57 mov    0x10(%rsp),%rcx
+trial 30027.29 mov    0x10(%rsp),%rax
+trial 24279.43 mov    (%rsp),%r12
+trial 22442.86 mov    0x18(%rsp),%r10
+trial 14479.0 mov    0x20(%rsp),%r15
