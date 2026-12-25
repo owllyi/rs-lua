@@ -1,0 +1,9 @@
+case,host,Ir,vm_self,rest,prefix,top_outside_vm
+combat,C,3586364,1643782,1942581,,luaH_getshortstr:357248 luaD_poscall:304807 luaD_precall:240055 luaH_psetshortstr:178179 lua_geti:148768 lua_tointegerx:94944
+combat,V6,7672278,4140196,3532082,810162,resolve_other:484800 write_slot:470548 poscall:421390 evaluate:382656 checked_entry:247680 raw_equal:246041
+pool,C,1340682,971518,369164,,luaH_psetshortstr:124929 luaH_getshortstr:94207 insertkey:16284 luaH_resize:15900 0x00000000000a0fe0:14893 luaH_newkey.part.0:14345
+pool,V6,2660823,1903467,757356,443754,write_slot:373309 raw_equal:132760 main:81302 assign:40870 free:16205 0x00000000000a0fe0:14900
+path,C,5290761,2174496,3116265,,luaD_poscall:467754 luaD_precall:350298 lua_geti:178155 lua_tointegerx:137736 luaH_resize:133145 free:122392
+path,V6,10097433,5132336,4965097,1103544,resolve_other:707491 poscall:644683 evaluate:517832 checked_entry:288900 luaV_order:285304 rs_invoke_c:252175
+ast,C,633551,285272,348279,,luaD_precall:107419 luaD_poscall:39897 luaS_new:37851 luaH_getshortstr:32736 luaV_equalobj:29667 0x0000000000164e30:26092
+ast,V6,1178126,648320,529807,157698,<true>:134140 resolve_other:103345 poscall:79794 evaluate:75702 rs_invoke_c:36828 __sigsetjmp:26598
