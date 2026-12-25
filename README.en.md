@@ -82,13 +82,21 @@ The [example](examples/embed.c) prints 42. On Linux the linker option exposes sy
 
 ## Performance and compatibility
 
-The VM uses a single dispatch path. The `plain-dispatch` feature remains accepted for build compatibility and has no effect. The figures below describe an earlier VM. Use the [workload suite](benchmarks/lua-suite/README.md) to measure this version.
+V6 uses a single dispatch path and refreshes register addresses after stack relocation or reentry. The legacy `plain-dispatch` option remains accepted and has no effect. In dual API builds, registered synchronous Rust built-ins run directly. Foreign C callbacks still use the C guard.
 
-Historical Linux x86-64 measurements show Rust/C elapsed time ratios of 0.15 for an integer loop, 0.49 for array reads, 1.45 for incremental GC allocation and 1.42 for coroutine switching. These figures apply to that build and workload. See the [historical runtime data](docs/benchmarks/runtime.csv).
+Linux x86-64 on a Xeon Platinum 8573C, Rust 1.100.1, standard `release full` without PGO. Ratios use official C Lua 5.5.1 CPU time as 1. Lower is better. Two batches of ten rounds targeted 25 ms per case. The geometric mean weights groups equally across 24 core cases and eight libraries. Four stress cases are separate.
 
-A separate Linux x86-64 run of the `full` build measured JSON decoding, coroutine handoff, grouping, sorting, encoding and verification. Each of 12 rounds processed 25 batches of 96 records. Median per-round Rust/C time ratios were **1.30×** for lua-cjson using the same extension, **1.37×** for dkjson, **1.45×** for json.lua and **1.59×** for lunajson. The [pipeline](docs/benchmarks/pipeline.csv) and [six package benchmarks](docs/benchmarks/packages.csv) report CPU seconds for official Lua (`c`) and builds before and after optimization. See the [replay instructions](tests/thirdparty/README.md).
+| Build | Aggregate CPU time / C Lua |
+|---|---:|
+| 0.1.1 | 1.596 |
+| Previous main `5a6f6dc` | 1.489 |
+| V6 `d08a848` | 1.348 |
 
-Checks cover 156 public functions and one data symbol, C11 and C++17 hosts, bidirectional bytecode exchange, loadable modules and official tests. Results apply to the tested platform and configurations. See [validation details](docs/validation.md) for the private test driver, libc behavior and process timing limitations.
+Direct within-round comparisons measured 10.4% less CPU time than previous main and 16.2% less than 0.1.1. In a longer rerun (two batches of 20 rounds targeting 60 ms), template substitution and combat updates were 12.5% and 10.6% slower than previous main, taking 0.923× and 2.156× C Lua time respectively. CSV processing was 2.3% slower than previous main.
+
+See the [workload suite](benchmarks/lua-suite/README.md) for reproduction steps. CPU, compiler options and inputs affect individual results. The [microbenchmarks](docs/benchmarks/runtime.csv) and [JSON measurements](docs/benchmarks/pipeline.csv) cover earlier builds.
+
+Linux checks covered 156 public functions and one data symbol, C11 and C++17 hosts, bidirectional bytecode exchange, portable Lua tests, 22 official scripts on a Rust-only host and ten million coroutine lifecycles in a dual API build. Windows and the private T module were not revalidated in this round. See [validation details](docs/validation.md) for historical coverage.
 
 Load only trusted bytecode and native extensions. The default runtime is not a sandbox. See the [Windows MSVC guide](docs/msvc.md) for platform-specific checks.
 

@@ -2,6 +2,11 @@
 
 ## 0.2.0-dev.1 · 开发中 / Unreleased
 
+- V6 统一 VM 分派、调用帧与协程恢复路径。双接口模式保留 Rust 内置函数直调及外部回调保护。保留 `plain-dispatch` 构建选项，移除旧分派对比目标 `make compare-runtime`。
+- V6 unifies VM dispatch, call frames and coroutine resumption. Dual API builds retain direct Rust built-ins and guarded foreign calls. The `plain-dispatch` feature remains accepted. The old `make compare-runtime` comparison target has been removed.
+
+### 早期开发构建 / Earlier development builds
+
 优化 `string.find` 对单个、非锚定字符集合的搜索。较长输入可以复用一次构建的字节查找表。涉及区域设置的字符类别仍由原匹配器处理。可通过 `tools/runtime_matrix.py` 的 `--cases byte_sets` 选项复测。
 
 For longer inputs, `string.find` can build a byte lookup table once per search for a single unanchored bracket set. Locale-dependent classes still use the general matcher. Run `tools/runtime_matrix.py` with `--cases byte_sets` to measure this path.
