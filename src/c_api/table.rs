@@ -1,9 +1,5 @@
 //! Table operands stay rooted in the caller until lookup or assignment finishes.
-use crate::core::{
-    Table,
-    lapi::{api_raw_put, oom},
-    lstate::lua_State,
-};
+use crate::core::{Table, lapi::api_raw_put, lstate::lua_State};
 use crate::defs::lobject::{TValue, Value};
 use crate::ffi::lua::*;
 #[cfg(feature = "c-api")]
@@ -13,10 +9,9 @@ use std::ffi::{c_int, c_void};
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_createtable(l: *mut lua_State, narr: c_int, nrec: c_int) -> c_int {
     let s = unsafe { &mut *l };
-    let Some(v) = s.create_table::<true>(narr as usize, nrec as usize) else {
-        return oom(s);
-    };
-    s.push(v);
+    if s.push_table(narr as usize, nrec as usize).is_none() {
+        return LUA_ERRMEM;
+    }
     s.luaC_checkGC();
     0
 }
@@ -28,7 +23,7 @@ unsafe extern "C" fn rs_next(l: *mut lua_State, idx: c_int) -> c_int {
         .value(idx)
         .and_then(TValue::table)
         .expect("table index required");
-    let at = s.top - 1;
+    let at = s.top_index() - 1;
     match unsafe { (*t).luaH_next(s.slot(at)) } {
         Ok(Some((k, v))) => {
             s.put(at, k);
@@ -36,7 +31,7 @@ unsafe extern "C" fn rs_next(l: *mut lua_State, idx: c_int) -> c_int {
             1
         }
         Ok(None) => {
-            s.top = at;
+            s.set_top(at);
             0
         }
         Err(reason) => -crate::core::lvm::runtime::error(s, reason),
@@ -48,7 +43,7 @@ fn rawget(s: &mut lua_State, idx: c_int, k: TValue, pop: usize) -> c_int {
         .and_then(TValue::table)
         .expect("table index required");
     let value = unsafe { (*t).luaH_get(k) };
-    s.top -= pop;
+    s.pop_slots(pop);
     s.push(value);
     c_int::from(value.tt & 15)
 }
@@ -84,7 +79,7 @@ fn rawgeti_slow(s: &mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_rawget(l: *mut lua_State, idx: c_int) -> c_int {
     let s = unsafe { &mut *l };
-    rawget(s, idx, s.slot(s.top - 1), 1)
+    rawget(s, idx, s.slot(s.top_index() - 1), 1)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_rawgetp(l: *mut lua_State, idx: c_int, p: *const c_void) -> c_int {
@@ -104,52 +99,32 @@ fn rawset(s: &mut lua_State, idx: c_int, k: TValue, pop: usize) -> c_int {
         .value(idx)
         .and_then(TValue::table)
         .expect("table index required");
-    let v = s.slot(s.top - 1);
+    let v = s.slot(s.top_index() - 1);
     if let Err(rc) = api_raw_put(s, t, k, v) {
         return rc;
     }
-    s.top -= pop;
+    s.pop_slots(pop);
     0
 }
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_rawseti(l: *mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
     let s = unsafe { &mut *l };
-    if let Some(t) = s.stack_value(idx).and_then(TValue::table) {
-        let v = s.slot(s.top - 1);
-        // Scalar values require neither a generational nor a marking
-        // barrier. Keep the ordinary path for objects and table growth.
-        // SAFETY: the table is rooted at idx. No callback or allocation
-        // occurs while try_setint updates an existing slot.
-        if v.gc_object().is_none() && unsafe { (*t).try_setint(s.alloc, key, v) } {
-            s.top -= 1;
-            return 0;
-        }
-    }
-    rawseti_slow(s, idx, key)
-}
-
-#[inline(never)]
-fn rawseti_slow(s: &mut lua_State, idx: c_int, key: lua_Integer) -> c_int {
     let t = s
         .value(idx)
         .and_then(TValue::table)
         .expect("table index required");
-    let v = s.slot(s.top - 1);
-    // No allocation or metamethod can intervene on an existing integer slot.
-    // Growth, deletion and the cached length boundary retain the normal path.
-    if unsafe { (*t).try_setint(s.alloc, key, v) } {
-        s.heap.barrier(v);
-    } else if let Err(rc) = api_raw_put(s, t, TValue::integer(key), v) {
+    let v = s.slot(s.top_index() - 1);
+    if let Err(rc) = api_raw_put(s, t, TValue::integer(key), v) {
         return rc;
     }
-    s.top -= 1;
+    s.pop_slots(1);
     0
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_rawset(l: *mut lua_State, idx: c_int) -> c_int {
     let s = unsafe { &mut *l };
-    rawset(s, idx, s.slot(s.top - 2), 2)
+    rawset(s, idx, s.slot(s.top_index() - 2), 2)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_rawsetp(l: *mut lua_State, idx: c_int, p: *const c_void) -> c_int {
@@ -167,11 +142,11 @@ unsafe extern "C" fn rs_rawsetp(l: *mut lua_State, idx: c_int, p: *const c_void)
 #[cfg(feature = "c-api")]
 mod indexing {
     use super::*;
-    use crate::core::ltm::{luaV_get, luaV_set_mode};
+    use crate::core::ltm::{luaV_get, luaV_set};
     fn object(s: &lua_State, idx: c_int) -> TValue {
         if idx == 0 {
             // Private selector for the C wrappers of getglobal/setglobal.
-            let r = s.registry.table().unwrap();
+            let r = s.registry().table().unwrap();
             unsafe { (*r).luaH_getint(2) }
         } else {
             s.value(idx).expect("expected object")
@@ -187,7 +162,7 @@ mod indexing {
         match unsafe { luaV_get(l, obj, key) } {
             Ok(v) => {
                 let s = unsafe { &mut *l };
-                s.top -= pop;
+                s.pop_slots(pop);
                 s.push(v);
                 unsafe { ty.write((v.tt & 15).into()) };
                 LUA_OK
@@ -196,9 +171,9 @@ mod indexing {
         }
     }
     unsafe fn set(l: *mut lua_State, obj: TValue, key: TValue, value: TValue, pop: usize) -> c_int {
-        match unsafe { luaV_set_mode::<true>(l, obj, key, value) } {
+        match unsafe { luaV_set(l, obj, key, value) } {
             Ok(()) => {
-                unsafe { (*l).top -= pop };
+                unsafe { (*l).pop_slots(pop) };
                 LUA_OK
             }
             Err(rc) => rc,
@@ -213,7 +188,7 @@ mod indexing {
     ) -> c_int {
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
-            return oom(s);
+            return LUA_ERRMEM;
         };
         // Resolve relative indices first. During __index the key must be
         // rooted and visible in the caller's last slot (lua_getlocal).
@@ -225,10 +200,10 @@ mod indexing {
     unsafe extern "C" fn rs_setfield(l: *mut lua_State, idx: c_int, name: *const c_char) -> c_int {
         let s = unsafe { &mut *l };
         let Some(key) = (unsafe { s.luaS_new(name) }) else {
-            return oom(s);
+            return LUA_ERRMEM;
         };
         let obj = object(s, idx);
-        let value = s.slot(s.top - 1);
+        let value = s.slot(s.top_index() - 1);
         // Unlike lua_settable, auxsetstr puts the key above the value.
         s.push(key);
         unsafe { set(l, obj, key, value, 2) }
@@ -243,7 +218,7 @@ mod indexing {
     ) -> c_int {
         let s = unsafe { &*l };
         let key = if stack {
-            s.slot(s.top - 1)
+            s.slot(s.top_index() - 1)
         } else {
             TValue::integer(n)
         };
@@ -258,7 +233,7 @@ mod indexing {
     ) -> c_int {
         let s = unsafe { &*l };
         let key = if stack {
-            s.slot(s.top - 2)
+            s.slot(s.top_index() - 2)
         } else {
             TValue::integer(n)
         };
@@ -267,7 +242,7 @@ mod indexing {
                 l,
                 object(s, idx),
                 key,
-                s.slot(s.top - 1),
+                s.slot(s.top_index() - 1),
                 1 + usize::from(stack),
             )
         }
@@ -288,9 +263,9 @@ unsafe extern "C" fn lua_getmetatable(l: *mut lua_State, idx: c_int) -> c_int {
 unsafe extern "C" fn lua_setmetatable(l: *mut lua_State, idx: c_int) -> c_int {
     let s = unsafe { &mut *l };
     let obj = s.value(idx).expect("object index required");
-    let mt = s.slot(s.top - 1);
+    let mt = s.slot(s.top_index() - 1);
     assert!(mt.tt == LUA_TNIL || mt.table().is_some());
     s.set_metatable(obj, mt);
-    s.top -= 1;
+    s.pop_slots(1);
     1
 }

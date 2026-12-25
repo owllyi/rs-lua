@@ -66,18 +66,18 @@ unsafe fn run(
         path: None,
         borrow: PhantomData,
     };
-    let base = cx.state().base;
-    let top = cx.state().top;
-    cx.state_mut().co.native_depth += 1;
+    let base = cx.state().base_index();
+    let top = cx.state().top_index();
+    cx.state_mut().native.depth += 1;
     let outcome = catch_unwind(AssertUnwindSafe(|| callback(&mut cx, base)));
-    cx.state_mut().co.native_depth -= 1;
+    cx.state_mut().native.depth -= 1;
     let mut error = match outcome {
         Ok(Ok(Reply::Return(n))) => {
-            debug_assert_eq!(cx.state().top, top + n);
+            debug_assert_eq!(cx.state().top_index(), top + n);
             return Ok(n);
         }
         Ok(Ok(Reply::Yield(n, next))) => {
-            debug_assert_eq!(cx.state().top, top + n);
+            debug_assert_eq!(cx.state().top_index(), top + n);
             // The callback, conversions and all user borrows have returned.
             return Err(crate::core::lresume::suspend_native(
                 cx.state_mut(),
@@ -93,7 +93,7 @@ unsafe fn run(
     };
     // Discard partially encoded results before raising the original Lua
     // value. No public writer can create a to-be-closed slot.
-    cx.state_mut().top = top;
+    cx.state_mut().set_top(top);
     if error.kind() != ErrorKind::Memory {
         if let Some(object) = error.object.take() {
             match cx.push_value(*object) {
@@ -116,7 +116,7 @@ unsafe fn run(
         }
     }
     let s = cx.state_mut();
-    s.push(s.heap.memerrmsg);
+    crate::core::lapi::oom(s);
     Err(LUA_ERRMEM)
 }
 

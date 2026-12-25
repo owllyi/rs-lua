@@ -82,6 +82,8 @@ The [example](examples/embed.c) prints 42. On Linux the linker option exposes sy
 
 ## Performance and compatibility
 
+The VM uses a single dispatch path. The `plain-dispatch` feature remains accepted for build compatibility and has no effect. The figures below describe an earlier VM. Use the [workload suite](benchmarks/lua-suite/README.md) to measure this version.
+
 Historical Linux x86-64 measurements show Rust/C elapsed time ratios of 0.15 for an integer loop, 0.49 for array reads, 1.45 for incremental GC allocation and 1.42 for coroutine switching. These figures apply to that build and workload. See the [historical runtime data](docs/benchmarks/runtime.csv).
 
 A separate Linux x86-64 run of the `full` build measured JSON decoding, coroutine handoff, grouping, sorting, encoding and verification. Each of 12 rounds processed 25 batches of 96 records. Median per-round Rust/C time ratios were **1.30×** for lua-cjson using the same extension, **1.37×** for dkjson, **1.45×** for json.lua and **1.59×** for lunajson. The [pipeline](docs/benchmarks/pipeline.csv) and [six package benchmarks](docs/benchmarks/packages.csv) report CPU seconds for official Lua (`c`) and builds before and after optimization. See the [replay instructions](tests/thirdparty/README.md).

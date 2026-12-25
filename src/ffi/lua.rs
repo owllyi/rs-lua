@@ -19,7 +19,6 @@ pub(crate) type lua_WarnFunction =
 pub(crate) const LUA_TLIGHTUSERDATA: u8 = 2;
 pub(crate) const LUA_TFUNCTION: u8 = 6;
 pub(crate) const LUA_VLCF: u8 = LUA_TFUNCTION | (1 << 4);
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) mod status {
     use super::*;
     pub(crate) type lua_KFunction = unsafe extern "C" fn(*mut lua_State, c_int, isize) -> c_int;
@@ -29,7 +28,6 @@ pub(crate) mod status {
     pub(crate) const LUA_ERRMEM: c_int = 4;
     pub(crate) const LUA_ERRERR: c_int = 5;
 }
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) use status::*;
 pub(crate) const LUA_TSTRING: u8 = 4;
 pub(crate) const LUA_VSHRSTR: u8 = LUA_TSTRING;

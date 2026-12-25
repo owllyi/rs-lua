@@ -37,13 +37,7 @@ fn store(s: &mut lua_State, table: TValue, key: TValue, value: TValue) -> Option
     // SAFETY: the owner is reachable from the caller's stack and api_set
     // roots both operands across a possible emergency collection.
     let ptr = table.table()?;
-    let inserted =
-        key.tt == LUA_VSHRSTR | 64 && unsafe { (*ptr).insert_short_home(s.alloc, key, value) };
-    if !inserted {
-        unsafe { s.api_set(ptr, key, value) }?;
-    }
-    s.heap.barrier(key);
-    s.heap.barrier(value);
+    unsafe { s.api_set(ptr, key, value) }?;
     Some(())
 }
 
@@ -59,10 +53,10 @@ impl lua_State {
         p: &Proto,
         error: Option<(&SyntaxError, &[u8])>,
     ) -> Option<TValue> {
-        if !self.reserve(5) {
+        if !self.api_reserve(5) {
             return None;
         }
-        let top = self.top;
+        let top = self.top_index();
         // Every function contributes one cache, the main closure needs a
         // slot, and each distinct root string constant needs its own key.
         let strings = p
@@ -90,6 +84,7 @@ impl lua_State {
                         None => DebugString::default(),
                     };
                     draft.data().source = source;
+                    draft.barrier(s, |p| p.source.value());
                     scan.buffer = s.vector(32, 0)?;
                     scan.lower(s, p, draft, 0, error.is_none())?;
                     if let Some((e, name)) = error {
@@ -101,13 +96,13 @@ impl lua_State {
                         }
                         return s.api_string(&message);
                     }
-                    s.init_lclosure(closure, None)
+                    s.init_lclosure(closure)
                 })
             })
         })();
-        scan.buffer.release(self.alloc);
-        scan.active.release(self.alloc);
-        self.top = top;
+        scan.buffer.release(self.allocator());
+        scan.active.release(self.allocator());
+        self.set_top(top);
         result
     }
 }
@@ -117,7 +112,7 @@ impl Scanner {
         let n = bytes.len().checked_add(1)?;
         if self.buffer.len() < n {
             let next = s.vector(n.checked_next_power_of_two()?, 0)?;
-            self.buffer.release(s.alloc);
+            self.buffer.release(s.allocator());
             self.buffer = next;
         }
         self.buffer[..bytes.len()].copy_from_slice(bytes);
@@ -163,6 +158,7 @@ impl Scanner {
                 Some(bytes) => self.name(s, bytes)?.into(),
             };
             draft.data().up[i] = UpDesc { info, name };
+            draft.barrier(s, |p| p.up[i].name.value());
         }
         draft.data().constants = s.proto_vector(capacity(p.constants.len())?, TValue::NIL)?;
         for (i, k) in p.constants.iter().enumerate() {
@@ -171,6 +167,7 @@ impl Scanner {
                 _ => s.constant(k)?,
             };
             draft.data().constants[i] = value;
+            draft.barrier(s, |p| p.constants[i]);
             // Index scanner constants so local debug names can use the
             // exact same runtime string without searching the whole vector.
             let key = if value.tt == LUA_TNIL { cache } else { value };
@@ -182,7 +179,7 @@ impl Scanner {
         if end > self.active.len() {
             let mut next = s.vector(capacity(end)?, EMPTY)?;
             next[..base].copy_from_slice(&self.active[..base]);
-            self.active.release(s.alloc);
+            self.active.release(s.allocator());
             self.active = next;
         }
         for (i, (name, start, finish)) in p.debug.locals.iter().enumerate() {
@@ -222,30 +219,46 @@ impl Scanner {
                     (_, Some(name)) => s.api_string(name)?.into(),
                     (_, None) => DebugString::default(),
                 };
+                r.barrier(s, |p| p.source.value());
                 self.lower(s, c, r, end, true)
             })?;
             draft.data().children[i] = ChildProto::new(child)?;
+            draft.barrier(s, |p| p.children[i].value());
         }
-        for (dst, src) in draft.data().locals.iter_mut().zip(&self.active[base..end]) {
-            *dst = Local {
+        for (i, src) in self.active[base..end].iter().enumerate() {
+            draft.data().locals[i] = Local {
                 name: src.name.into(),
                 start: src.start,
                 end: src.end,
             };
+            draft.barrier(s, |p| p.locals[i].name.value());
         }
         if !complete {
             return Some(());
         }
         // The owners remain in the construction chain for every shrink.
         // SAFETY: these two slices always own their storage, never ROM.
-        s.try_alloc(|s| unsafe { draft.data().code.trim_owned(s.alloc, p.code.len()) })?;
-        s.try_alloc(|s| unsafe { draft.data().lines.trim_owned(s.alloc, p.debug.lines.len()) })?;
-        s.try_alloc(|s| draft.data().constants.trim(s.alloc, p.constants.len()))?;
-        s.try_alloc(|s| draft.data().children.trim(s.alloc, p.children.len()))?;
-        s.try_alloc(|s| draft.data().locals.trim(s.alloc, p.debug.locals.len()))?;
-        s.try_alloc(|s| draft.data().up.trim(s.alloc, p.up.len()))?;
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        draft.data().cache_leaf();
+        s.try_alloc(|s| unsafe { draft.data().code.trim_owned(s.allocator(), p.code.len()) })?;
+        s.try_alloc(|s| unsafe {
+            draft
+                .data()
+                .lines
+                .trim_owned(s.allocator(), p.debug.lines.len())
+        })?;
+        s.try_alloc(|s| {
+            draft
+                .data()
+                .constants
+                .trim(s.allocator(), p.constants.len())
+        })?;
+        s.try_alloc(|s| draft.data().children.trim(s.allocator(), p.children.len()))?;
+        s.try_alloc(|s| {
+            draft
+                .data()
+                .locals
+                .trim(s.allocator(), p.debug.locals.len())
+        })?;
+        s.try_alloc(|s| draft.data().up.trim(s.allocator(), p.up.len()))?;
         // Like close_func, stop retaining this cache when the last field
         // has been transferred. No later function consults its indices.
         // No scanner callback can observe this private table. Release the
@@ -253,7 +266,7 @@ impl Scanner {
         // whole collection merely to reclaim completed function caches.
         // SAFETY: cache is still anchored, and release_hash resets both
         // the address and capacity before any GC traversal can resume.
-        unsafe { (*cache.table()?).release_hash(s.alloc) };
+        unsafe { (*cache.table()?).release_hash(s.allocator()) };
         store(s, self.anchor, cache, TValue::NIL)
     }
 }

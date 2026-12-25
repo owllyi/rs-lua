@@ -10,12 +10,17 @@ unsafe extern "C" {
 /// The callback may re-enter arbitrary supported API functions, resize the
 /// stack and throw. The C guard catches the jump before returning here.
 pub(crate) unsafe fn invoke_c(l: *mut lua_State, f: lua_CFunction) -> Result<usize, c_int> {
-    #[cfg(not(feature = "c-api"))]
-    {
-        callback_result(unsafe { f(l) })
+    // SAFETY: the guard catches foreign transfers before this scope exits.
+    unsafe {
+        crate::core::active::scope(l, &[], || {
+            #[cfg(not(feature = "c-api"))]
+            {
+                callback_result(f(l))
+            }
+            #[cfg(feature = "c-api")]
+            callback_result(rs_invoke_c(l.cast(), f))
+        })
     }
-    #[cfg(feature = "c-api")]
-    callback_result(unsafe { rs_invoke_c(l.cast(), f) })
 }
 
 #[inline]
@@ -33,7 +38,7 @@ unsafe extern "C" fn rs_prepare_panic(l: *mut lua_State, status: c_int) -> Optio
     unsafe { crate::core::ldo::luaD_unprotected(l, status) };
     // A closer may have installed a different panic callback.
     let s = unsafe { &*l };
-    s.heap.panicf
+    s.panic_handler()
 }
 
 #[cfg(feature = "c-api")]
@@ -62,7 +67,7 @@ unsafe extern "C" fn rs_load(
     // The collector can run finalizers before the first reader invocation.
     // Do not pay new debt set by a reader at EOF on the way out.
     unsafe { (*l).luaC_checkGC() };
-    let top = unsafe { (*l).top };
+    let top = unsafe { (*l).top_index() };
     let mut status = LUA_OK;
     let state = l.cast();
     let mut next = || {
@@ -90,7 +95,7 @@ unsafe extern "C" fn rs_load(
         {
             // A mode mismatch is final after the first byte.
             let s = unsafe { &mut *l };
-            s.top = top;
+            s.set_top(top);
             return unsafe { s.parse_buffer(piece, name, mode) };
         }
         if !piece.is_empty() {
@@ -110,8 +115,8 @@ unsafe extern "C" fn rs_load(
             });
             if result.is_err() {
                 let s = unsafe { &mut *l };
-                s.top = top;
-                s.push(s.heap.memerrmsg);
+                s.set_top(top);
+                crate::core::lapi::oom(s);
                 return LUA_ERRMEM;
             }
         }
@@ -120,16 +125,22 @@ unsafe extern "C" fn rs_load(
     let s = unsafe { &mut *l };
     if status == crate::core::lresume::FORWARD {
         // No error value was pushed on this intermediate reader's stack.
-        s.top = top;
+        s.set_top(top);
         return status;
     }
     if status != LUA_OK {
-        let error = s.slot(s.top - 1);
-        s.top = top;
+        // The reader has its own protected boundary. Allocation failure
+        // leaves live operands untouched, so supply the reserved object here.
+        let error = if status == LUA_ERRMEM {
+            s.memory_error()
+        } else {
+            s.slot(s.top_index() - 1)
+        };
+        s.set_top(top);
         s.push(error);
-        return crate::core::ldo::public_status(status);
+        return status;
     }
-    s.top = top;
+    s.set_top(top);
     match fixed {
         Some(chunk) => unsafe { s.load_fixed(chunk, name) },
         None => unsafe { s.parse_buffer(owned.bytes(), name, mode) },

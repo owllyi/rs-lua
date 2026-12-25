@@ -17,8 +17,7 @@ unsafe extern "C" fn rs_pushcclosure(l: *mut lua_State, f: lua_CFunction, n: c_i
         }
         0
     } else {
-        s.push(s.heap.memerrmsg);
-        4
+        LUA_ERRMEM
     }
 }
 
@@ -26,7 +25,6 @@ use std::ffi::c_char;
 
 // Read the pointer only after the stack owns the string and the GC
 // step (including any finalizers) has returned. No borrow crosses GC.
-#[inline(always)]
 pub(crate) fn push_string_result(s: &mut lua_State, v: TValue) -> *const c_char {
     s.push(v);
     if s.gc_due() {
@@ -41,10 +39,10 @@ fn finish_string_gc(s: &mut lua_State) -> *const c_char {
     s.string_at(-1).expect("pushed string").as_ptr().cast()
 }
 
-#[inline(always)]
+// A throwing C API operation reports OOM without pushing a value.
+// The protected boundary installs the reserved message exactly once.
 fn finish_string(s: &mut lua_State, value: Option<TValue>) -> *const c_char {
     let Some(v) = value else {
-        s.push(s.heap.memerrmsg);
         return std::ptr::null();
     };
     push_string_result(s, v)
@@ -67,8 +65,19 @@ unsafe extern "C" fn rs_pushlstring(
     finish_string(s, value)
 }
 
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_pushexternalstring(
+    l: *mut lua_State,
+    data: *const c_char,
+    len: usize,
+    owner: Option<lua_Alloc>,
+    ud: *mut c_void,
+) -> *const c_char {
+    unsafe { rs_pushexternalstring_impl(l, data, len, owner, ud) }
+}
+
+pub(crate) unsafe fn rs_pushexternalstring_impl(
     l: *mut lua_State,
     data: *const c_char,
     len: usize,
@@ -98,8 +107,18 @@ pub(crate) fn number_string(s: &mut lua_State, idx: c_int, value: TValue) -> Opt
     Some(v)
 }
 
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_tolstring(
+    l: *mut lua_State,
+    idx: c_int,
+    len: *mut usize,
+    status: *mut c_int,
+) -> *const c_char {
+    unsafe { rs_tolstring_impl(l, idx, len, status) }
+}
+
+pub(crate) unsafe fn rs_tolstring_impl(
     l: *mut lua_State,
     idx: c_int,
     len: *mut usize,
@@ -111,7 +130,7 @@ pub(crate) unsafe extern "C" fn rs_tolstring(
         Some((value, _)) if matches!(value.tt, LUA_TNUMBER | LUA_VNUMFLT) => {
             if number_string(s, idx, value).is_none() {
                 // SAFETY: the shim always supplies a writable status slot.
-                unsafe { status.write(oom(s)) };
+                unsafe { status.write(LUA_ERRMEM) };
                 return std::ptr::null();
             }
             // Conversion can collect and relocate the stack.
@@ -136,20 +155,26 @@ pub(crate) fn replace_at(s: &mut lua_State, to: c_int, v: TValue) {
     if let Some(i) = s.index(to) {
         s.put(i, v)
     } else if to < LUA_REGISTRYINDEX
-        && let Some(p) = s.slot(s.base - 1).c_upvalue(LUA_REGISTRYINDEX - to)
+        && let Some(p) = s.slot(s.base_index() - 1).c_upvalue(LUA_REGISTRYINDEX - to)
     {
-        s.heap.barrier(v);
         unsafe {
-            s.alloc
-                .remember_write(s.slot(s.base - 1).gc_object().unwrap(), v);
-            p.write(v)
+            let owner = s.slot(s.base_index() - 1).gc_object().unwrap();
+            p.write(v);
+            if let Some(child) = v.gc_object() {
+                super::lgc::object_barrier(s, owner, child)
+            }
         }
+    } else if to == LUA_REGISTRYINDEX {
+        unsafe { (*s.global).registry = v }
     }
 }
 
 pub(crate) fn oom(s: &mut lua_State) -> c_int {
-    s.push(s.heap.memerrmsg);
-    4
+    let msg = unsafe { (*s.global).memerrmsg };
+    if !msg.is_null() {
+        s.push(unsafe { TValue::object(msg.cast()) })
+    }
+    LUA_ERRMEM
 }
 pub(crate) fn api_raw_put(
     s: &mut lua_State,
@@ -163,20 +188,7 @@ pub(crate) fn api_raw_put(
         } else {
             b"table index is NaN"
         };
-        // Preserve the bytecode location when the assignment was a VM
-        // instruction. The failed operation will never touch the table again.
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        if s.hooks.current.limit != 0 {
-            return Err(super::lvm::runtime::error(s, reason));
-        }
-        // A forwarded table may be reachable only through a weak reference.
-        let top = s.top;
-        s.push(unsafe { TValue::object(t.cast()) });
-        let msg = s.api_string(reason);
-        s.top = top;
-        let msg = msg.ok_or_else(|| oom(s))?;
-        s.push(msg);
-        return Err(LUA_ERRRUN);
+        return Err(unsafe { super::ldebug::run_error(s, reason) });
     }
     // A long-tagged string with a short length is external. Intern it
     // only at insertion, after __newindex has seen the original argument.
@@ -186,18 +198,17 @@ pub(crate) fn api_raw_put(
         && unsafe {
             string_view(p).len() <= super::lstring::MAXSHORTLEN && (*t).luaH_get(k).tt == LUA_TNIL
         } {
-        let top = s.top;
-        s.push(unsafe { TValue::object(t.cast()) });
-        s.push(k);
-        let interned = s.api_string(unsafe { string_view(p).as_bytes() });
-        s.top = top;
+        let l = s as *mut lua_State;
+        let interned = unsafe {
+            super::active::scope(l, &[TValue::object(t.cast()), k, v], || {
+                (*l).api_string(string_view(p).as_bytes())
+            })
+        };
         interned.ok_or_else(|| oom(s))?
     } else {
         k
     };
     unsafe { s.api_set(t, k, v) }.ok_or_else(|| oom(s))?;
-    s.heap.barrier(k);
-    s.heap.barrier(v);
     Ok(())
 }
 
@@ -281,13 +292,16 @@ impl lua_State {
             return self.finish_binary(parsed, bytes.len(), name);
         }
         #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        let native_calls = self.co.ncalls;
+        let native_calls = self.ncalls as u16;
         #[cfg(not(any(feature = "c-api", feature = "rust-api")))]
         let native_calls = 0;
         let (proto, error) = crate::BinaryChunk::compile_parts(bytes, name, native_calls);
         let Some(value) = self.materialize(&proto, error.as_ref().map(|e| (e, name))) else {
             return oom(self);
         };
+        if error.is_none() && super::lvm::validate::executable(value).is_err() {
+            return self.load_failure(b"invalid compiler output");
+        }
         self.push(value);
         match error {
             None => 0,
@@ -343,70 +357,34 @@ impl lua_State {
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 unsafe extern "C" {
     #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
-    fn rs_write_block(
-        l: *mut c_void,
-        ctx: *mut c_void,
-        p: *const u8,
-        n: usize,
-        queue: *const u8,
-        used: usize,
-    ) -> c_int;
+    fn rs_write_block(l: *mut c_void, ctx: *mut c_void, p: *const u8, n: usize) -> c_int;
 }
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: c_int) -> c_int {
-    // Copy before reentry. The writer can resize the stack and trigger GC.
-    let snapshot = {
-        let s = unsafe { &*l };
-        let Some(f) = s.value(-1).and_then(TValue::lua_closure) else {
-            return -1;
-        };
-        let proto = unsafe { (*f).prototype };
-        unsafe { (*proto).snapshot(strip != 0) }
+    let Some(function) = (unsafe { &*l })
+        .value(-1)
+        .filter(|v| v.lua_closure().is_some())
+    else {
+        return -1;
     };
-    // Pack short blocks on this side of the ABI. Every record has a
-    // one-byte length, including non-null empty line vectors.
-    let mut queue = [0u8; 128];
-    let mut used = 0;
     let mut status = LUA_OK;
-    let write = |block: &[u8], flush: bool| {
-        if !flush && block.len() < queue.len() - used {
-            queue[used] = block.len() as u8;
-            used += 1;
-            let end = used + block.len();
-            if let [byte] = block {
-                queue[used] = *byte;
-            } else {
-                queue[used..end].copy_from_slice(block);
-            }
-            used = end;
-        } else {
-            // Both buffers stay live until C catches any writer error.
-            status = unsafe {
-                rs_write_block(
-                    l.cast(),
-                    ctx,
-                    block.as_ptr(),
-                    block.len(),
-                    queue.as_ptr(),
-                    used,
-                )
-            };
-            used = 0;
-        }
+    let write = |block: &[u8]| {
+        // SAFETY: the encoder retains the bytes until this synchronous
+        // writer returns. The C guard catches every non-local transfer.
+        status = unsafe { rs_write_block(l.cast(), ctx, block.as_ptr(), block.len()) };
         (status == LUA_OK).then_some(())
     };
-    if unsafe { super::ldump::encode_host(l, write, &snapshot, strip != 0) }.is_none() {
+    if unsafe { super::ldump::encode_host(l, function, strip != 0, write) }.is_none() {
         if status != LUA_OK {
             return status;
         }
         return super::lvm::runtime::memory(unsafe { &mut *l });
     }
-    // Drain trailing records and send EOF in the same protected frame.
-    status = unsafe { rs_write_block(l.cast(), ctx, std::ptr::null(), 0, queue.as_ptr(), used) };
-    status
+    // EOF alone uses NULL. A zero-length data block is still non-NULL.
+    unsafe { rs_write_block(l.cast(), ctx, std::ptr::null(), 0) }
 }
 
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
@@ -414,11 +392,11 @@ unsafe extern "C" fn rs_dump_stream(l: *mut lua_State, ctx: *mut c_void, strip: 
 unsafe extern "C" fn rs_arith(l: *mut lua_State, op: c_int) -> c_int {
     use crate::defs::lopcodes::*;
     let s = unsafe { &mut *l };
-    let y = s.slot(s.top - 1);
+    let y = s.slot(s.top_index() - 1);
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     let event = super::ltm::TM_ADD + op as usize;
     let unary = op >= 12;
-    let x = if unary { y } else { s.slot(s.top - 2) };
+    let x = if unary { y } else { s.slot(s.top_index() - 2) };
     let op = match op {
         12 => OP_UNM,
         13 => OP_BNOT,
@@ -427,17 +405,17 @@ unsafe extern "C" fn rs_arith(l: *mut lua_State, op: c_int) -> c_int {
     let reason = match super::lobject::luaO_rawarith(op, x, y) {
         Ok(Some(v)) => {
             if !unary {
-                s.top -= 1
+                s.pop_slots(1)
             }
-            s.put(s.top - 1, v);
+            s.put(s.top_index() - 1, v);
             return 0;
         }
         #[cfg(any(feature = "c-api", feature = "rust-api"))]
         Ok(None) => match unsafe { super::ltm::luaT_trybinTM(l, x, y, event) } {
             Ok(v) => {
                 let s = unsafe { &mut *l };
-                s.top -= usize::from(!unary);
-                s.put(s.top - 1, v);
+                s.pop_slots(usize::from(!unary));
+                s.put(s.top_index() - 1, v);
                 return LUA_OK;
             }
             Err(rc) => return rc,
@@ -473,8 +451,8 @@ pub(crate) fn type_name(tag: c_int) -> &'static std::ffi::CStr {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rs_concat(l: *mut lua_State, n: c_int) -> c_int {
     let s = unsafe { &mut *l };
-    let start = s.top - n as usize;
-    match unsafe { super::lvm::runtime::luaV_concat(l, start, n as usize) } {
+    let start = s.top_index() - n as usize;
+    match unsafe { super::lvm::runtime::concat_api(l, start, n as usize) } {
         Ok(()) => LUA_OK,
         Err(status) => status,
     }
@@ -528,37 +506,16 @@ unsafe extern "C" fn rs_len(l: *mut lua_State, idx: c_int) -> c_int {
 unsafe extern "C" fn rs_settop(l: *mut lua_State, idx: c_int) -> c_int {
     let s = unsafe { &mut *l };
     let new = if idx < 0 {
-        // The stack fits in isize. A negative adjustment cannot increase
-        // top, and the signed comparison also rejects underflow.
-        let new = s.top as isize + (idx + 1) as isize;
-        assert!(new >= s.base as isize);
-        new as usize
+        s.top_index().checked_sub((idx + 1).unsigned_abs() as usize)
     } else {
-        let new = s.base + idx as usize;
-        if new > s.top {
-            return unsafe { finish_settop(l, new) };
-        }
-        new
+        s.base_index().checked_add(idx as usize)
     };
-    if new > s.tbclist() && s.openupval.is_null() {
-        // Both forms of idx already establish base <= new <= top. No
-        // slots to initialize, close or detach when shrinking here.
-        #[cfg(feature = "vm-profile")]
-        if new < s.top {
-            count_vm!(StackShrink);
-        }
-        s.top = new;
-        return LUA_OK;
-    }
-    unsafe { finish_settop(l, new) }
-}
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[inline(never)]
-#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
-unsafe fn finish_settop(l: *mut lua_State, new: usize) -> c_int {
-    let s = unsafe { &mut *l };
+    let Some(new) = new.filter(|&i| i >= s.base_index()) else {
+        return LUA_ERRRUN;
+    };
     if new <= s.tbclist()
-        && let Err(status) = unsafe { super::lfunc::luaF_close(l, new, LUA_OK) }
+        && let Err(status) =
+            unsafe { super::lfunc::luaF_close(l, new, crate::core::lfunc::CloseMode::KeepTop) }
     {
         return status;
     }
@@ -580,7 +537,9 @@ unsafe extern "C" fn rs_closeslot(l: *mut lua_State, idx: c_int) -> c_int {
     let s = unsafe { &mut *l };
     let slot = s.index(idx).expect("valid stack slot");
     assert_eq!(slot, s.tbclist());
-    if let Err(rc) = unsafe { super::lfunc::luaF_close(l, slot, LUA_OK) } {
+    if let Err(rc) =
+        unsafe { super::lfunc::luaF_close(l, slot, crate::core::lfunc::CloseMode::KeepTop) }
+    {
         return rc;
     }
     unsafe { (*l).put(slot, TValue::NIL) };

@@ -1,10 +1,9 @@
+pub(crate) mod active;
 pub(crate) mod lapi;
 pub(crate) mod lmem;
 pub(crate) mod lstate;
 
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) mod ldo;
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) mod lresume;
 
 pub(crate) mod ldump;
@@ -31,11 +30,9 @@ mod lcode;
 mod lparser;
 
 mod ldebug;
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) mod ltm;
 
 mod lfile;
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) mod lhooks;
 mod luac;
 pub(crate) mod luserdata;

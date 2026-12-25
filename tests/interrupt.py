@@ -5,10 +5,13 @@ import signal
 import subprocess
 import sys
 
+traced_loop = "while true do s=s+2 end"
+
 for exe in sys.argv[1:]:
     for loop in ("while true do end", "while true do s=s+1 end", "for i=1,1000000000000 do s=s+i end",
                  "local t={yes=true} for i=1,1000000000000 do if t.yes then s=s+i end end",
-                 # Stay in prefix dispatch across a leaf call and MODK.
+                 # Keep the trace trap active while the CLI claims SIGINT.
+                 traced_loop,
                  "local function get(t) return t.id end local t={id=7} "
                  "while true do s=(s+get(t))%97 end",
                  "local function get(t) return t[1] end local t={7} "
@@ -31,6 +34,7 @@ for exe in sys.argv[1:]:
         script = f"""
         local ok,e=pcall(function()
             local s=0
+            {"debug.sethook(function() s=s+1 end, '', 1)" if loop == traced_loop else ""}
             print('ready')
             io.stdout:flush()
             {loop}

@@ -13,7 +13,6 @@ pub(crate) fn decimal_point() -> u8 {
     unsafe { **localeconv() as u8 }
 }
 
-#[inline(always)]
 pub(crate) fn exact_integer(n: f64) -> Option<i64> {
     // Once the integer conversion is in range, converting back yields the
     // original number exactly for integral inputs, including signed zero.
@@ -187,7 +186,6 @@ pub(crate) fn shift(x: i64, n: i64) -> i64 {
     }
 }
 
-#[inline(always)]
 pub(crate) fn bitwise(op: u8, a: i64, b: i64) -> i64 {
     match op {
         OP_BAND => a & b,
@@ -200,69 +198,56 @@ pub(crate) fn bitwise(op: u8, a: i64, b: i64) -> i64 {
     }
 }
 
-// For a normal power-of-two divisor the integral multiple is obtained
-// by clearing the dividend's low significand bits. The subtraction is
-// exact because its nonzero operands differ by less than a factor of two.
-// Restore the dividend sign when the result is zero, as fmod does.
-#[inline(always)]
-fn float_remainder(a: f64, b: f64) -> f64 {
-    const FRAC: u32 = f64::MANTISSA_DIGITS - 1;
-    const MASK: u64 = (1 << FRAC) - 1;
-    let divisor = b.abs().to_bits();
-    if divisor & MASK != 0 || divisor == 0 || !b.is_finite() || !a.is_finite() {
-        return a % b;
-    }
-    let dividend = a.abs().to_bits();
-    if dividend < divisor {
-        return a;
-    }
-    let gap = (dividend - divisor) >> FRAC;
-    if gap >= u64::from(FRAC) {
-        return 0.0f64.copysign(a);
-    }
-    let multiple = f64::from_bits(a.to_bits() & !(MASK >> gap));
-    (a - multiple).copysign(a)
+// lvm.h tointegerns. Numeric strings belong to the metamethod path.
+pub(crate) fn tointegerns(v: TValue) -> Option<i64> {
+    v.as_integer()
+        .or_else(|| v.as_float().and_then(exact_integer))
 }
 
-/// Integer floor division and modulo share the sign correction. The
-/// caller must reject a zero divisor before committing any results.
-#[inline(always)]
-pub(super) fn integer_divmod(op: u8, a: i64, b: i64) -> i64 {
-    debug_assert!(matches!(op, OP_MOD | OP_IDIV) && b != 0);
-    // Arithmetic right shift rounds toward negative infinity.
-    // The low bits are then exactly Lua's nonnegative residue.
-    if b > 0 && b & (b - 1) == 0 {
-        return if op == OP_IDIV {
-            a >> b.trailing_zeros()
-        } else {
-            a & (b - 1)
-        };
+// lvm.c luaV_idiv and luaV_mod. Handle -1 before division, including
+// MIN / -1, then correct truncation toward zero to Lua floor division.
+pub(crate) fn luaV_idiv(a: i64, b: i64) -> Result<i64, &'static [u8]> {
+    match b {
+        0 => Err(b"attempt to divide by zero"),
+        -1 => Ok(a.wrapping_neg()),
+        _ => {
+            let q = a / b;
+            Ok(if (a ^ b) < 0 && a % b != 0 { q - 1 } else { q })
+        }
     }
-    let rem = a.wrapping_rem(b);
-    let fix = rem != 0 && (a ^ b) < 0;
-    if op == OP_IDIV {
-        a.wrapping_div(b).wrapping_sub(i64::from(fix))
-    } else if fix {
-        rem.wrapping_add(b)
+}
+
+pub(crate) fn luaV_mod(a: i64, b: i64) -> Result<i64, &'static [u8]> {
+    match b {
+        0 => Err(b"attempt to perform 'n%0'"),
+        -1 => Ok(0),
+        _ => {
+            let r = a % b;
+            Ok(if r != 0 && (r ^ b) < 0 { r + b } else { r })
+        }
+    }
+}
+
+pub(crate) fn luaV_modf(a: f64, b: f64) -> f64 {
+    let r = a % b;
+    if (r > 0.0 && b < 0.0) || (r < 0.0 && b > 0.0) {
+        r + b
     } else {
-        rem
+        r
     }
 }
 
-/// Returns None for a missing primitive operation. The VM can then execute
-/// its paired metamethod instruction. Folding never crosses this boundary.
+// llimits.h luai_numpow also handles an exponent of two directly.
+pub(crate) fn luai_numpow(a: f64, b: f64) -> f64 {
+    if b == 2.0 { a * a } else { a.powf(b) }
+}
+
+/// Generic arithmetic for the API and constant folding (lobject.c).
+/// The interpreter selects operand forms directly in its opcode cases.
 #[inline(always)]
 pub(crate) fn luaO_rawarith(op: u8, x: TValue, y: TValue) -> Result<Option<TValue>, &'static [u8]> {
     if matches!(op, OP_BAND..=OP_SHR | OP_BNOT) {
-        // Bitwise primitives accept only numbers. String coercion belongs
-        // to the metatable fallback, so an integral float is the only
-        // other representation to consider here.
-        let integer = |v: TValue| match v.tt {
-            LUA_TNUMBER => v.as_integer(),
-            LUA_VNUMFLT => v.number().and_then(exact_integer),
-            _ => None,
-        };
-        let (Some(a), Some(b)) = (integer(x), integer(y)) else {
+        let (Some(a), Some(b)) = (tointegerns(x), tointegerns(y)) else {
             return Ok(None);
         };
         return Ok(Some(TValue::integer(bitwise(op, a, b))));
@@ -275,16 +260,8 @@ pub(crate) fn luaO_rawarith(op: u8, x: TValue, y: TValue) -> Result<Option<TValu
             OP_SUB => a.wrapping_sub(b),
             OP_MUL => a.wrapping_mul(b),
             OP_UNM => a.wrapping_neg(),
-            OP_MOD | OP_IDIV => {
-                if b == 0 {
-                    return Err(if op == OP_MOD {
-                        b"attempt to perform 'n%0'"
-                    } else {
-                        b"attempt to divide by zero"
-                    });
-                }
-                integer_divmod(op, a, b)
-            }
+            OP_MOD => luaV_mod(a, b)?,
+            OP_IDIV => luaV_idiv(a, b)?,
             _ => return Ok(None),
         };
         return Ok(Some(TValue::integer(i)));
@@ -299,21 +276,8 @@ pub(crate) fn luaO_rawarith(op: u8, x: TValue, y: TValue) -> Result<Option<TValu
         OP_DIV => a / b,
         OP_IDIV => (a / b).floor(),
         OP_UNM => -a,
-        OP_POW => {
-            if b == 2.0 {
-                a * a
-            } else {
-                a.powf(b)
-            }
-        }
-        OP_MOD => {
-            let r = float_remainder(a, b);
-            if r != 0.0 && (r < 0.0) != (b < 0.0) {
-                r + b
-            } else {
-                r
-            }
-        }
+        OP_POW => luai_numpow(a, b),
+        OP_MOD => luaV_modf(a, b),
         _ => return Ok(None),
     })))
 }
@@ -435,8 +399,11 @@ mod tests {
                     }
                     let y = f64::from_bits(d << 52);
                     for (a, b) in [(x, y), (-x, y), (x, -y), (-x, -y)] {
-                        let expected = a % b;
-                        let actual = float_remainder(a, b);
+                        let mut expected = a % b;
+                        if expected != 0.0 && expected.is_sign_negative() != b.is_sign_negative() {
+                            expected += b;
+                        }
+                        let actual = luaV_modf(a, b);
                         if expected.is_nan() {
                             assert!(actual.is_nan());
                         } else {

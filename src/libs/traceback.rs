@@ -23,17 +23,17 @@ unsafe fn exported(
     let Some(f) = ar.function(unsafe { &*from }) else {
         return Ok(false);
     };
-    if unsafe { (&*l).main != (&*from).main } {
+    if unsafe { (&*l).main_thread() != (&*from).main_thread() } {
         return Ok(false);
     }
     let s = unsafe { &mut *l };
-    if !s.reserve(2) {
+    if !s.api_reserve(2) {
         return Err(fail_memory(s));
     }
-    let top = s.top;
+    let top = s.top_index();
     s.push(f);
     let found = unsafe { loaded_name(l, f, out, b"function '")? };
-    unsafe { (*l).top = top };
+    unsafe { (*l).set_top(top) };
     Ok(found)
 }
 
@@ -79,7 +79,10 @@ pub(super) unsafe fn build(
         out.add(b"\n");
     }
     out.add(b"stack traceback:");
-    let last = unsafe { (*from).calls.len() } as c_int;
+    // lastlevel returns the greatest visible zero-based level. The
+    // sentinel at depth zero contributes no entry, even on an idle thread.
+    // SAFETY: the source thread is rooted by the caller for this walk.
+    let last = unsafe { (*from).frame_count() } as c_int - 1;
     let skip_at = level.saturating_add(FIRST);
     let truncate = last.saturating_sub(level) > FIRST + LAST;
     while let Some(mut ar) = lua_Debug::at(unsafe { &mut *from }, level) {

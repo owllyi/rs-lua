@@ -5,11 +5,12 @@ use std::collections::HashMap;
 
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 mod live;
+#[cfg(feature = "c-api")]
+pub(super) use live::encode_host;
 #[cfg(any(feature = "c-api", feature = "rust-api"))]
 pub(crate) use live::encode_live;
 
-// Both the reentrant host writer and the non-reentrant, rooted VM encoder
-// use the same wire layout. Only the source of their fields differs.
+// Owned chunks and rooted runtime prototypes share one wire layout.
 trait View<'a>: Copy {
     type Text: Copy;
     fn header(self) -> (usize, usize, u8, u8, u8);
@@ -56,9 +57,6 @@ impl<'a> View<'a> for &'a Proto {
     fn lines(self) -> &'a [u8] {
         &self.debug.lines
     }
-    fn has_lines(self) -> bool {
-        self.stripped_lines || !self.debug.lines.is_empty()
-    }
     fn absolute(self) -> &'a [[u8; 8]] {
         &self.debug.abs
     }
@@ -75,7 +73,7 @@ impl<'a> View<'a> for &'a Proto {
 
 trait Sink {
     type Text: Copy;
-    fn block(&mut self, bytes: &[u8], flush: bool) -> Option<()>;
+    fn block(&mut self, bytes: &[u8]) -> Option<()>;
     fn string(&mut self, key: Self::Text, insert: bool) -> Option<usize>;
     fn terminated<'a>(key: &'a Self::Text, scratch: &'a mut Vec<u8>) -> Option<&'a [u8]>;
 }
@@ -85,12 +83,12 @@ struct Snapshot<'a, D, W> {
     strings: D,
     marker: std::marker::PhantomData<&'a [u8]>,
 }
-impl<'a, D: FnMut(&'a [u8], bool) -> Option<usize>, W: FnMut(&[u8], bool) -> Option<()>> Sink
+impl<'a, D: FnMut(&'a [u8], bool) -> Option<usize>, W: FnMut(&[u8]) -> Option<()>> Sink
     for Snapshot<'a, D, W>
 {
     type Text = &'a [u8];
-    fn block(&mut self, b: &[u8], flush: bool) -> Option<()> {
-        (self.write)(b, flush)
+    fn block(&mut self, b: &[u8]) -> Option<()> {
+        (self.write)(b)
     }
     fn string(&mut self, key: Self::Text, insert: bool) -> Option<usize> {
         (self.strings)(key, insert)
@@ -124,12 +122,12 @@ struct DumpState<S> {
 impl<S: Sink> DumpState<S> {
     fn block(&mut self, b: &[u8]) -> Option<()> {
         self.offset += b.len();
-        self.sink.block(b, false)
+        self.sink.block(b)
     }
     #[cfg(target_endian = "big")]
     fn flush(&mut self) -> Option<()> {
         self.offset += self.scratch.len();
-        self.sink.block(&self.scratch, true)?;
+        self.sink.block(&self.scratch)?;
         self.scratch.clear();
         Some(())
     }
@@ -160,8 +158,8 @@ impl<S: Sink> DumpState<S> {
         let n = terminated.len();
         let mut buf = [0; 10];
         let size = varint(n as u64, &mut buf);
-        self.sink.block(size, false)?;
-        self.sink.block(terminated, true)?;
+        self.sink.block(size)?;
+        self.sink.block(terminated)?;
         self.offset += size.len() + n;
         self.sink.string(data, true)?;
         Some(())
@@ -277,7 +275,7 @@ fn encode(p: &Proto, strip: bool) -> Vec<u8> {
             }
             Some(ids.get(data).copied().unwrap_or(0))
         },
-        |b, _| {
+        |b| {
             out.extend_from_slice(b);
             Some(())
         },
@@ -289,7 +287,7 @@ fn encode_with<'a>(
     p: &'a Proto,
     strip: bool,
     strings: impl FnMut(&'a [u8], bool) -> Option<usize>,
-    write: impl FnMut(&[u8], bool) -> Option<()>,
+    write: impl FnMut(&[u8]) -> Option<()>,
 ) -> Option<()> {
     emit(
         p,
@@ -325,76 +323,6 @@ impl BinaryChunk {
     pub fn encode(&self, strip: bool) -> Vec<u8> {
         encode(&self.0, strip)
     }
-}
-
-// The host controls the transient string index, including failed growth
-// and emergency collection. Values borrow only the owned prototype snapshot.
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
-pub(super) unsafe fn encode_host(
-    l: *mut super::lstate::lua_State,
-    write: impl FnMut(&[u8], bool) -> Option<()>,
-    p: &Proto,
-    strip: bool,
-) -> Option<()> {
-    use std::hash::{BuildHasher, RandomState};
-    type Entry<'a> = Option<(&'a [u8], usize)>;
-    fn slot(entries: &[Entry<'_>], hash: &RandomState, key: &[u8]) -> usize {
-        let mask = entries.len() - 1;
-        let mut i = hash.hash_one(key) as usize & mask;
-        while entries[i].is_some_and(|(data, _)| data != key) {
-            i = (i + 1) & mask;
-        }
-        i
-    }
-    // The first eight slots are dense. Hash only after the first resize,
-    // retaining the original host allocation and emergency retry schedule.
-    let mut hash = None;
-    let mut entries = super::lmem::Vector::<Entry<'_>>::default();
-    let mut used = 0;
-    let bytes = encode_with(
-        p,
-        strip,
-        |key, insert| {
-            if !insert {
-                if let Some(hash) = &hash {
-                    let i = slot(&entries, hash, key);
-                    if let Some((_, id)) = entries[i] {
-                        return Some(id);
-                    }
-                } else {
-                    for &(data, id) in entries[..used].iter().flatten() {
-                        if data == key {
-                            return Some(id);
-                        }
-                    }
-                }
-                return Some(0);
-            }
-            // Borrow only between writer calls. The snapshot owns every key.
-            let s = unsafe { &mut *l };
-            // Power-of-two capacity and at least one empty slot terminate probing.
-            if used >= entries.len() / 2 {
-                let mut larger = s.vector(entries.len().checked_mul(2)?.max(8), None)?;
-                if used > 0 {
-                    let hash = hash.get_or_insert_with(RandomState::new);
-                    for &(data, id) in entries.iter().flatten() {
-                        let i = slot(&larger, hash, data);
-                        larger[i] = Some((data, id));
-                    }
-                }
-                entries.release(s.alloc);
-                entries = larger;
-            }
-            let i = hash.as_ref().map_or(used, |h| slot(&entries, h, key));
-            used += 1;
-            entries[i] = Some((key, used));
-            Some(0)
-        },
-        write,
-    );
-    entries.release(unsafe { (&*l).alloc });
-    bytes
 }
 
 #[cfg(test)]

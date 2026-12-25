@@ -209,7 +209,7 @@ mod reader {
     impl ReaderBuffer {
         pub(crate) fn new(s: &lua_State) -> Self {
             Self {
-                alloc: s.alloc,
+                alloc: s.allocator(),
                 ptr: std::ptr::null_mut(),
                 len: 0,
                 capacity: 0,

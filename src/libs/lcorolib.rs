@@ -3,9 +3,9 @@
 use super::lcheck::type_error;
 use crate::{
     core::{
-        lresume::{FORWARD, resume_thread, rs_closethread, rs_yieldk, yieldable},
+        lresume::{FORWARD, resume_thread, rs_closethread_impl, rs_yieldk_impl, yieldable},
         lstate::move_values,
-        lstate::{lua_State, rs_newthread},
+        lstate::{lua_State, rs_newthread_impl},
         lvm::runtime::{error, memory},
     },
     defs::lobject::TValue,
@@ -49,8 +49,7 @@ fn open(s: &mut lua_State) -> Result<c_int, c_int> {
     for &(name, entry) in ENTRIES {
         let k = s.api_string(name).ok_or_else(|| memory(s))?;
         let v = s.luaF_newCclosure(entry, 0).unwrap();
-        unsafe { (*table).luaH_set(s.alloc, k, v) }.ok_or_else(|| memory(s))?;
-        s.heap.barrier(k);
+        unsafe { (*table).luaH_set(s.allocator(), k, v) }.ok_or_else(|| memory(s))?;
     }
     s.luaC_checkGC();
     Ok(1)
@@ -58,7 +57,7 @@ fn open(s: &mut lua_State) -> Result<c_int, c_int> {
 
 unsafe fn thread(l: *mut lua_State, optional: bool) -> Result<*mut lua_State, c_int> {
     let s = unsafe { &*l };
-    if optional && s.top == s.base {
+    if optional && s.top_index() == s.base_index() {
         return Ok(l);
     }
     s.stack_value(1)
@@ -68,15 +67,18 @@ unsafe fn thread(l: *mut lua_State, optional: bool) -> Result<*mut lua_State, c_
 
 unsafe fn create(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
     let s = unsafe { &*l };
-    let Some(f) = s.stack_value(1).filter(|v| v.tt & 15 == LUA_TFUNCTION) else {
+    let Some(_) = s.stack_value(1).filter(|v| v.tt & 15 == LUA_TFUNCTION) else {
         return Err(unsafe { type_error(l, 1, b"function") });
     };
-    let co = unsafe { rs_newthread(l) };
+    let co = unsafe { rs_newthread_impl(l) };
     if co.is_null() {
         return Err(LUA_ERRMEM);
     }
     unsafe {
-        (*co).push(f);
+        // luaB_cocreate reads slot 1 after lua_newthread. A finalizer
+        // can replace that slot and release the original function.
+        let entry = (&*l).stack_value(1).unwrap_or(TValue::NIL);
+        (*co).push(entry);
     }
     if wrap {
         let s = unsafe { &mut *l };
@@ -101,10 +103,10 @@ unsafe fn state(l: *mut lua_State, co: *mut lua_State) -> State {
         return State::Running;
     }
     let t = unsafe { &*co };
-    match t.status {
+    match t.status_code() {
         LUA_YIELD => State::Suspended,
-        LUA_OK if t.depth != 0 => State::Normal,
-        LUA_OK if t.top > t.base => State::Suspended,
+        LUA_OK if t.running() => State::Normal,
+        LUA_OK if t.top_index() > t.base_index() => State::Suspended,
         _ => State::Dead,
     }
 }
@@ -118,12 +120,12 @@ unsafe fn close(l: *mut lua_State) -> Result<c_int, c_int> {
                 b"cannot close a normal coroutine",
             ));
         }
-        State::Running if unsafe { (&*l).main } == co => {
+        State::Running if unsafe { (&*l).main_thread() } == co => {
             return Err(error(unsafe { &mut *l }, b"cannot close main thread"));
         }
         _ => {}
     }
-    let rc = unsafe { rs_closethread(co, l) };
+    let rc = unsafe { rs_closethread_impl(co, l) };
     if rc < 0 {
         return Err(-rc);
     }
@@ -143,12 +145,10 @@ unsafe fn auxresume(
     n: c_int,
     wrap: bool,
 ) -> Result<c_int, c_int> {
-    if !unsafe { (*co).reserve(n as usize + 1) } {
+    if !unsafe { (*co).api_reserve(n as usize) } {
         return Err(error(unsafe { &mut *l }, b"too many arguments to resume"));
     }
     unsafe {
-        // Only the arguments are part of the public lua_checkstack grant.
-        (*co).note_reservation(n as usize);
         if n != 0 {
             move_values(l, co, n);
         }
@@ -159,9 +159,9 @@ unsafe fn auxresume(
         return Err(FORWARD);
     }
     if matches!(rc, LUA_OK | LUA_YIELD) {
-        if !unsafe { (*l).reserve_results(count as usize + 1) } {
+        if !unsafe { (*l).api_reserve(count as usize + 1) } {
             unsafe {
-                (*co).top -= count as usize;
+                (*co).pop_slots(count as usize);
             }
             return Err(error(unsafe { &mut *l }, b"too many results to resume"));
         }
@@ -184,7 +184,7 @@ unsafe fn auxresume(
 
 unsafe fn resume(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
     let s = unsafe { &*l };
-    let n = (s.top - s.base) as c_int;
+    let n = (s.top_index() - s.base_index()) as c_int;
     let co = if wrap {
         s.value(LUA_REGISTRYINDEX - 1)
             .and_then(TValue::as_thread)
@@ -201,7 +201,7 @@ unsafe fn resume(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
             return Ok(count + 1);
         }
         let s = unsafe { &mut *l };
-        let at = s.top - 1;
+        let at = s.top_index() - 1;
         s.push(s.slot(at));
         s.put(at, TValue::boolean(false));
         return Ok(2);
@@ -209,9 +209,9 @@ unsafe fn resume(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
     if let Ok(n) = outcome {
         return Ok(n);
     }
-    let mut status = unsafe { (*co).status };
+    let mut status = unsafe { (*co).status_code() };
     if status > LUA_YIELD {
-        status = unsafe { rs_closethread(co, l) };
+        status = unsafe { rs_closethread_impl(co, l) };
         unsafe {
             move_values(co, l, 1);
         }
@@ -227,7 +227,7 @@ unsafe fn resume(l: *mut lua_State, wrap: bool) -> Result<c_int, c_int> {
         let msg = [source, location.as_bytes(), bytes].concat();
         return Err(error(s, &msg));
     }
-    Err(LUA_ERRRUN)
+    Err(s.error_status())
 }
 unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
     match op {
@@ -237,7 +237,7 @@ unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
         3 => {
             let s = unsafe { &mut *l };
             s.push(s.identity());
-            s.push(TValue::boolean(s.main == l));
+            s.push(TValue::boolean(s.main_thread() == l));
             Ok(2)
         }
         4 => {
@@ -254,8 +254,8 @@ unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
             Ok(1)
         }
         6 => {
-            let n = unsafe { (*l).top - (*l).base };
-            let rc = unsafe { rs_yieldk(l, n as c_int, 0, None) };
+            let n = unsafe { (*l).top_index() - (*l).base_index() };
+            let rc = unsafe { rs_yieldk_impl(l, n as c_int, 0, None) };
             if rc == LUA_OK { Ok(0) } else { Err(rc) }
         }
         7 => {
@@ -271,8 +271,13 @@ unsafe fn run(l: *mut lua_State, op: c_int) -> Result<c_int, c_int> {
     }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rs_co_run(l: *mut lua_State, op: c_int) -> c_int {
+    unsafe { rs_co_run_impl(l, op) }
+}
+
+unsafe fn rs_co_run_impl(l: *mut lua_State, op: c_int) -> c_int {
     unsafe { run(l, op) }.unwrap_or_else(|status| -status)
 }
 
@@ -280,7 +285,7 @@ unsafe extern "C" fn rs_co_run(l: *mut lua_State, op: c_int) -> c_int {
 macro_rules! direct {
     ($($name:ident = $op:literal),+) => {$(
         pub(crate) unsafe extern "C" fn $name(l:*mut lua_State)->c_int {
-            unsafe {rs_co_run(l,$op)}
+            unsafe {rs_co_run_impl(l,$op)}
         }
     )+}
 }

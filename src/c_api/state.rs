@@ -11,7 +11,7 @@ extern "C" fn lua_version(_: *mut lua_State) -> lua_Number {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_getallocf(l: *mut lua_State, ud: *mut *mut c_void) -> lua_Alloc {
-    let alloc = unsafe { (&*l).alloc };
+    let alloc = unsafe { (&*l).allocator() };
     if !ud.is_null() {
         unsafe { ud.write(alloc.ud) }
     }
@@ -21,7 +21,7 @@ unsafe extern "C" fn lua_getallocf(l: *mut lua_State, ud: *mut *mut c_void) -> l
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_setallocf(l: *mut lua_State, f: lua_Alloc, ud: *mut c_void) {
     unsafe {
-        (&*l).alloc.install(f, ud);
+        (&*l).allocator().install(f, ud);
     }
 }
 
@@ -35,7 +35,7 @@ unsafe extern "C" fn lua_atpanic(
     panicf: Option<lua_CFunction>,
 ) -> Option<lua_CFunction> {
     let s = unsafe { &mut *l };
-    std::mem::replace(&mut s.heap.panicf, panicf)
+    s.set_panic(panicf)
 }
 
 #[unsafe(no_mangle)]
@@ -50,8 +50,9 @@ unsafe extern "C" fn rs_getwarnf(
     ud: *mut *mut c_void,
 ) -> Option<lua_WarnFunction> {
     let s = unsafe { &*l };
-    unsafe { ud.write(s.heap.ud_warn) };
-    s.heap.warnf
+    let (f, data) = s.warning();
+    unsafe { ud.write(data) };
+    f
 }
 
 #[unsafe(no_mangle)]

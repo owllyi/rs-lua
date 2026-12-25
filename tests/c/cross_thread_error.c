@@ -52,7 +52,13 @@ static void trigger(lua_State *L, lua_Debug *ar) {
   abort();
 }
 
-static int reading, writing, caught, mixed;
+static int reading, writing, caught, mixed, followup, handled;
+
+static int local_handler(lua_State *L) {
+  assert(lua_touserdata(L, 1) == &original);
+  handled++;
+  return 1;
+}
 
 static const char *reader(lua_State *L, void *ud, size_t *len) {
   int *phase = ud;
@@ -83,6 +89,10 @@ static int outer(lua_State *L) {
        * on a resumed thread must instead propagate to the main state. */
       assert(code == LUA_ERRRUN && lua_gettop(L) == 1);
       caught++;
+      if (followup) {
+        lua_pushlightuserdata(L, &original);
+        return lua_error(L);
+      }
       return 1;
     }
     if (writing) {
@@ -109,7 +119,8 @@ int main(int argc, char **argv) {
   int depth = argc == 1 ? 0 : atoi(argv[1]);
   remaining = depth;
   hook_mode = argc > 3 && !strcmp(argv[3], "hook");
-  reading = argc > 3 && !strcmp(argv[3], "reader");
+  followup = argc > 3 && !strcmp(argv[3], "reader-local");
+  reading = followup || (argc > 3 && !strcmp(argv[3], "reader"));
   mixed = argc > 3 && !strcmp(argv[3], "mixed");
   writing = mixed || (argc > 3 && !strcmp(argv[3], "writer"));
   no_from = argc > 4;
@@ -130,16 +141,16 @@ int main(int argc, char **argv) {
     return 0;
   }
   int errfunc = argc > 2 && !strcmp(argv[2], "handler") ? 2 : 0;
-  if (errfunc) lua_pushcfunction(L, handler);
+  if (errfunc) lua_pushcfunction(L, followup ? local_handler : handler);
   lua_pushcfunction(L, outer);
   int local = reading && !depth;
   int status = lua_pcall(L, 0, 1, errfunc);
-  assert(status == (local ? LUA_OK : LUA_ERRRUN) && closed == 1);
-  assert(caught == local);
+  assert(status == (local && !followup ? LUA_OK : LUA_ERRRUN) && closed == 1);
+  assert(caught == local && handled == followup);
   assert(lua_status(child) == LUA_ERRRUN && lua_gettop(child) == 1);
   assert(lua_gettop(L) == 2 + !!errfunc && lua_status(L) == LUA_OK);
   assert(lua_touserdata(child, -1) == &replacement);
-  assert(lua_touserdata(L, -1) == &replacement);
+  assert(lua_touserdata(L, -1) == (followup ? &original : &replacement));
   assert(!remaining && fired == hook_mode);
   lua_settop(L, 0);
   lua_gc(L, LUA_GCCOLLECT);

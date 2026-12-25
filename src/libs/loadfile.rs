@@ -51,7 +51,7 @@ fn file_error(s: &mut lua_State, file: &[u8], error: ReadError) -> c_int {
         }
         ReadError::Read => [b"cannot read ", file].concat(),
         ReadError::Memory => {
-            s.push(s.heap.memerrmsg);
+            crate::core::lapi::oom(s);
             return LUA_ERRMEM;
         }
     };
@@ -59,13 +59,22 @@ fn file_error(s: &mut lua_State, file: &[u8], error: ReadError) -> c_int {
         s.push(v);
         LUA_ERRFILE
     } else {
-        s.push(s.heap.memerrmsg);
+        crate::core::lapi::oom(s);
         LUA_ERRMEM
     }
 }
 
-#[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn luaL_loadfilex(
+    l: *mut lua_State,
+    filename: *const c_char,
+    mode: *const c_char,
+) -> c_int {
+    unsafe { luaL_loadfilex_impl(l, filename, mode) }
+}
+
+pub(crate) unsafe fn luaL_loadfilex_impl(
     l: *mut lua_State,
     filename: *const c_char,
     mode: *const c_char,

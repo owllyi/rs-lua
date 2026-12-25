@@ -1,6 +1,6 @@
 use super::{lmem::Allocator, lstate::lua_State};
 use crate::{
-    defs::lobject::{GCObject, StringStorage as Storage, TValue},
+    defs::lobject::{GCObject, TValue},
     ffi::lua::*,
 };
 use std::{
@@ -10,12 +10,75 @@ use std::{
 
 pub(crate) const MAXSHORTLEN: usize = 40;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Storage {
+    Short,
+    Long,
+    Borrowed,
+    Owned,
+}
+
+// lobject.h TString: extra is the long-string hash flag, shrlen is
+// nonnegative for short strings or an external-storage discriminator.
+#[repr(C)]
+struct StringHeader {
+    next: *mut GCObject,
+    tt: u8,
+    marked: u8,
+    extra: std::cell::Cell<u8>,
+    shrlen: i8,
+    hash: std::cell::Cell<u32>,
+}
+impl StringHeader {
+    fn new_string(kind: Storage, hash: u32, len: usize) -> Self {
+        let shrlen = match kind {
+            Storage::Short => i8::try_from(len).expect("short string length"),
+            Storage::Long => -1,
+            Storage::Borrowed => -2,
+            Storage::Owned => -3,
+        };
+        Self {
+            next: null_mut(),
+            tt: if shrlen >= 0 {
+                LUA_VSHRSTR
+            } else {
+                LUA_VLNGSTR
+            },
+            marked: 0,
+            extra: 0.into(),
+            shrlen,
+            hash: hash.into(),
+        }
+    }
+    fn storage(&self) -> Storage {
+        match self.shrlen {
+            -1 => Storage::Long,
+            -2 => Storage::Borrowed,
+            -3 => Storage::Owned,
+            _ => Storage::Short,
+        }
+    }
+    fn short_len(&self) -> usize {
+        self.shrlen as usize
+    }
+    fn hashed(&self) -> bool {
+        self.shrlen >= 0 || self.extra.get() != 0
+    }
+    fn string_hash(&self) -> u32 {
+        self.hash.get()
+    }
+    fn cache_hash(&self, hash: u32) {
+        self.hash.set(hash);
+        self.extra.set(1)
+    }
+}
+
 // Only the collector prefix is common to all string layouts. Short
 // strings store bytes immediately after their intern link. No length or
 // data pointer needs to be allocated for them.
 #[repr(C)]
 pub(crate) struct TString {
-    gc: GCObject,
+    gc: StringHeader,
 }
 #[repr(C)]
 struct ShortString {
@@ -34,6 +97,10 @@ struct OwnedString {
     release: lua_Alloc,
     ud: *mut c_void,
 }
+
+// lvm.c checks against MAX_SIZE minus the full C TString, including
+// the two external ownership fields. A trailing NUL still has to fit.
+pub(super) const CONCAT_LIMIT: usize = (i64::MAX as usize) - size_of::<OwnedString>();
 
 const _: () = assert!(MAXSHORTLEN < 64);
 #[cfg(target_pointer_width = "64")]
@@ -99,6 +166,23 @@ unsafe fn tagged_view<'a>(p: *const TString, short: bool) -> StringView<'a> {
     }
 }
 
+// luaX_init runs once after luaT_init. The environment name and lexer
+// tokens are distinct from the already fixed strings and each other.
+pub(super) unsafe fn init_reserved(l: *mut lua_State) -> Option<()> {
+    unsafe {
+        let env = (*l).luaS_newlstr(b"_ENV")?;
+        super::lgc::fix(l, env.value.gc);
+        for (index, word) in super::llex::RESERVED_WORDS.iter().enumerate() {
+            let value = (*l).luaS_newlstr(word)?;
+            super::lgc::fix(l, value.value.gc);
+            let token = &*value.string()?;
+            debug_assert!(matches!(token.gc.storage(), Storage::Short));
+            token.gc.extra.set(u8::try_from(index + 1).ok()?);
+        }
+        Some(())
+    }
+}
+
 impl TString {
     #[inline]
     pub(super) fn short_hash(&self) -> u32 {
@@ -121,7 +205,6 @@ impl TString {
     }
 }
 
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
 impl StringView<'_> {
     pub(super) fn collate(self, rhs: Self) -> std::cmp::Ordering {
         use std::{cmp::Ordering, ffi::CStr, ffi::c_char};
@@ -337,14 +420,14 @@ impl lua_State {
         };
         let size = header.checked_add(len)?.checked_add(1)?;
         unsafe {
-            let p = self.alloc.object::<TString>(kind, size);
+            let p = self.allocator().object::<TString>(kind, size);
             if p.is_null() {
                 return None;
             }
             let data = p.cast::<u8>().add(header);
             data.add(len).write(0);
             let base = TString {
-                gc: GCObject::new_string(storage, hash, len),
+                gc: StringHeader::new_string(storage, hash, len),
             };
             if storage == Storage::Short {
                 p.cast::<ShortString>().write(ShortString {
@@ -368,66 +451,55 @@ impl lua_State {
         self.new_string::<true>(bytes)
     }
 
+    pub(super) fn existing_short_key(&self, bytes: &[u8]) -> Option<TValue> {
+        // Lookup only. The caller uses the identity as a key without allocating.
+        unsafe { (*self.global).strings.find(luaS_hash(bytes, self.seed()), bytes) }
+    }
+    fn strings(&mut self) -> &mut StringTable {
+        unsafe { &mut (*self.global).strings }
+    }
     fn lookup_short(&mut self, hash: u32, bytes: &[u8]) -> Option<TValue> {
-        let found = self.heap.strings.find(hash, bytes);
+        let found = self.strings().find(hash, bytes);
         #[cfg(feature = "vm-profile")]
         if found.is_none() {
             count_vm!(InternMiss);
         }
         let v = found?;
         count_vm!(InternHit);
-        self.heap.revive_string(v);
+        unsafe {
+            let o = v.value.gc;
+            let white = (*self.global).currentwhite;
+            if (*o).marked & (white ^ (3 << 3)) != 0 {
+                (*o).marked ^= 3 << 3;
+            }
+        }
         Some(v)
-    }
-
-    // Literal bytes have a known length, so the compiler can unroll
-    // the short hash. Hits neither allocate nor invalidate stack roots.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
-    pub(crate) fn interned_literal<const N: usize>(&mut self, bytes: &[u8; N]) -> Option<TValue> {
-        const {
-            assert!(N <= MAXSHORTLEN);
-        }
-        self.lookup_short(luaS_hash(bytes, self.seed), bytes)
-    }
-
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(crate) fn cached_string(&mut self, bytes: &[u8]) -> Option<TValue> {
-        if bytes.len() > MAXSHORTLEN || self.gc_due() {
-            return None;
-        }
-        // Byte scanners repeatedly slice one character. Keep the GC
-        // checkpoint above and use a fixed-length hash for these hits.
-        if let [byte] = bytes {
-            return self.interned_literal(&[*byte]);
-        }
-        self.lookup_short(luaS_hash(bytes, self.seed), bytes)
     }
 
     fn new_string<const RECOVER: bool>(&mut self, bytes: &[u8]) -> Option<TValue> {
         let short = bytes.len() <= MAXSHORTLEN;
         let hash = if short {
-            let hash = luaS_hash(bytes, self.seed);
+            let hash = luaS_hash(bytes, self.seed());
             if let Some(v) = self.lookup_short(hash, bytes) {
                 return Some(v);
             }
-            if self.heap.strings.used >= self.heap.strings.capacity {
-                if RECOVER && self.heap.strings.capacity != 0 {
+            if self.strings().used >= self.strings().capacity {
+                if RECOVER && self.strings().capacity != 0 {
                     // Retry this resize even if sweep prunes the chains.
                     // luaS_resize tolerates a second refusal: the existing
                     // buckets still accept a new string, even beyond 100%.
                     let _ = self.try_alloc(|s| {
-                        let alloc = s.alloc;
-                        s.heap.strings.grow(alloc)
+                        let alloc = s.allocator();
+                        s.strings().grow(alloc)
                     });
                 } else {
-                    let alloc = self.alloc;
-                    self.heap.strings.grow(alloc)?;
+                    let alloc = self.allocator();
+                    self.strings().grow(alloc)?;
                 }
             }
             hash
         } else {
-            self.seed
+            self.seed()
         };
         let (p, dst) = if RECOVER {
             self.try_alloc(|s| s.inline_string(bytes.len(), hash))
@@ -437,23 +509,21 @@ impl lua_State {
         unsafe {
             ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
             if short {
-                self.heap.strings.insert(p.cast())
+                self.strings().insert(p.cast())
             }
-            Some(self.heap.link(p.cast()))
+            Some(self.link(p.cast()))
         }
     }
 
     /// All source strings are rooted stack values. A long result is
     /// assembled directly into its final host allocation. Reload the
     /// rooted strings after a possible emergency collection on retry.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
     pub(super) fn luaS_join(&mut self, start: usize, end: usize, len: usize) -> Option<TValue> {
         let mut short = [0u8; MAXSHORTLEN];
         let (p, dst) = if len <= MAXSHORTLEN {
             (null_mut(), short.as_mut_ptr())
         } else {
-            self.try_alloc(|s| s.inline_string(len, s.seed))?
+            self.try_alloc(|s| s.inline_string(len, s.seed()))?
         };
         unsafe {
             let mut offset = 0;
@@ -468,13 +538,12 @@ impl lua_State {
             if p.is_null() {
                 return self.api_string(&short[..len]);
             }
-            Some(self.heap.link(p.cast()))
+            Some(self.link(p.cast()))
         }
     }
 
     /// A failed header request leaves ownership with the caller, so an
     /// emergency collection may retry without losing the input buffer.
-    #[inline(always)]
     pub(super) unsafe fn luaS_extheader(
         &mut self,
         data: *const u8,
@@ -488,12 +557,12 @@ impl lua_State {
             } else {
                 (Storage::Borrowed, size_of::<LongString>())
             };
-            let p = self.alloc.object::<TString>(LUA_VLNGSTR, size);
+            let p = self.allocator().object::<TString>(LUA_VLNGSTR, size);
             if p.is_null() {
                 return None;
             }
             let base = TString {
-                gc: GCObject::new_string(storage, self.seed, len),
+                gc: StringHeader::new_string(storage, self.seed(), len),
             };
             p.cast::<LongString>().write(LongString { base, len, data });
             if let Some(release) = owner {
@@ -501,7 +570,7 @@ impl lua_State {
                 (*owned).release = release;
                 (*owned).ud = ud;
             }
-            Some(self.heap.link(p.cast()))
+            Some(self.link(p.cast()))
         }
     }
 
@@ -582,15 +651,14 @@ impl lua_State {
     /// Cache only NUL-terminated API strings. The incoming C pointer selects
     /// a row but is never retained; equal addresses may hold different data.
     /// The caller must be at a GC-safe point on a cache miss.
-    #[inline(always)]
     #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
     pub unsafe fn luaS_new(&mut self, p: *const std::ffi::c_char) -> Option<TValue> {
         unsafe extern "C" {
             fn strcmp(a: *const std::ffi::c_char, b: *const std::ffi::c_char) -> i32;
         }
-        let row = p.addr() % 53;
+        let row = (p.addr() as u32 as usize) % self.strings().cache.len();
         unsafe {
-            for cached in self.heap.strings.cache[row] {
+            for cached in self.strings().cache[row] {
                 if !cached.is_null() && strcmp(p, view(cached).data.cast()) == 0 {
                     return Some(TValue::object(cached.cast()));
                 }
@@ -607,8 +675,11 @@ impl lua_State {
         p: *const std::ffi::c_char,
     ) -> Option<TValue> {
         unsafe {
+            // luaS_new shifts before the allocation, including on failure.
+            let prior = self.strings().cache[row][0];
+            self.strings().cache[row][1] = prior;
             let v = self.api_string(std::ffi::CStr::from_ptr(p).to_bytes())?;
-            self.heap.strings.cache[row] = [v.string()?, self.heap.strings.cache[row][0]];
+            self.strings().cache[row][0] = v.string()?;
             Some(v)
         }
     }
@@ -619,10 +690,44 @@ impl lua_State {
 #[cfg_attr(any(feature = "c-api", not(feature = "rust-api")), unsafe(no_mangle))]
 unsafe extern "C" fn rs_test_querystr(l: *const lua_State, capacity: bool) -> usize {
     // SAFETY: the probe runs synchronously inside the owning state's callback.
-    let strings = &unsafe { &*l }.heap.strings;
+    let strings = unsafe { &(*(*l).global).strings };
     if capacity {
         strings.capacity
     } else {
         strings.used
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+    #[test]
+    fn short_lengths_use_only_the_non_graph_bits() {
+        for n in 0..=MAXSHORTLEN {
+            let mut h = StringHeader::new_string(Storage::Short, 17, n);
+            for mark in 0..=255 {
+                h.marked = mark;
+                assert_eq!(h.short_len(), n);
+                assert!(h.storage() == Storage::Short && h.hashed());
+                assert_eq!(h.string_hash(), 17);
+            }
+        }
+    }
+    #[test]
+    fn string_ownership_and_hash_survive_gc_reset() {
+        use Storage::*;
+        assert_eq!(size_of::<StringHeader>(), 16);
+        for kind in [Short, Long, Borrowed, Owned] {
+            let mut h = StringHeader::new_string(kind, u32::MAX, 39);
+            assert_eq!(h.hashed(), kind == Short);
+            if kind != Short {
+                h.cache_hash(0);
+            }
+            for mark in [0x24, 0x08, 0x10, 0] {
+                h.marked = mark;
+                assert!(h.storage() == kind && h.hashed());
+                assert_eq!(h.string_hash(), if kind == Short { u32::MAX } else { 0 });
+            }
+        }
     }
 }

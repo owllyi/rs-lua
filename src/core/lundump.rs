@@ -132,10 +132,7 @@ impl<'a, S: StringList> LoadState<'a, S> {
     // Check opcodes once, while decoding the prototype for actual use.
     fn checked_prefix(&mut self, depth: usize) -> Result<Prefix<'a>, ChunkError> {
         let prefix = self.prefix(depth)?;
-        // A reduction over independent opcodes lets the compiler vectorize
-        // the valid case. Only malformed chunks need the exact first PC.
-        if prefix.words.iter().fold(0, |max, w| max.max(w[0] & 127)) >= 85 {
-            let pc = prefix.words.iter().position(|w| w[0] & 127 >= 85).unwrap();
+        if let Some(pc) = prefix.words.iter().position(|w| w[0] & 127 >= 85) {
             return Err(Opcode {
                 pc,
                 op: prefix.words[pc][0] & 127,
@@ -275,7 +272,6 @@ impl LoadState<'_, Vec<Bytes>> {
         let n = self.name_count(nup)?;
         let names = self.vector(n, Self::loadString)?;
         Ok(Proto {
-            stripped_lines: false,
             first,
             last,
             params,
@@ -439,8 +435,6 @@ impl RuntimeStrings {
         // SAFETY: the anchor is rooted on the stack. api_set publishes
         // all operands before a possible emergency collection.
         unsafe { l.api_set(self.anchor.table()?, key, value) }?;
-        l.heap.barrier(key);
-        l.heap.barrier(value);
         Some(())
     }
 }
@@ -511,10 +505,6 @@ impl LoadState<'_, RuntimeStrings> {
             }
             code.into()
         };
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        {
-            p.data().cache_leaf();
-        }
         p.data().constants = l
             .proto_vector(self.count(1)?, TValue::NIL)
             .ok_or(OutOfMemory)?;
@@ -525,7 +515,8 @@ impl LoadState<'_, RuntimeStrings> {
                 Constant::Integer(i) => TValue::integer(i),
                 Constant::Float(n) => TValue::float(f64::from_bits(n)),
                 Constant::String(_, s) => s,
-            }
+            };
+            p.barrier(l, |p| p.constants[i]);
         }
         p.data().up = l
             .proto_vector(
@@ -545,8 +536,10 @@ impl LoadState<'_, RuntimeStrings> {
         for i in 0..p.data().children.len() {
             p.data().children[i] =
                 ChildProto::new(self.runtime_function(l, depth + 1, None)?).ok_or(OutOfMemory)?;
+            p.barrier(l, |p| p.children[i].value());
         }
         p.data().source = self.name(l)?.into();
+        p.barrier(l, |p| p.source.value());
         if fixed {
             p.data().lines = unsafe { ProtoSlice::fixed(self.lines()?).ok_or(OutOfMemory)? };
             p.data().abs = unsafe { ProtoSlice::fixed(self.absolute()?).ok_or(OutOfMemory)? };
@@ -570,10 +563,12 @@ impl LoadState<'_, RuntimeStrings> {
             local.name = name;
             local.start = self.z.count()? as u32;
             local.end = self.z.count()? as u32;
+            p.barrier(l, |p| p.locals[i].name.value());
         }
         if self.name_count(p.data().up.len())? != 0 {
             for i in 0..p.data().up.len() {
                 p.data().up[i].name = self.name(l)?.into();
+                p.barrier(l, |p| p.up[i].name.value());
             }
         }
         Ok(())
@@ -585,19 +580,21 @@ pub(super) fn load_runtime(l: &mut lua_State, bytes: &[u8]) -> Result<TValue, Ch
 }
 
 fn decode_runtime(l: &mut lua_State, z: Zio<'_>) -> Result<TValue, ChunkError> {
-    if !l.reserve(4) {
+    if !l.api_reserve(4) {
         return Err(OutOfMemory);
     }
     let anchor = l.create_table::<true>(0, 0).ok_or(OutOfMemory)?;
-    let top = l.top;
+    let top = l.top_index();
     l.push(anchor);
     let result = (|| {
         let strings = RuntimeStrings { anchor, count: 0 };
         let (mut s, n) = LoadState::start(z, strings)?;
         s.runtime_function(l, 0, Some(n))
     })();
-    l.top = top;
-    l.init_lclosure(result?, None).ok_or(OutOfMemory)
+    l.set_top(top);
+    let f = l.init_lclosure(result?).ok_or(OutOfMemory)?;
+    super::lvm::validate::executable(f)?;
+    Ok(f)
 }
 
 impl BinaryChunk {

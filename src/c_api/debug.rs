@@ -4,22 +4,22 @@ use std::ffi::{c_char, c_int};
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_sethook(l: *mut lua_State, f: Option<Hook>, mask: c_int, count: c_int) {
-    unsafe { lhooks::install_hook(&mut (*l).hooks, f, mask, count) }
+    unsafe { lhooks::install_hook(&mut *l, f, mask, count) }
 }
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_gethook(l: *mut lua_State) -> Option<Hook> {
-    unsafe { lhooks::current_hook(&(*l).hooks) }
+    unsafe { lhooks::current_hook(&*l) }
 }
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_gethookcount(l: *mut lua_State) -> c_int {
-    unsafe { lhooks::hook_period(&(*l).hooks) }
+    unsafe { lhooks::hook_period(&*l) }
 }
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_gethookmask(l: *mut lua_State) -> c_int {
-    unsafe { lhooks::hook_mask(&(*l).hooks) }
+    unsafe { lhooks::hook_mask(&*l) }
 }
 
 #[unsafe(no_mangle)]

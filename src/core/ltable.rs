@@ -1,10 +1,12 @@
-use super::{lgc::Heap, lmem::Allocator, lstate::lua_State};
+use super::{lmem::Allocator, lstate::lua_State};
 use crate::core::string_view;
 use crate::{
     defs::lobject::{GCObject, TValue, Value},
     ffi::lua::*,
 };
-use std::{cell::Cell, ffi::c_void, ptr::null_mut};
+#[cfg(test)]
+use std::ffi::c_void;
+use std::{cell::Cell, ptr::null_mut};
 
 // Preserve the low seven tag bits when deleting a key. A traversal can
 // resume after deleting its current entry without keeping the key alive.
@@ -63,7 +65,7 @@ impl Node {
     }
 
     fn collectable_key(tag: u8) -> bool {
-        tag & 64 != 0 || tag & !DEAD == LUA_TTHREAD
+        tag & 64 != 0
     }
     fn live(self) -> bool {
         self.keytt != LUA_TNIL && self.keytt & DEAD == 0
@@ -75,11 +77,31 @@ const _: () = assert!(size_of::<Node>() == 24);
 /// Sparse and noninteger keys share a power-of-two chained map.
 #[repr(C)]
 pub(crate) struct Table {
-    gc: GCObject,
-    pub gray: *mut GCObject,
-    metatable: *mut Table,
+    next: *mut GCObject,
+    tt: u8,
+    marked: u8,
+    flags: Cell<u8>,
+    lsizenode: u8,
+    asize: u32,
     array: *mut Value,
     nodes: *mut Node,
+    pub(super) metatable: *mut Table,
+    pub gray: *mut GCObject,
+}
+
+// Valid only for the current non-allocating operation on this table.
+// A pending key retains its identity for next until collection visits it.
+enum WriteSlot {
+    Array(usize),
+    Occupied(usize),
+    Deleted(usize, TValue),
+    Absent,
+}
+
+pub(super) enum SetResult {
+    Updated,
+    Inserted,
+    Miss,
 }
 
 impl TValue {
@@ -103,8 +125,7 @@ impl TValue {
         }
     }
     fn array_index(self) -> Option<usize> {
-        let n = self.as_integer()?;
-        if n > 0 { Some(n as usize - 1) } else { None }
+        usize::try_from(self.as_integer()?).ok()?.checked_sub(1)
     }
     #[inline]
     fn string_key_hash(self) -> u32 {
@@ -148,11 +169,15 @@ impl TValue {
 impl Table {
     #[inline]
     fn asize(&self) -> usize {
-        self.gc.table_array_size() as usize
+        self.asize as usize
     }
     #[inline]
     fn capacity(&self) -> usize {
-        self.gc.table_hash_size()
+        if self.nodes.is_null() {
+            0
+        } else {
+            1usize << self.lsizenode
+        }
     }
     #[inline]
     pub(super) fn has_metatable(&self) -> bool {
@@ -171,7 +196,12 @@ impl Table {
     }
     fn empty() -> Self {
         Self {
-            gc: GCObject::new(LUA_TTABLE),
+            next: null_mut(),
+            tt: LUA_TTABLE,
+            marked: 0,
+            flags: Cell::new(0x3f),
+            lsizenode: 0,
+            asize: 0,
             gray: null_mut(),
             metatable: null_mut(),
             array: null_mut(),
@@ -213,33 +243,6 @@ impl Table {
         unsafe { std::slice::from_raw_parts(self.tags_ptr(), self.asize()) }
     }
 
-    /// Guard a read-only numeric loop. The returned slice cannot outlive
-    /// the shared table borrow. No callbacks or table mutations are allowed.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub fn integer_span(&self, lo: i64, hi: i64) -> Option<&[i64]> {
-        const _: () = assert!(
-            size_of::<Value>() == size_of::<i64>() && align_of::<Value>() >= align_of::<i64>()
-        );
-        if lo < 1 || hi < lo || hi > self.asize() as i64 {
-            return None;
-        }
-        let start = lo as usize - 1;
-        let n = hi as usize - start;
-        let (blocks, tail) = self.array_tags()[start..start + n].as_chunks::<8>();
-        if blocks.iter().any(|tags| tags != &[LUA_TNUMBER; 8])
-            || tail.iter().any(|&tag| tag != LUA_TNUMBER)
-        {
-            return None;
-        }
-        // SAFETY: the bounds and every integer tag have been checked.
-        // The table is shared and cannot resize during this borrow.
-        unsafe {
-            Some(std::slice::from_raw_parts(
-                self.array.add(start).cast::<i64>(),
-                n,
-            ))
-        }
-    }
     fn array_get(&self, i: usize) -> TValue {
         debug_assert!(i < self.asize());
         unsafe {
@@ -257,32 +260,9 @@ impl Table {
             self.tags_ptr().add(i).write(v.tt);
         }
     }
-    // An empty array and exactly one hash slot have already been
-    // allocated. A retry while interning the name may have promoted the
-    // table, so keep both barriers even during initialization.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
-    pub(super) fn init_varargs(&mut self, s: &mut lua_State, first: usize, key: TValue) {
-        assert_eq!(self.capacity(), 1);
-        assert!(!self.node(0).live());
-        let count = TValue::integer(self.asize() as i64);
-        // For this new table the hash part has a single vacant home.
-        assert!(self.insert_short_home(s.alloc, key, count));
-        s.heap.barrier(key);
-        for i in (0..self.asize()).rev() {
-            let v = s.slot(first + i);
-            if v.tt != LUA_TNIL {
-                self.array_put(i, v);
-                if v.gc_object().is_some() {
-                    self.remember(s.alloc, TValue::NIL, v);
-                    s.heap.barrier(v);
-                }
-            }
-        }
-    }
 
     #[inline]
-    pub(super) fn resize_array(&mut self, alloc: Allocator, n: usize) -> Option<()> {
+    fn resize_array(&mut self, alloc: Allocator, n: usize) -> Option<()> {
         if n <= self.asize() {
             return Some(());
         }
@@ -316,7 +296,7 @@ impl Table {
             }
             self.array = values;
             hint.write((n / 2) as u32);
-            self.gc.set_table_array_size(n as u32);
+            self.asize = n as u32;
             for i in 0..self.capacity() {
                 let slot = self.nodes.add(i);
                 let node = *slot;
@@ -333,7 +313,6 @@ impl Table {
     }
     // Absolute links store index + 1, reserving zero for end of chain.
     // A full hash needs no sentinel node. Deleted nodes retain the link.
-    #[inline(always)]
     fn main(&self, k: TValue) -> usize {
         if k.tt == LUA_VSHRSTR | 64 {
             return k.string_key_hash() as usize & (self.capacity() - 1);
@@ -369,10 +348,9 @@ impl Table {
     #[inline]
     fn int_slot(&self, i: i64) -> usize {
         let divisor = ((self.capacity() - 1) | 1) as u32;
-        if (i as u64) < u64::from(divisor) {
-            i as usize
-        } else if let Ok(small) = u32::try_from(i) {
-            (small % divisor) as usize
+        // ltable.c hashint uses signed division for 0..=INT_MAX.
+        if (i as u64) <= i32::MAX as u64 {
+            (i as i32 % divisor as i32) as usize
         } else {
             ((i as u64) % u64::from(divisor)) as usize
         }
@@ -438,7 +416,7 @@ impl Table {
             const _: () = assert!(LUA_TNIL == 0);
             self.nodes.write_bytes(0, n);
         }
-        self.gc.set_table_hash_size(n);
+        self.lsizenode = n.ilog2() as u8;
     }
 
     #[inline]
@@ -527,7 +505,6 @@ impl Table {
         }
     }
 
-    #[inline(always)]
     fn findshort(&self, key: TValue) -> Option<*mut Node> {
         count_vm!(ShortLookup);
         debug_assert_eq!(key.tt, LUA_VSHRSTR | 64);
@@ -561,99 +538,83 @@ impl Table {
             i = next as usize - 1;
         }
     }
-    #[inline(always)]
     pub fn luaH_getshort(&self, key: TValue) -> TValue {
         self.findshort(key)
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
     }
-    // In-place array writes cannot allocate. Missing keys on a table
-    // with a metatable still need the normal __newindex lookup.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
-    pub fn update_array(&mut self, alloc: Allocator, k: i64, value: TValue) -> bool {
-        let i = (k as usize).wrapping_sub(1);
-        if i >= self.asize() || (self.has_metatable() && self.array_get(i).tt == LUA_TNIL) {
-            return false;
+    // ltm.h checknoTM. Consult only the absence bit here. A cold
+    // metatable lookup belongs to the next luaV_finishset iteration.
+    fn no_newindex(&self) -> bool {
+        if self.metatable.is_null() {
+            return true;
         }
-        unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), value) };
-        self.array_put(i, value);
-        true
-    }
-    // Only a never-used main node proves absence without walking links.
-    // A metatable can intercept a missing key, even on nil assignment.
-    #[inline(always)]
-    pub(super) fn insert_short_home(
-        &mut self,
-        alloc: Allocator,
-        key: TValue,
-        value: TValue,
-    ) -> bool {
-        if self.has_metatable() || self.capacity() == 0 || value.tt == LUA_TNIL {
-            return false;
-        }
-        let pos = key.string_key_hash() as usize & (self.capacity() - 1);
-        if self.node(pos).keytt != LUA_TNIL {
-            return false;
-        }
-        self.remember(alloc, key, value);
-        // SAFETY: the masked index belongs to this allocation and an
-        // unused node has no outgoing link. No resize or GC can intervene.
-        unsafe {
-            self.nodes.add(pos).write(Node {
-                key: key.value,
-                keytt: key.tt,
-                value: value.value,
-                tt: value.tt,
-                link: 0,
-            });
-        }
-        count_vm!(ShortInsert);
-        true
-    }
-
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(always)]
-    pub fn update_short(&mut self, alloc: Allocator, key: TValue, value: TValue) -> bool {
-        let Some(p) = self.findshort(key) else {
-            return false;
+        let mt = if std::ptr::eq(self, self.metatable) {
+            self
+        } else {
+            // SAFETY: a table keeps its metatable alive. This read ends
+            // before a slot is changed, and cannot invoke the collector.
+            unsafe { &*self.metatable }
         };
-        unsafe {
-            alloc.remember_write(std::ptr::from_mut(self).cast(), value);
-            (*p).value = value.value;
-            (*p).tt = value.tt;
-            if value.tt == LUA_TNIL {
-                (*p).keytt |= DEAD;
-            }
-        }
-        count_vm!(ShortUpdate);
-        true
+        mt.flags.get() & 2 != 0
     }
 
-    /// Read the current occupant of a hash slot. Callers must compare the
-    /// key before using its value, as the table may have been resized or
-    /// swept since the index was recorded.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline]
-    pub(crate) fn luaH_hint(&self, slot: usize) -> Option<(TValue, TValue)> {
-        if slot >= self.capacity() {
+    pub(super) fn index_method(&self, event: usize, name: TValue) -> Option<TValue> {
+        if event <= 5 && self.flags.get() & (1 << event) != 0 {
             return None;
         }
-        let node = unsafe { *self.nodes.add(slot) };
-        node.live().then(|| (node.key(), node.val()))
+        let method = self.luaH_getshort(name);
+        if method.tt == LUA_TNIL {
+            if event <= 5 {
+                self.flags.set(self.flags.get() | (1 << event));
+            }
+            None
+        } else {
+            Some(method)
+        }
     }
 
-    /// Return a tentative index alongside the value of a non-array key.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(crate) fn luaH_record(&self, key: TValue) -> (usize, TValue) {
-        debug_assert!(key.array_index().is_none());
-        if self.capacity() == 0 {
-            return (0, TValue::NIL);
-        }
-        let (index, found) = self.position(key);
-        if found {
-            (index, unsafe { (*self.nodes.add(index)).val() })
-        } else {
-            (index, TValue::NIL)
+    // ltable.c luaH_pset and ltable.h luaH_fastseti. This operation
+    // cannot allocate, call Lua or retain a slot past a failed probe.
+    #[inline(always)]
+    pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+        let key = key.normalize_key();
+        let slot = self.write_slot(key);
+        match slot {
+            WriteSlot::Array(i) if self.array_get(i).tt != LUA_TNIL || self.no_newindex() => {
+                self.write_array(alloc, i, value);
+                SetResult::Updated
+            }
+            WriteSlot::Occupied(i) => {
+                self.write_node(alloc, i, value);
+                if key.tt == LUA_VSHRSTR | 64 {
+                    count_vm!(ShortUpdate);
+                }
+                SetResult::Updated
+            }
+            _ if key.tt == LUA_VSHRSTR | 64 && self.no_newindex() => {
+                if value.tt == LUA_TNIL {
+                    return SetResult::Updated;
+                }
+                if !matches!(slot, WriteSlot::Absent) {
+                    return SetResult::Miss;
+                }
+                // luaH_psetshortstr leaves a key requiring a barrier to
+                // the finish step, even if there is space in the hash.
+                // SAFETY: key is a rooted short string, distinct from this
+                // table. No collection or allocation occurs in this probe.
+                let child = unsafe { &*key.gc_object().unwrap() };
+                if super::lgc::needs_barrier(self.marked, child.marked) {
+                    return SetResult::Miss;
+                }
+                if self.insert_key(alloc, key, value) {
+                    self.flags.set(0);
+                    count_vm!(ShortInsert);
+                    SetResult::Inserted
+                } else {
+                    SetResult::Miss
+                }
+            }
+            _ => SetResult::Miss,
         }
     }
 
@@ -679,40 +640,8 @@ impl Table {
     }
     // Repartition only when insertion cannot proceed in the current hash.
     // Count integer keys in (2^(j-1), 2^j], including the incoming key.
-    fn growth(&self, k: TValue) -> Growth {
-        // A small full record without integer keys never exchanges
-        // entries with the array. This also covers a binary loader's
-        // closure anchor followed by its dense string dictionary.
-        if self.capacity() <= 8
-            && (0..self.capacity()).all(|i| {
-                let node = self.node(i);
-                node.live() && node.keytt != LUA_TNUMBER
-            })
-        {
-            match k.array_index() {
-                None => {
-                    return Growth {
-                        array: self.asize(),
-                        hash: (2 * self.capacity()).max(1),
-                    };
-                }
-                Some(i)
-                    if i == self.asize()
-                        && i < 1 << 30
-                        && !self.array_tags().contains(&LUA_TNIL) =>
-                {
-                    return Growth {
-                        array: (i + 1).next_power_of_two(),
-                        hash: self.capacity(),
-                    };
-                }
-                _ => (),
-            }
-        }
-        self.partition(k)
-    }
-
-    #[inline(never)]
+    // ltable.c rehash counts the extra key and hash entries first.
+    // Only scan the array when an integer key can move into it.
     fn partition(&self, k: TValue) -> Growth {
         let mut bins = [0usize; 32];
         let mut count = |key: TValue| {
@@ -793,7 +722,7 @@ impl Table {
                 alloc.resize(self.array.cast::<u8>(), Self::array_bytes(self.asize()), 0);
             }
             self.array = staged.array;
-            self.gc.set_table_array_size(plan.array as u32);
+            self.asize = plan.array as u32;
         } else {
             self.resize_array(alloc, plan.array)?;
         }
@@ -805,7 +734,7 @@ impl Table {
         }
         self.release_hash(alloc);
         self.nodes = staged.nodes;
-        self.gc.set_table_hash_size(staged.capacity());
+        self.lsizenode = staged.lsizenode;
         Some(())
     }
 
@@ -817,7 +746,7 @@ impl Table {
             }
             if RESET {
                 self.nodes = null_mut();
-                self.gc.set_table_hash_size(0);
+                self.lsizenode = 0;
             }
         }
     }
@@ -835,82 +764,101 @@ impl Table {
         }
     }
 
-    // A completed write returns None. Otherwise no value changed and the
-    // caller must reserve the two blocks before committing the new entry.
-    fn assign(&mut self, alloc: Allocator, k: TValue, v: TValue) -> Option<Growth> {
-        let index = k.array_index();
-        if let Some(i) = index
+    fn write_slot(&self, key: TValue) -> WriteSlot {
+        if let Some(i) = key.array_index()
             && i < self.asize()
         {
-            unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), v) };
-            self.array_put(i, v);
-        } else {
-            if self.capacity() != 0 {
-                // Keep the home index through the lookup. There is no
-                // callback or rehash before the in-place insertion.
-                let home = self.main(k);
-                let mut pos = home;
-                let mut deleted = None;
-                loop {
-                    let node = self.node(pos);
-                    if node.live() {
-                        let same = if node.keytt == (LUA_VSHRSTR | 64) && k.tt == node.keytt {
-                            unsafe { node.key.p == k.value.p }
-                        } else {
-                            node.key().raw_equal(k)
-                        };
-                        if same {
-                            unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), v) };
-                            let slot = unsafe { &mut *self.nodes.add(pos) };
-                            slot.value = v.value;
-                            slot.tt = v.tt;
-                            if v.tt == LUA_TNIL {
-                                slot.keytt |= DEAD;
-                            }
-                            return None;
-                        }
-                    } else if let Some(old) = node.pending_key()
-                        && old.raw_equal(k)
-                    {
-                        deleted = Some((pos, old));
-                    }
-                    if node.link == 0 {
-                        break;
-                    }
-                    pos = node.link as usize - 1;
+            return WriteSlot::Array(i);
+        }
+        if self.capacity() == 0 {
+            return WriteSlot::Absent;
+        }
+        let mut pos = self.main(key);
+        let mut deleted = WriteSlot::Absent;
+        loop {
+            let node = self.node(pos);
+            if node.live() {
+                if node.key().raw_equal(key) {
+                    return WriteSlot::Occupied(pos);
                 }
-                // Reuse this key's exact tombstone. A second deletion must
-                // leave next with only one possible continuation position.
-                if let Some((i, old)) = deleted {
-                    if v.tt == LUA_TNIL {
-                        return None;
-                    }
-                    // A write before collection preserves the original
-                    // key, including the storage of equal long strings.
-                    self.remember(alloc, old, v);
-                    let slot = unsafe { &mut *self.nodes.add(i) };
-                    slot.keytt = old.tt;
-                    slot.value = v.value;
-                    slot.tt = v.tt;
-                    return None;
-                }
-                if v.tt == LUA_TNIL {
-                    return None;
-                }
-                if !self.node(home).live() || self.free_slot(false).is_some() {
-                    self.remember(alloc, k, v);
-                    self.insert_at(home, k, v);
-                    return None;
-                }
+            } else if let Some(old) = node.pending_key()
+                && old.raw_equal(key)
+            {
+                deleted = WriteSlot::Deleted(pos, old);
             }
-            if v.tt != LUA_TNIL {
-                return Some(self.growth(k));
+            if node.link == 0 {
+                return deleted;
+            }
+            pos = node.link as usize - 1;
+        }
+    }
+
+    fn write_array(&mut self, alloc: Allocator, i: usize, value: TValue) {
+        // SAFETY: i was checked against this array. No collection or resize
+        // occurs between write_slot and this store.
+        unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), value) };
+        self.array_put(i, value);
+    }
+
+    fn write_node(&mut self, alloc: Allocator, i: usize, value: TValue) {
+        // SAFETY: i is the occupied node found on this table. Marking the
+        // owner does not move its nodes or invalidate the traversal link.
+        unsafe {
+            alloc.remember_write(std::ptr::from_mut(self).cast(), value);
+            let slot = &mut *self.nodes.add(i);
+            slot.value = value.value;
+            slot.tt = value.tt;
+            if value.tt == LUA_TNIL {
+                slot.keytt |= DEAD;
             }
         }
+    }
+
+    // Equivalent to insertkey. Only absent keys may enter here. Collision
+    // handling uses the same chain relocation for raw and ordinary writes.
+    fn insert_key(&mut self, alloc: Allocator, key: TValue, value: TValue) -> bool {
+        if self.capacity() == 0 {
+            return false;
+        }
+        let home = self.main(key);
+        if self.node(home).live() && self.free_slot(false).is_none() {
+            return false;
+        }
+        self.remember(alloc, key, value);
+        self.insert_at(home, key, value);
+        true
+    }
+
+    // Resolve the destination afresh on raw writes and after a miss. No
+    // speculative position survives an insertion, allocation or callback.
+    fn assign(&mut self, alloc: Allocator, k: TValue, v: TValue) -> Option<Growth> {
+        match self.write_slot(k) {
+            WriteSlot::Array(i) => self.write_array(alloc, i, v),
+            WriteSlot::Occupied(i) => self.write_node(alloc, i, v),
+            WriteSlot::Deleted(i, old) if v.tt != LUA_TNIL => {
+                // Retain the original key, including the storage of equal
+                // long strings. There is only one continuation for next.
+                self.remember(alloc, old, v);
+                // SAFETY: the pending key is still live and was matched
+                // before any allocation. Only the tag and value change.
+                let slot = unsafe { &mut *self.nodes.add(i) };
+                slot.keytt = old.tt;
+                slot.value = v.value;
+                slot.tt = v.tt;
+            }
+            WriteSlot::Absent if v.tt != LUA_TNIL => {
+                if !self.insert_key(alloc, k, v) {
+                    return Some(self.partition(k));
+                }
+            }
+            _ => {}
+        }
+        self.flags.set(0);
         None
     }
 
     fn commit_new(&mut self, alloc: Allocator, k: TValue, v: TValue) {
+        self.flags.set(0);
         // A completed rehash resets the hint even when the array size
         // stays the same. A failed allocation leaves the old hint intact.
         if self.asize() != 0 {
@@ -984,61 +932,24 @@ impl Table {
 
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     pub fn luaH_next(&self, key: TValue) -> Result<Option<(TValue, TValue)>, &'static [u8]> {
-        let mut hint = usize::MAX;
-        self.next_with_hint(key, &mut hint)
-    }
-
-    // Only the index survives between calls. Revalidate against the current
-    // table after resize, deletion, GC, or an intervening nested loop.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline]
-    pub(super) fn next_with_hint(
-        &self,
-        key: TValue,
-        hint: &mut usize,
-    ) -> Result<Option<(TValue, TValue)>, &'static [u8]> {
-        if key.tt == (LUA_VSHRSTR | 64)
-            && *hint < self.capacity()
-            && let node = self.node(*hint)
-            && node.live()
-            && node.keytt == key.tt
-            && node.key().string() == key.string()
-        {
-            return Ok(self.next_hash_slot(*hint + 1, hint));
-        }
-        let i = self
+        // ltable.c luaH_next: find the previous key, then walk the
+        // remaining array and hash slots in that order.
+        let mut i = self
             .traversal_index(key)
             .ok_or(&b"invalid key to 'next'"[..])?;
-        Ok(self.next_from_slot(i, hint))
-    }
-
-    // Index in the combined array/hash traversal order. Scan just the
-    // packed tags until a live array value needs to be copied.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline]
-    pub(super) fn next_from_slot(&self, i: usize, hint: &mut usize) -> Option<(TValue, TValue)> {
-        if i < self.asize()
-            && let Some(skip) = self.array_tags()[i..]
-                .iter()
-                .position(|&tag| tag != LUA_TNIL)
-        {
-            let pos = i + skip;
-            return Some((TValue::integer(pos as i64 + 1), self.array_get(pos)));
+        while i < self.asize() {
+            if self.array_tags()[i] != LUA_TNIL {
+                return Ok(Some((TValue::integer(i as i64 + 1), self.array_get(i))));
+            }
+            i += 1;
         }
-        self.next_hash_slot(i.saturating_sub(self.asize()), hint)
-    }
-
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline]
-    fn next_hash_slot(&self, start: usize, hint: &mut usize) -> Option<(TValue, TValue)> {
-        for pos in start..self.capacity() {
+        for pos in i - self.asize()..self.capacity() {
             let node = self.node(pos);
             if node.live() {
-                *hint = pos;
-                return Some((node.key(), node.val()));
+                return Ok(Some((node.key(), node.val())));
             }
         }
-        None
+        Ok(None)
     }
 
     /// Lua 5.5 searches near the last length it observed. The hint is
@@ -1125,121 +1036,48 @@ impl Table {
         Self::border_between(lo, hi, present)
     }
 
-    // A weak table temporarily reuses its gray link after propagation.
-    // During the atomic phase no mutator can change the mode or the list.
-    fn weak_mode(&self, _heap: &Heap) -> (bool, bool) {
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        if let Some(mt) = self.metatable().table()
-            && let Some(mode) = unsafe { (*mt).luaH_getshort(_heap.tm_names[3]) }.string()
-        {
-            let mode =
-                unsafe { std::ffi::CStr::from_ptr(string_view(mode).as_ptr().cast()) }.to_bytes();
-            return (mode.contains(&b'k'), mode.contains(&b'v'));
-        }
-        (false, false)
+    // Separate entry reads from GC marking. The key or value may be
+    // this table itself; never keep a table borrow across a color change.
+    pub(super) fn gc_shape(&self) -> (*mut Table, usize, usize) {
+        (self.metatable, self.asize(), self.capacity())
     }
 
-    pub fn traverse(&self, heap: &mut Heap) -> bool {
-        let (wk, wv) = if self.has_metatable() {
-            heap.mark(self.metatable());
-            self.weak_mode(heap)
+    pub(super) fn gc_array(&self, index: usize) -> TValue {
+        if self.array_tags()[index] & 64 == 0 {
+            return TValue::NIL;
+        }
+        self.array_get(index)
+    }
+
+    pub(super) fn gc_clear_array(&mut self, index: usize) {
+        assert!(index < self.asize());
+        self.array_put(index, TValue::NIL);
+    }
+
+    pub(super) fn gc_entry(&mut self, index: usize) -> Option<(TValue, TValue)> {
+        assert!(index < self.capacity());
+        // SAFETY: GC owns the initialized node array, with no resizing.
+        let n = unsafe { &mut *self.nodes.add(index) };
+        if n.live() {
+            return Some((n.key(), n.val()));
+        }
+        if Node::collectable_key(n.keytt) {
+            n.keytt = COLLECTED_KEY;
+        }
+        None
+    }
+
+    pub(super) fn gc_clear_entry(&mut self, index: usize) {
+        assert!(index < self.capacity());
+        // SAFETY: preserve link and key payload for next after deletion.
+        let n = unsafe { &mut *self.nodes.add(index) };
+        n.keytt = if Node::collectable_key(n.keytt) {
+            COLLECTED_KEY
         } else {
-            (false, false)
+            n.keytt | DEAD
         };
-        // Skip 32 scalar slots at once, using the same collectable
-        // bit as TValue::gc_object. Mixed blocks retain the weak-value rule.
-        let mut start = 0;
-        const COLLECTABLE: u64 = 0x4040_4040_4040_4040;
-        if self.asize() >= 8 {
-            let mut visit = |start: usize, word: &[u8; 8]| {
-                let mask = u64::from_ne_bytes(*word) & COLLECTABLE;
-                if mask == COLLECTABLE && !wv {
-                    for offset in 0..8 {
-                        heap.mark(self.array_get(start + offset));
-                    }
-                } else if mask != 0 {
-                    for (offset, &tag) in word.iter().enumerate() {
-                        if tag & 64 != 0 && (!wv || tag & 15 == LUA_TSTRING) {
-                            heap.mark(self.array_get(start + offset));
-                        }
-                    }
-                }
-            };
-            let (groups, tail) = self.array_tags().as_chunks::<32>();
-            for group in groups {
-                let words = group.as_chunks::<8>().0;
-                let union = words
-                    .iter()
-                    .fold(0, |bits, word| bits | u64::from_ne_bytes(*word));
-                if union & COLLECTABLE != 0 {
-                    for (i, word) in words.iter().enumerate() {
-                        visit(start + i * 8, word);
-                    }
-                }
-                start += 32;
-            }
-            for word in tail.as_chunks::<8>().0 {
-                visit(start, word);
-                start += 8;
-            }
-        }
-        // Small arrays often contain only numbers. Inspect the tag before
-        // touching the separately stored value, just as in the block scan.
-        if start < self.asize() {
-            for (i, &tag) in self.array_tags().iter().enumerate().skip(start) {
-                if tag & 64 != 0 && (!wv || tag & 15 == LUA_TSTRING) {
-                    heap.mark(self.array_get(i));
-                }
-            }
-        }
-        for i in 0..self.capacity() {
-            // SAFETY: GC scans the initialized, separately allocated nodes
-            // without reentry or resizing. End the slot borrow before marking.
-            let node = unsafe { &mut *self.nodes.add(i) };
-            if !node.live() {
-                if Node::collectable_key(node.keytt) {
-                    node.keytt = COLLECTED_KEY;
-                }
-                continue;
-            }
-            let key = node.key();
-            let v = node.val();
-            if key.tt & 64 != 0 && (!wk || key.tt & 15 == LUA_TSTRING) {
-                heap.mark(key);
-            }
-            if v.tt & 64 != 0
-                && ((!wv && (!wk || heap.alive(key))) || (wv && v.tt & 15 == LUA_TSTRING))
-            {
-                heap.mark(v);
-            }
-        }
-        wk || wv
-    }
-
-    pub(super) fn clear_weak(&mut self, heap: &Heap, keys: bool) {
-        let (wk, wv) = self.weak_mode(heap);
-        if wv {
-            for i in 0..self.asize() {
-                if !heap.alive(self.array_get(i)) {
-                    self.array_put(i, TValue::NIL);
-                }
-            }
-        }
-        if !(wv || wk && keys) {
-            return;
-        }
-        for i in 0..self.capacity() {
-            let n = unsafe { &mut *self.nodes.add(i) };
-            if n.live() && ((keys && wk && !heap.alive(n.key())) || (wv && !heap.alive(n.val()))) {
-                n.keytt = if Node::collectable_key(n.keytt) {
-                    COLLECTED_KEY
-                } else {
-                    n.keytt | DEAD
-                };
-                n.tt = LUA_TNIL;
-                n.value = TValue::NIL.value;
-            }
-        }
+        n.tt = LUA_TNIL;
+        n.value = TValue::NIL.value;
     }
     pub unsafe fn free(p: *mut Self, alloc: Allocator) {
         unsafe {
@@ -1260,142 +1098,7 @@ struct Growth {
     hash: usize,
 }
 
-impl lua_State {
-    /// Only for a host write at its final destination. The table must be
-    /// live, with no outstanding borrows, and the caller must be at a GC-safe
-    /// point. Internal writers can hold unrooted values and use luaH_set.
-    pub(super) unsafe fn api_set(
-        &mut self,
-        table: *mut Table,
-        key: TValue,
-        value: TValue,
-    ) -> Option<()> {
-        let key = key.normalize_key();
-        // Clearing weak entries can change both density and the required
-        // hash size. Freeze the failed request, never a slot or table borrow.
-        if let Some(plan) = unsafe { (*table).assign(self.alloc, key, value) } {
-            // A weak __newindex chain can be the only path to this table.
-            // A field/global name also need not have a slot of its own.
-            let top = self.top;
-            self.push(unsafe { TValue::object(table.cast()) });
-            self.push(key);
-            self.push(value);
-            let mut staged = Table::empty();
-            let grown = self.try_alloc(|s| unsafe { (*table).grow(s.alloc, plan, &mut staged) });
-            self.top = top;
-            if grown.is_none() {
-                staged.release_hash(self.alloc);
-                return None;
-            }
-            // Weak cleanup can only remove entries. The reserved hash or
-            // array has space, and the write barriers must run after recovery.
-            unsafe {
-                (*table).commit_new(self.alloc, key, value);
-            }
-        }
-        Some(())
-    }
-
-    #[inline]
-    pub fn metatable(&self, v: TValue) -> TValue {
-        if let Some(t) = v.table() {
-            unsafe { (*t).metatable() }
-        } else if let Some(p) = v.userdata() {
-            unsafe { (*p).metatable() }
-        } else {
-            self.heap.metatables[(v.tt & 15) as usize]
-        }
-    }
-    pub fn set_metatable(&mut self, v: TValue, mt: TValue) {
-        if let Some(t) = v.table() {
-            debug_assert!(mt.tt == LUA_TNIL || mt.table().is_some());
-            unsafe { (*t).metatable = mt.table().unwrap_or(null_mut()) }
-        } else if let Some(p) = v.userdata() {
-            debug_assert!(mt.tt == LUA_TNIL || mt.table().is_some());
-            unsafe { (*p).metatable = mt.table().unwrap_or(null_mut()) }
-        } else {
-            self.heap.metatables[(v.tt & 15) as usize] = mt
-        }
-        if let Some(owner) = v
-            .gc_object()
-            .filter(|_| v.table().is_some() || v.userdata().is_some())
-        {
-            unsafe {
-                self.heap.forward_metatable(owner, mt);
-            }
-        }
-        self.heap.barrier(mt);
-        #[cfg(any(feature = "c-api", feature = "rust-api"))]
-        if (v.table().is_some() || v.userdata().is_some()) && self.luaT_gettmbyobj(v, 2).is_some() {
-            self.heap.register_finalizer(v);
-        }
-    }
-    pub fn luaH_new(&mut self, narr: usize, nrec: usize) -> Option<TValue> {
-        self.create_table::<false>(narr, nrec)
-    }
-    // Before the final link, this table is detached and contains no live
-    // Lua references. Retry only the failed block, not the whole operation.
-    #[inline]
-    pub(crate) fn create_table<const RECOVER: bool>(
-        &mut self,
-        narr: usize,
-        nrec: usize,
-    ) -> Option<TValue> {
-        unsafe {
-            let new = |s: &mut Self| {
-                let p = s.alloc.new_block::<Table>(LUA_TTABLE);
-                (!p.is_null()).then_some(p)
-            };
-            let p = if RECOVER {
-                self.try_alloc(new)
-            } else {
-                new(self)
-            }?;
-            p.write(Table::empty());
-            let array = |s: &mut Self| (*p).resize_array(s.alloc, narr);
-            let hash =
-                |s: &mut Self| (*p).allocate_hash(s.alloc, nrec.checked_next_power_of_two()?);
-            // luaH_resize reserves the hash part before committing its array.
-            // Both still belong to the unpublished table until heap.link.
-            if (nrec > 0
-                && (if RECOVER {
-                    self.try_alloc(hash)
-                } else {
-                    hash(self)
-                })
-                .is_none())
-                || (narr > 0
-                    && (if RECOVER {
-                        self.try_alloc(array)
-                    } else {
-                        array(self)
-                    })
-                    .is_none())
-            {
-                Table::free(p, self.alloc);
-                return None;
-            }
-            Some(self.heap.link(p.cast()))
-        }
-    }
-    pub fn init_registry(&mut self, main: *mut Self) -> Option<()> {
-        let r = self.luaH_new(3, 0)?;
-        self.initialize_registry(r);
-        let globals = self.luaH_new(0, 0)?;
-        let table = unsafe { &mut *r.table()? };
-        table.luaH_set(self.alloc, TValue::integer(2), globals)?;
-        table.luaH_set(
-            self.alloc,
-            TValue::integer(3),
-            TValue {
-                tt: LUA_TTHREAD,
-                value: Value {
-                    p: main.cast::<c_void>(),
-                },
-            },
-        )
-    }
-}
+pub(super) mod runtime;
 
 // Equivalent to Lua 5.5's l_hashfloat: truncate the signed mantissa from
 // frexp(x) * 2^31, then add the exponent with unsigned wrapping. Extract
@@ -1424,7 +1127,6 @@ fn float_hash(x: f64) -> u32 {
 }
 
 impl Table {
-    #[inline(always)]
     fn findint(&self, k: i64) -> Option<*mut Node> {
         if self.capacity() == 0 {
             return None;
@@ -1447,50 +1149,29 @@ impl Table {
             i = next as usize - 1;
         }
     }
-    #[inline(always)]
-    pub(crate) fn array_value(&self, k: i64) -> Option<TValue> {
-        let i = (k as usize).wrapping_sub(1);
-        (i < self.asize()).then(|| self.array_get(i))
+    // Compare before narrowing, so a wide Lua key cannot alias a slot
+    // on targets with a narrower usize.
+    #[inline]
+    fn array_slot(&self, k: i64) -> Option<usize> {
+        let i = (k as u64).wrapping_sub(1);
+        (i < self.asize() as u64).then_some(i as usize)
     }
-    #[inline(always)]
+    pub(crate) fn array_value(&self, k: i64) -> Option<TValue> {
+        self.array_slot(k).map(|i| self.array_get(i))
+    }
     pub fn luaH_getint(&self, k: i64) -> TValue {
         if let Some(value) = self.array_value(k) {
             return value;
         }
         self.hash_integer(k)
     }
-    #[inline(always)]
     pub(crate) fn hash_integer(&self, k: i64) -> TValue {
         self.findint(k)
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
     }
-    // SETLIST has raw assignment semantics. A scalar prefix needs neither
-    // a remembered edge nor an incremental mark. Leave all remaining writes
-    // to the regular path if the array is too short or a GC object appears.
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline(never)]
-    pub(super) fn set_scalar_prefix(
-        &mut self,
-        start: usize,
-        slots: &[crate::defs::lobject::StackValue],
-    ) -> usize {
-        if slots.len() > self.asize().saturating_sub(start) {
-            return 0;
-        }
-        for (i, slot) in slots.iter().enumerate() {
-            let value = slot.get();
-            if value.gc_object().is_some() {
-                return i;
-            }
-            self.array_put(start + i, value);
-        }
-        slots.len()
-    }
 
-    #[inline(always)]
     pub(crate) fn try_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> bool {
-        let i = (k as usize).wrapping_sub(1);
-        if i < self.asize() {
+        if let Some(i) = self.array_slot(k) {
             unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), v) };
             self.array_put(i, v);
             return true;
@@ -1509,8 +1190,6 @@ impl Table {
         }
         false
     }
-    #[inline(always)]
-    #[cfg(any(test, feature = "c-api", feature = "rust-api"))]
     pub fn luaH_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> Option<()> {
         if self.try_setint(alloc, k, v) {
             return Some(());
@@ -1597,7 +1276,7 @@ mod tests {
             f: host,
             ud: null_mut(),
             live: 0,
-            remembered: Default::default(),
+            universe: Default::default(),
         };
         let alloc = Allocator(&mut control);
         unsafe {
@@ -1634,7 +1313,7 @@ mod tests {
             f: host,
             ud: null_mut(),
             live: 0,
-            remembered: Default::default(),
+            universe: Default::default(),
         };
         let a = Allocator(&mut control);
         unsafe {
@@ -1650,6 +1329,56 @@ mod tests {
             let sizes = ((*t).asize(), used, (*t).luaH_getn(0));
             Table::free(t, a);
             assert_eq!(sizes, (4096, 0, 4096));
+        }
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+    use crate::core::lgc::needs_barrier;
+    #[test]
+    fn incremental_colors_do_not_change_the_epoch_or_table_flags() {
+        let mut t = Table::empty();
+        t.flags.set(2);
+        for age in 0..=6 {
+            for color in [0, 8, 16, 32] {
+                t.marked = age | color;
+                assert_eq!(needs_barrier(t.marked, 8), color == 32);
+                assert!(!needs_barrier(t.marked, 0));
+                assert_eq!(t.flags.get(), 2);
+            }
+        }
+    }
+    #[test]
+    fn table_metamethod_misses_are_independent_of_gc_and_capacity() {
+        let mut t = Table::empty();
+        assert_eq!(t.flags.get() & 3, 3);
+        for event in 0..=5 {
+            t.flags.set(1 << event);
+            for mark in 0..=255 {
+                t.marked = mark;
+                t.lsizenode = 8;
+                t.asize = 513;
+                assert_eq!(t.flags.get(), 1 << event);
+                assert_eq!(t.marked, mark);
+            }
+        }
+    }
+    #[test]
+    fn remembered_set_and_finalization_are_independent() {
+        let mut t = Table::empty();
+        for bits in 0..=31 {
+            t.lsizenode = bits;
+            t.asize = 1 << 31;
+            for age in 0..=6 {
+                t.marked = age | 64;
+                assert_eq!(t.marked & 7, age);
+                t.marked &= !64;
+                assert_eq!(t.marked, age);
+                assert_eq!(t.lsizenode, bits);
+                assert_eq!(t.asize, 1 << 31);
+            }
         }
     }
 }

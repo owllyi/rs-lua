@@ -77,43 +77,20 @@ debug_functions!(
 );
 
 fn set(s: &mut lua_State, table: TValue, key: TValue, value: TValue) -> Option<()> {
-    unsafe { (*table.table()?).luaH_set(s.alloc, key, value)? };
-    s.heap.barrier(key);
-    s.heap.barrier(value);
+    unsafe { (*table.table()?).luaH_set(s.allocator(), key, value)? };
     Some(())
 }
 
 // Keep an unpublished debug value alive while its key is interned.
 // api_raw_put roots all three operands before retrying a failed resize.
-#[inline(always)]
-fn field<const N: usize>(
-    s: &mut lua_State,
-    table: TValue,
-    key: &[u8; N],
-    value: TValue,
-) -> Option<()> {
-    let key = if let Some(key) = s.interned_literal(key) {
-        key
-    } else {
-        field_name(s, key, value)?
-    };
-    api_raw_put(s, table.table()?, key, value).ok()
-}
-
-#[inline(never)]
-fn field_name(s: &mut lua_State, key: &[u8], value: TValue) -> Option<TValue> {
+fn field(s: &mut lua_State, table: TValue, key: &[u8], value: TValue) -> Option<()> {
     s.push(value);
     let name = s.api_string(key);
-    s.top -= 1;
-    name
+    s.pop_slots(1);
+    api_raw_put(s, table.table()?, name?, value).ok()
 }
 
-fn string_field<const N: usize>(
-    s: &mut lua_State,
-    table: TValue,
-    key: &[u8; N],
-    bytes: &[u8],
-) -> Option<()> {
+fn string_field(s: &mut lua_State, table: TValue, key: &[u8], bytes: &[u8]) -> Option<()> {
     let value = s.api_string(bytes)?;
     field(s, table, key, value)
 }
@@ -186,7 +163,7 @@ fn string(s: &mut lua_State, arg: c_int) -> Result<TValue, c_int> {
     let mut buf = [0u8; 64];
     if let Some(n) = value.luaO_tostringbuff(&mut buf) {
         value = s.api_string(&buf[..n]).ok_or_else(|| memory(s))?;
-        s.put(s.base + arg as usize - 1, value);
+        s.put(s.base_index() + arg as usize - 1, value);
     }
     if value.string().is_some() {
         Ok(value)
@@ -236,8 +213,16 @@ impl Target {
             None => s,
         }
     }
+    // Operations on another thread may enter emergency GC. Reborrow
+    // this caller at the actual handoff, after any intervening mutations.
+    fn with<R>(self, s: &mut lua_State, run: impl FnOnce(&mut lua_State) -> R) -> R {
+        let Some(t) = self.other else { return run(s) };
+        // SAFETY: rooted_debug keeps t alive. No caller access spans run,
+        // and the result type cannot borrow the temporary target.
+        unsafe { crate::core::active::scope(s, &[], || run(&mut *t)) }
+    }
     fn check(self, s: &mut lua_State, extra: usize) -> Result<(), c_int> {
-        if self.other.is_some() && !self.get(s).api_reserve(extra) {
+        if self.other.is_some() && !self.with(s, |source| source.api_reserve(extra)) {
             Err(error(s, b"stack overflow"))
         } else {
             Ok(())
@@ -250,7 +235,7 @@ impl Target {
 }
 
 fn getregistry(s: &mut lua_State) -> Results {
-    s.push(s.registry);
+    s.push(s.registry());
     Ok(1)
 }
 
@@ -265,9 +250,9 @@ fn setmetatable(s: &mut lua_State) -> Results {
         .stack_value(2)
         .filter(|v| v.tt == LUA_TNIL || v.table().is_some())
         .ok_or_else(|| type_error(s, 2, b"nil or table"))?;
-    let object = s.slot(s.base);
+    let object = s.slot(s.base_index());
     s.set_metatable(object, mt);
-    s.top = s.base + 1;
+    s.set_top(s.base_index() + 1);
     Ok(1)
 }
 
@@ -289,7 +274,7 @@ fn setuservalue(s: &mut lua_State) -> Results {
         return Err(type_error(s, 1, b"userdata"));
     }
     any(s, 2)?;
-    s.set_top(s.base + 2);
+    s.set_top(s.base_index() + 2);
     if set_user_value(s, 1, index) == 0 {
         s.push(TValue::NIL);
     }
@@ -384,10 +369,23 @@ fn info_table(
     Some(())
 }
 
+// A finalizer can overwrite an ancestor's argument slots via debug.setlocal.
+// Keep independent copies of the target and options for this operation.
+fn rooted_debug(s: &mut lua_State, run: fn(&mut lua_State) -> Results) -> Results {
+    let roots: [TValue; 4] =
+        std::array::from_fn(|i| s.stack_value(i as c_int + 1).unwrap_or(TValue::NIL));
+    let l = ptr::from_mut(s);
+    // SAFETY: only run accesses this state until the synchronous return.
+    unsafe { crate::core::active::scope(l, &roots, || run(&mut *l)) }
+}
+
 fn getinfo(s: &mut lua_State) -> Results {
+    rooted_debug(s, getinfo_inner)
+}
+
+fn getinfo_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let arg = target.arg;
-    let func = s.stack_value(arg).filter(|v| v.tt & 15 == LUA_TFUNCTION);
     let option = if s.stack_value(arg + 1).is_none_or(|v| v.tt == LUA_TNIL) {
         None
     } else {
@@ -398,7 +396,10 @@ fn getinfo(s: &mut lua_State) -> Results {
     if requested.first() == Some(&b'>') {
         return Err(argument_error(s, arg + 1, b"invalid option '>'"));
     }
-    let mut ar = if func.is_some() {
+    let by_function = s
+        .stack_value(arg)
+        .is_some_and(|v| v.tt & 15 == LUA_TFUNCTION);
+    let ar = if by_function {
         lua_Debug::blank()
     } else {
         let level = integer(s, arg)?;
@@ -411,7 +412,7 @@ fn getinfo(s: &mut lua_State) -> Results {
     // Options are idempotent. Deduplicating bounds scratch space even for
     // a very long option string, leaving room for '>' and a trailing NUL.
     let mut options = [0u8; 10];
-    let mut len = usize::from(func.is_some());
+    let mut len = usize::from(by_function);
     if len != 0 {
         options[0] = b'>';
     }
@@ -429,9 +430,9 @@ fn getinfo(s: &mut lua_State) -> Results {
     let what = CStr::from_bytes_with_nul(&options[..=len]).unwrap();
     // The function form always pushes the original option string with a
     // leading '>'. Hooks, error handlers and the allocator can observe it.
-    if func.is_some() {
+    if by_function {
         if requested.len() < MAXSHORTLEN {
-            if !s.reserve(1) {
+            if !s.api_reserve(1) {
                 return Err(lcheck::fail_memory(s));
             }
             let mut buf = [0; MAXSHORTLEN];
@@ -450,42 +451,81 @@ fn getinfo(s: &mut lua_State) -> Results {
             }
         }
     }
-    let source = target.get(s);
-    let top = source.top;
-    if let Some(f) = func {
-        source.push(f);
+    // Materializing the option string may have run finalizers.
+    target.check(s, 3)?;
+    // db_getinfo reads the argument again after lua_pushfstring. Its
+    // replacement may not be in rooted_debug's original snapshot.
+    let func = if by_function {
+        let Some(f) = s.stack_value(arg).filter(|v| v.tt & 15 == LUA_TFUNCTION) else {
+            return Err(argument_error(s, arg, b"function expected"));
+        };
+        Some(f)
+    } else {
+        None
+    };
+    let l = ptr::from_mut(s);
+    // SAFETY: protect the new closure (including source and name strings)
+    // until the result is published, even if another callback mutates arg.
+    // The outer borrow is suspended until the synchronous scope returns.
+    unsafe {
+        crate::core::active::scope(l, func.as_slice(), || {
+            collect_info(&mut *l, target, func, ar, what, valid)
+        })
     }
-    if let Err(status) = ar.info(source, what) {
-        let object = source.slot(source.top - 1);
-        source.top = top;
-        s.push(object);
-        return Err(status);
-    }
-    // lua_getinfo emits 'f' and 'L' even on an invalid option. Leave
-    // them visible to the handler or on the selected thread's stack.
-    if !valid {
-        return Err(argument_error(s, arg + 1, b"invalid option"));
-    }
-    // 'f' and 'L' are emitted in this order regardless of the input order.
-    let options = &options[..len];
-    let function = options.contains(&b'f').then(|| source.slot(top));
-    let lines = options
-        .contains(&b'L')
-        .then(|| source.slot(top + usize::from(function.is_some())));
-    source.top = top;
+}
+
+fn collect_info(
+    s: &mut lua_State,
+    target: Target,
+    func: Option<TValue>,
+    mut ar: lua_Debug,
+    what: &CStr,
+    valid: bool,
+) -> Results {
+    let arg = target.arg;
+    let options = what.to_bytes();
+    let result = target.with(s, |source| {
+        let top = source.top_index();
+        if let Some(f) = func {
+            source.push(f);
+        }
+        if let Err(status) = ar.info(source, what) {
+            let object = source.slot(source.top_index() - 1);
+            source.set_top(top);
+            return Err((status, object));
+        }
+        // Leave f and L on the selected stack for invalid-option handlers.
+        if !valid {
+            return Ok(None);
+        }
+        let function = options.contains(&b'f').then(|| source.slot(top));
+        let lines = options
+            .contains(&b'L')
+            .then(|| source.slot(top + usize::from(function.is_some())));
+        source.set_top(top);
+        Ok(Some((function, lines)))
+    });
+    let (function, lines) = match result {
+        Ok(Some(values)) => values,
+        Ok(None) => return Err(argument_error(s, arg + 1, b"invalid option")),
+        Err((status, object)) => {
+            s.push(object);
+            return Err(status);
+        }
+    };
     // Keep both optional results rooted on the caller, including when
     // inspecting another thread. The frame or function argument owns the
     // debug strings. Each allocation retries without rebuilding the table.
-    let base = s.top;
+    let base = s.top_index();
     for value in [function, lines].into_iter().flatten() {
         s.push(value);
     }
     if info_table(s, options, &ar, function, lines).is_none() {
-        s.top = base;
+        s.set_top(base);
         return Err(memory(s));
     }
-    let table = s.slot(s.top - 1);
-    s.top = base;
+    let table = s.slot(s.top_index() - 1);
+    s.set_top(base);
     s.push(table);
     Ok(1)
 }
@@ -493,13 +533,17 @@ fn getinfo(s: &mut lua_State) -> Results {
 // Keep the value on the caller stack while allocating its name.
 fn named_value(s: &mut lua_State, name: *const c_char) -> Results {
     push_name(s, name)?;
-    let value = s.slot(s.top - 2);
-    s.put(s.top - 2, s.slot(s.top - 1));
-    s.put(s.top - 1, value);
+    let value = s.slot(s.top_index() - 2);
+    s.put(s.top_index() - 2, s.slot(s.top_index() - 1));
+    s.put(s.top_index() - 1, value);
     Ok(2)
 }
 
 fn getlocal(s: &mut lua_State) -> Results {
+    rooted_debug(s, getlocal_inner)
+}
+
+fn getlocal_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let n = integer(s, target.arg + 1)?;
     if let Some(f) = s
@@ -519,26 +563,30 @@ fn getlocal(s: &mut lua_State) -> Results {
         s.push(TValue::NIL);
         return Ok(1);
     }
-    source.top -= 1;
-    let v = source.slot(source.top);
+    let v = source.slot(source.top_index() - 1);
+    source.pop_slots(1);
     s.push(v);
     named_value(s, name)
 }
 
 fn setlocal(s: &mut lua_State) -> Results {
+    rooted_debug(s, setlocal_inner)
+}
+
+fn setlocal_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let level = integer(s, target.arg)?;
     let n = integer(s, target.arg + 1)?;
     let ar = target.frame(s, level)?;
     let v = any(s, target.arg + 2)?;
     // Keep exactly the argument slots preceding the replacement value.
-    s.top = s.base + target.arg as usize + 1;
+    s.set_top(s.base_index() + target.arg as usize + 1);
     target.check(s, 1)?;
     let dest = target.get(s);
-    let top = dest.top;
+    let top = dest.top_index();
     dest.push(v);
     let name = unsafe { set_local(dest, &ar, n) };
-    dest.top = top;
+    dest.set_top(top);
     push_name(s, name)
 }
 
@@ -617,17 +665,10 @@ const MASKS: [(u8, u8); 3] = [(b'c', MASKCALL), (b'r', MASKRET), (b'l', MASKLINE
 
 fn hook_table(s: &mut lua_State, create: bool) -> Option<TValue> {
     const KEY: &[u8] = b"_HOOKKEY";
-    let registry = s.registry.table()?;
-    if let Some((k, v)) = unsafe { (*registry).luaH_hint(s.hooks.registry_slot.into()) }
-        && let Some(p) = k.string()
-        && unsafe { string_view(p).as_bytes() == KEY }
-        && (v.table().is_some() || !create)
-    {
-        return Some(v);
-    }
+    let registry = s.registry().table()?;
     let key = s.api_string(KEY)?;
-    let (slot, current) = unsafe { (*registry).luaH_record(key) };
-    s.hooks.registry_slot = slot as u16;
+    // SAFETY: the registry is a permanent root. No allocation during lookup.
+    let current = unsafe { (*registry).luaH_get(key) };
     if current.table().is_some() || !create {
         return Some(current);
     }
@@ -638,31 +679,28 @@ fn hook_table(s: &mut lua_State, create: bool) -> Option<TValue> {
     let name = s.luaS_newlstr(b"__mode")?;
     set(s, table, name, mode)?;
     s.set_metatable(table, table);
-    set(s, s.registry, key, table)?;
+    set(s, s.registry(), key, table)?;
     Some(table)
 }
 
 fn hook_lookup(s: &mut lua_State, key: TValue) -> Option<(TValue, TValue)> {
     let table = hook_table(s, false)?;
-    let value = table.table().map_or(TValue::NIL, |p| {
-        let hooks = unsafe { &*p };
-        match hooks.luaH_hint(s.hooks.hook_slot.into()) {
-            Some((k, v)) if k.tt == key.tt && unsafe { k.value.p == key.value.p } => v,
-            _ => {
-                let (slot, value) = hooks.luaH_record(key);
-                s.hooks.hook_slot = slot as u8;
-                value
-            }
-        }
-    });
+    // SAFETY: no callback or allocation can change the registry here.
+    let value = table
+        .table()
+        .map_or(TValue::NIL, |p| unsafe { (*p).luaH_get(key) });
     Some((table, value))
 }
 
 fn sethook(s: &mut lua_State) -> Results {
+    rooted_debug(s, sethook_inner)
+}
+
+fn sethook_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let arg = target.arg;
     let (hook, mask, count, value) = if s.stack_value(arg).is_none_or(|v| v.tt == LUA_TNIL) {
-        s.set_top(s.base + arg as usize);
+        s.set_top(s.base_index() + arg as usize);
         (None, 0, 0, TValue::NIL)
     } else {
         let pattern = string(s, arg + 1)?;
@@ -686,19 +724,23 @@ fn sethook(s: &mut lua_State) -> Results {
     s.try_alloc(|s| set(s, table, key, value))
         .ok_or_else(|| memory(s))?;
     s.push(table); // C temporary still visible to a return hook.
-    install_hook(&mut target.get(s).hooks, hook, mask.into(), count);
+    install_hook(target.get(s), hook, mask.into(), count);
     Ok(0)
 }
 
 fn gethook(s: &mut lua_State) -> Results {
+    rooted_debug(s, gethook_inner)
+}
+
+fn gethook_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let source = target.get(s);
-    let Some(hook) = current_hook(&source.hooks) else {
+    let Some(hook) = current_hook(source) else {
         s.push(TValue::NIL);
         return Ok(1);
     };
-    let mask = hook_mask(&source.hooks) as u8;
-    let count = hook_period(&source.hooks);
+    let mask = hook_mask(source) as u8;
+    let count = hook_period(source);
     let key = source.identity();
     let value = if ptr::fn_addr_eq(hook, debug_hook()) {
         target.check(s, 1)?;
@@ -739,7 +781,7 @@ unsafe extern "C" fn rs_db_hook(l: *mut lua_State, ar: *const lua_Debug) -> c_in
     s.push(table);
     s.push(f);
     let Some(name) = s.api_string(EVENTS[event]) else {
-        s.top -= 2;
+        s.pop_slots(2);
         return memory(s);
     };
     s.push(name);
@@ -754,6 +796,10 @@ unsafe extern "C" fn rs_db_hook(l: *mut lua_State, ar: *const lua_Debug) -> c_in
 }
 
 fn traceback(s: &mut lua_State) -> Results {
+    rooted_debug(s, traceback_inner)
+}
+
+fn traceback_inner(s: &mut lua_State) -> Results {
     let target = Target::new(s);
     let arg = target.arg;
     let msg = match s.stack_value(arg) {
@@ -832,7 +878,7 @@ unsafe extern "C" fn rs_db_debug(l: *mut lua_State) -> c_int {
             }
         }
         let s = unsafe { &mut *l };
-        s.set_top(s.base);
+        s.set_top(s.base_index());
     }
 }
 

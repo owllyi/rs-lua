@@ -2,7 +2,8 @@ CARGO ?= cargo
 HOST_FLAGS = -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include
 LDLIBS = -Wl,--export-dynamic -ldl -lm -lpthread
 RSLIB = target/release/librs_lua.a
-HOSTS = shutdown_order vararg_retry h01 integer_boundary value_boundary upvalue_bridge string_boundary e01 m01 m02 t01 m03 meta tm_index tm_ops tm_call y02 y03 errhandler mathlib utf8lib next threads loadfile tablelib baselib stringlib y01 y_unwind resume_oom host_loop io_pressure dump_reentry register y_methods warning check userdata constdiag package package_dl corolib oslib buffer allocswitch rundiag iolib stacklimit parsediag gcweak buffer_gc gcparams gc_checkpoints generational gcopen fixed stringstorage emergency emergency_load compiler_retry emergency_pending emergency_table emergency_key emergency_intern reader_retry fieldframes api_edges hook_lookup register_retry buffer_retry parserdepth aux_retry aux_format_retry hook_returns panic error_slots hook_error debug_options concat_buffer concat_retry debug_frames checkstack_api sourceid hook_many hook_reserve hook_grants
+HOSTS = shutdown_order vararg_retry pack_retry h01 integer_boundary value_boundary upvalue_bridge string_boundary e01 m01 m02 t01 m03 meta tm_index tm_ops tm_call y02 y03 errhandler mathlib utf8lib next threads loadfile tablelib baselib stringlib y01 y_unwind resume_oom host_loop io_pressure dump_reentry register y_methods warning check userdata constdiag package package_dl corolib oslib buffer allocswitch rundiag iolib stacklimit parsediag gcweak buffer_gc gcparams gc_checkpoints generational gcopen fixed stringstorage emergency emergency_load compiler_retry emergency_pending emergency_table emergency_key emergency_intern reader_retry fieldframes api_edges hook_lookup register_retry buffer_retry parserdepth aux_retry aux_format_retry hook_returns panic error_slots hook_error debug_options concat_buffer concat_retry debug_frames checkstack_api sourceid hook_many hook_reserve hook_grants
+HOSTS += coroutine_boundary hook_fetch first_frame wide_frame list_retry tail_preflight upvalue_relocation ancestor_access debug_thread_retry
 HOST_MODULES = target/host/callback.so target/host/pkgprobe.so target/host/pkgconsumer.so
 .PHONY: build rust full test check reference
 build:
@@ -179,12 +180,6 @@ bench-runtime: build
 	$(CC) $(HOST_FLAGS) tests/c/bench_vm.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/bc/runtime-c
 	$(CC) $(HOST_FLAGS) tests/c/bench_vm.c $(RSLIB) $(LDLIBS) -o target/bc/runtime-rs
 	python3 tools/measure_runtime.py
-
-.PHONY: compare-runtime
-compare-runtime: bench-runtime
-	$(CARGO) build --release --no-default-features --features c-api,plain-dispatch --locked --target-dir target/plain
-	$(CC) $(HOST_FLAGS) tests/c/bench_vm.c target/plain/release/librs_lua.a $(LDLIBS) -o target/bc/runtime-plain
-	python3 tools/measure_runtime.py plain
 
 .PHONY: check-accessors
 check-accessors: build
@@ -495,6 +490,7 @@ check-cross-error: build
 	$(CC) $(HOST_FLAGS) tests/c/cross_thread_error.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/error-c
 	$(CC) $(HOST_FLAGS) tests/c/cross_thread_error.c $(RSLIB) $(LDLIBS) -o target/error-rs
 	@set -e; for run in target/error-c target/error-rs; do \
+	  "$$run" 0 handler reader-local; \
 	  "$$run" direct-load; \
 	  for handler in plain handler; do \
 	    for entry in callback reader writer; do "$$run" 0 "$$handler" "$$entry"; done; \
@@ -847,7 +843,7 @@ official-layout: check-stacklevel
 
 .PHONY: official-api-full
 official-api-full:
-	$(CARGO) build --locked --lib --no-default-features --features api-probe --target-dir target/api-probe
+	RS_LUA_LTESTS_STACK=1 $(CARGO) build --locked --lib --no-default-features --features api-probe --target-dir target/api-probe
 	python3 -B tools/official_api.py "$(LUA_SRC)" "$(LUA_TESTS)" --whole-api target/api-probe/debug/librs_lua.a --counts
 	$(CC) $(HOST_FLAGS) tests/c/checkmemory.c target/api-probe/debug/librs_lua.a $(LDLIBS) -o target/api-probe/checkmemory
 	target/api-probe/checkmemory
@@ -917,10 +913,15 @@ check-native-route:
 	$(CC) $(HOST_FLAGS) tests/native_route/identity.c target/native-release/librs_lua.a $(LDLIBS) -o target/native-route/identity
 	target/native-route/identity
 
+# Catch core dependencies on items gated behind either public API.
+.PHONY: check-core-only
+check-core-only:
+	CC=false AR=false $(CARGO) check --locked --no-default-features --lib
+
 # Independent of 'build' and the C reference. Keep the artifact under test
 # separate so a simultaneous dual build cannot replace the rlib.
 .PHONY: check-native-only
-check-native-only:
+check-native-only: check-core-only
 	CC=false AR=false $(CARGO) build --locked --profile native-release --target-dir target/native-only --no-default-features --features rust-api --lib --example native_stream
 	target/native-only/native-release/examples/native_stream
 	ar t target/native-only/native-release/librs_lua.rlib >target/native-only/members.txt
@@ -949,3 +950,49 @@ check-api-matrix:
 	LUA_SRC="$(LUA_SRC)" RS_LUA_FFI_REFERENCE="$(LUA_SRC)/lua" RS_LUA_FFI_CANDIDATE=target/release/lua \
 	  $(CARGO) test --locked --features full -- --include-ignored
 	$(MAKE) check-native-route
+
+.PHONY: check-base-frames
+check-base-frames: full
+	mkdir -p target/base
+	set -eu; for test in hook_fetch first_frame wide_frame list_retry pack_retry vararg_retry closure_storage closure_retry concat_retry tm_index emergency_table table_order table_borders table_storage gcweak tail_preflight ancestor_access debug_thread_retry dump_anchor string_cache_live upvalue_relocation thread_storage resume_oom hook_grants hook_reserve hook_returns hook_error y_hooks; do \
+	  $(CC) -std=c11 -Wall -Wextra -Werror -O2 -I"$(LUA_SRC)" tests/c/$$test.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/base/official; \
+	  $(CC) $(HOST_FLAGS) -DRS_LUA_FULL tests/c/$$test.c $(RSLIB) $(LDLIBS) -o target/base/rust; \
+	  target/base/official >target/base/$$test.c.out; \
+	  target/base/rust >target/base/$$test.rs.out; \
+	  cmp target/base/$$test.c.out target/base/$$test.rs.out; \
+	done
+	set -eu; for test in vm_frame_lifetime vm_open_upvalues vm_reentry vm_debug_reread vm_nested_debug vm_iteration vm_return vm_compare vm_varargs vm_lists vm_fetch vm_values vm_loadkx vm_arith vm_tables vm_control vm_close_boundary; do \
+	  "$(LUA_SRC)/lua" -E tests/$$test.lua; \
+	  target/release/lua -E tests/$$test.lua; \
+	done
+	"$(LUA_SRC)/lua" -E tests/vm_arith_matrix.lua >target/base/arith.c.out
+	target/release/lua -E tests/vm_arith_matrix.lua >target/base/arith.rs.out
+	cmp target/base/arith.c.out target/base/arith.rs.out
+	"$(LUA_SRC)/lua" -E tests/vm_control_matrix.lua >target/base/control.c.out
+	target/release/lua -E tests/vm_control_matrix.lua >target/base/control.rs.out
+	cmp target/base/control.c.out target/base/control.rs.out
+
+.PHONY: check-base-control
+check-base-control:
+	$(CARGO) build --locked --lib --no-default-features --features stack-probe --target-dir target/stack-probe
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -DREFERENCE_CONTROL -I"$(LUA_SRC)" tests/c/control_trace.c "$(LUA_SRC)/liblua.a" $(LDLIBS) -o target/stack-probe/control-c
+	$(CC) $(HOST_FLAGS) tests/c/control_trace.c target/stack-probe/debug/librs_lua.a $(LDLIBS) -o target/stack-probe/control-rs
+	"$(LUA_SRC)/luac" -o target/stack-probe/control.luac tests/vm_control_trace.lua
+	target/stack-probe/control-c target/stack-probe/control.luac >target/stack-probe/control.c.out
+	target/stack-probe/control-rs target/stack-probe/control.luac >target/stack-probe/control.rs.out
+	cmp target/stack-probe/control.c.out target/stack-probe/control.rs.out
+	"$(LUA_SRC)/luac" -o target/stack-probe/activation.luac tests/vm_activation_trace.lua
+	target/stack-probe/control-c target/stack-probe/activation.luac activation >target/stack-probe/activation.c.out
+	target/stack-probe/control-rs target/stack-probe/activation.luac activation >target/stack-probe/activation.rs.out
+	cmp target/stack-probe/activation.c.out target/stack-probe/activation.rs.out
+
+.PHONY: check-base-strings
+check-base-strings: full
+	mkdir -p target/base
+	"$(LUA_SRC)/lua" -E tests/vm_string_boundaries.lua >target/base/strings.c.out
+	target/release/lua -E tests/vm_string_boundaries.lua >target/base/strings.rs.out
+	cmp target/base/strings.c.out target/base/strings.rs.out
+
+.PHONY: check-base-coverage
+check-base-coverage: check-base-control
+	python3 -B tools/base_coverage.py "$(LUA_SRC)" >target/stack-probe/opcodes.csv

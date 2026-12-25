@@ -98,9 +98,8 @@ fn integral(n: f64) -> TValue {
     exact_integer(n).map_or_else(|| TValue::float(n), TValue::integer)
 }
 
-#[inline(always)]
 unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
-    let (mut best, top) = unsafe { ((*l).base, (*l).top) };
+    let (mut best, top) = unsafe { ((*l).base_index(), (*l).top_index()) };
     if best == top {
         return Err(op.arg_error(unsafe { &mut *l }, 1, "value expected"));
     }
@@ -124,7 +123,6 @@ unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
 
 // Each C entry supplies a constant operation. Specialize the argument
 // checks and the return path without changing the protected C boundary.
-#[inline(always)]
 unsafe fn evaluate(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
     if matches!(op, Op::Min | Op::Max) {
         return unsafe { extreme(l, op) };
@@ -273,7 +271,7 @@ impl RanState {
         // Lua advances the state even when the arguments are rejected.
         let state = random_state::address(s)?;
         let bits = unsafe { (*state).next() };
-        let (low, high) = match s.top - s.base {
+        let (low, high) = match s.top_index() - s.base_index() {
             0 => {
                 const DIGITS: u32 = f64::MANTISSA_DIGITS;
                 let mantissa = bits >> (u64::BITS - DIGITS);
@@ -296,7 +294,7 @@ impl RanState {
 
     fn reseed(s: &mut lua_State) -> Result<(i64, i64), c_int> {
         let state = random_state::address(s)?;
-        let (a, b) = if s.top == s.base {
+        let (a, b) = if s.top_index() == s.base_index() {
             let seed = luaL_makeseed(s);
             (i64::from(seed), unsafe { (*state).next() } as i64)
         } else {
@@ -337,7 +335,7 @@ mod random_state {
     #[inline]
     pub(super) fn address(s: &mut lua_State) -> Result<*mut RanState, c_int> {
         let p = s
-            .slot(s.base - 1)
+            .slot(s.base_index() - 1)
             .c_upvalue(1)
             .and_then(|up| unsafe { up.read().userdata() })
             .filter(|&p| unsafe { (*p).is_rng() })
@@ -360,10 +358,8 @@ fn register(s: &mut lua_State) -> Option<()> {
         // A newly created random closure may only be held by this local.
         s.push(value);
         let k = s.api_string(name.as_bytes())?;
-        s.top -= 1;
-        unsafe { (*table).luaH_set(s.alloc, k, value)? };
-        s.heap.barrier(k);
-        s.heap.barrier(value);
+        s.pop_slots(1);
+        unsafe { (*table).luaH_set(s.allocator(), k, value)? };
         Some(())
     };
     let state = random_state::new(s)?;
@@ -376,7 +372,7 @@ fn register(s: &mut lua_State) -> Option<()> {
         let f = s.try_alloc(|s| s.luaF_newCclosure(callback, u8::from(shared)))?;
         set(s, op.name(), f)?;
     }
-    s.top -= 1; // both closures now keep their shared state alive
+    s.pop_slots(1); // both closures now keep their shared state alive
     for (name, value) in constants {
         set(s, name, value)?;
     }
@@ -388,59 +384,4 @@ fn register(s: &mut lua_State) -> Option<()> {
 pub(super) unsafe extern "C" fn rs_math_open(l: *mut lua_State) -> c_int {
     let s = unsafe { &mut *l };
     if register(s).is_some() { 1 } else { -memory(s) }
-}
-
-// Only exact numeric operands. Validate before drawing so fallback advances
-// the generator exactly once, even for a rejected interval.
-#[inline]
-pub(crate) fn numeric_call(s: &mut lua_State, a: usize, f: lua_CFunction) -> Option<TValue> {
-    let n = s.top - a - 1;
-    if n == 1 {
-        let floor = std::ptr::fn_addr_eq(f, Floor as lua_CFunction);
-        if floor || std::ptr::fn_addr_eq(f, Ceil as lua_CFunction) {
-            let arg = s.slot(a + 1);
-            if arg.as_integer().is_some() {
-                return Some(arg);
-            }
-            // String coercion and argument errors stay in the library.
-            let x = arg.as_float()?;
-            return Some(integral(if floor { x.floor() } else { x.ceil() }));
-        }
-    }
-    let max = std::ptr::fn_addr_eq(f, Max as lua_CFunction);
-    if n == 2 && (max || std::ptr::fn_addr_eq(f, Min as lua_CFunction)) {
-        let x = s.slot(a + 1);
-        let y = s.slot(a + 2);
-        if x.tt != y.tt {
-            return None;
-        }
-        let replace = if let Some(i) = x.as_integer() {
-            let j = y.as_integer()?;
-            if max { i < j } else { j < i }
-        } else {
-            let (i, j) = (x.number()?, y.number()?);
-            if max { i < j } else { j < i }
-        };
-        return Some(if replace { y } else { x });
-    }
-    if !std::ptr::fn_addr_eq(f, Random as lua_CFunction) {
-        return None;
-    }
-    match n {
-        0 => (),
-        1 if s.slot(a + 1).as_integer()? >= 0 => (),
-        2 if s.slot(a + 1).as_integer()? <= s.slot(a + 2).as_integer()? => (),
-        _ => return None,
-    }
-    let up = s.slot(a).c_upvalue(1)?;
-    let p = unsafe { up.read().userdata()? };
-    if !unsafe { (*p).is_rng() } {
-        return None;
-    }
-    // Exact arguments and the validated shared state exclude errors.
-    let base = s.base;
-    s.base = a + 1;
-    let value = RanState::draw(s);
-    s.base = base;
-    Some(value.expect("validated random draw"))
 }

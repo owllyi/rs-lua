@@ -32,6 +32,7 @@ typedef struct Guard {
   lua_State *resuming;
   int forwarded;
   enum Boundary boundary;
+  lua_CFunction entry;  /* single-use, only for a direct callback */
   jmp_buf env;
   volatile int status;
 } Guard;
@@ -40,6 +41,7 @@ typedef struct Guard {
  * Only the innermost C callback is a valid non-local jump target. */
 static _Thread_local Guard *active;
 static void enter(Guard *g, lua_State *L) {
+  g->entry=NULL;
   g->owner=L;
   g->outer=active;
   g->resuming=NULL;
@@ -70,9 +72,13 @@ int rs_invoke_c(lua_State *L, lua_CFunction f) {
   Guard g;
   int result;
   enter(&g,L);
+  g.entry=f;
   if (SAVE(g.env)==0) {
     result=f(L);
-    if (result<0) result=-LUA_ERRRUN;
+    /* Only a cooperating direct entry can set status and return.
+     * Ordinary C callbacks cannot encode a transfer in their count. */
+    if (g.status!=LUA_OK) result=-g.status;
+    else if (result<0) result=-LUA_ERRRUN;
   } else result=-g.status;
   leave(&g);
   return result;
@@ -120,8 +126,8 @@ static _Noreturn void raise_status(lua_State *L, int status) {
     /* lua_load protects its reader even without an outer lua_pcall. */
     if (target && frame==target &&
         (receiver!=main || target->boundary==READER || rs_has_protection(main))) {
-      extern int rs_copy_failure(lua_State *,lua_State *,int *);
-      int relay,code=rs_copy_failure(L,receiver,&relay);
+      extern int rs_copy_failure(lua_State *,lua_State *,int *,int);
+      int relay,code=rs_copy_failure(L,receiver,&relay,target->boundary==READER);
       /* Only the receiver gets the error object and its status.
        * Each earlier guard returns a private transfer status. Treating
        * this as a local error would run suspended pcallk continuations,
@@ -155,7 +161,8 @@ int lua_resume(lua_State *L,lua_State *from,int nargs,int *results) {
 }
 
 int lua_error(lua_State *L) {
-  raise_status(L,LUA_ERRRUN);
+  extern int rs_error_status(const lua_State *);
+  raise_status(L,rs_error_status(L));
 }
 
 /* The host may call back into Lua. No Rust borrow or frame spans the call. */
@@ -241,8 +248,7 @@ extern int rs_dump_stream(lua_State *,void *,int);
 
 /* Catch each throw here so no jump crosses the Rust encoder. A refusal
  * suppresses later writes but still permits string registration to fail. */
-int rs_write_block(void *state,void *ctx,const unsigned char *p,size_t n,
-                   const unsigned char *buf,size_t used) {
+int rs_write_block(void *state,void *ctx,const unsigned char *p,size_t n) {
   lua_State *L=state;
   DumpWriter *w=ctx;
   if (w->result) return LUA_OK;
@@ -250,14 +256,7 @@ int rs_write_block(void *state,void *ctx,const unsigned char *p,size_t n,
   enter(&g,L);
   g.boundary=WRITER;
   if (SAVE(g.env)==0) {
-    /* Each queued block has a one-byte length, including zero-length
-     * non-NULL blocks. Never coalesce the actual writer calls. */
-    for (size_t i=0;i<used && !w->result;) {
-      size_t len=buf[i++];
-      w->result=w->writer(L,buf+i,len,w->ud);
-      i+=len;
-    }
-    if (!w->result) w->result=w->writer(L,p,n,w->ud);
+    w->result=w->writer(L,p,n,w->ud);
   }
   leave(&g);
   return g.status;

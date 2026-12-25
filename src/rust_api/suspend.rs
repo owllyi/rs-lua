@@ -99,8 +99,8 @@ impl<Y: IntoLuaMulti, R: IntoLuaMulti> Step<Y, R> {
             Action::Yield(values, next) => {
                 // Check before converting results. A rejected suspension
                 // should not run a user-defined output conversion.
-                if !cx.state().co.active() {
-                    let message = if cx.state().main == cx.ptr.as_ptr() {
+                if !crate::core::lresume::yieldable(cx.state()) {
+                    let message = if cx.state().main_thread() == cx.ptr.as_ptr() {
                         "attempt to yield from outside a coroutine"
                     } else {
                         "attempt to yield across a C-call boundary"

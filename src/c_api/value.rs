@@ -60,12 +60,16 @@ unsafe extern "C" fn lua_pushinteger(l: *mut lua_State, i: lua_Integer) {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_tocfunction(l: *mut lua_State, idx: c_int) -> Option<lua_CFunction> {
+    unsafe { lua_tocfunction_impl(l, idx) }
+}
+
+unsafe fn lua_tocfunction_impl(l: *mut lua_State, idx: c_int) -> Option<lua_CFunction> {
     let s = unsafe { &*l };
     s.value(idx).and_then(TValue::as_c_function)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_iscfunction(l: *mut lua_State, idx: c_int) -> c_int {
-    unsafe { lua_tocfunction(l, idx).is_some() as c_int }
+    unsafe { lua_tocfunction_impl(l, idx).is_some() as c_int }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_pushlightuserdata(l: *mut lua_State, p: *mut c_void) {
@@ -106,11 +110,11 @@ unsafe extern "C" fn lua_tothread(l: *mut lua_State, idx: c_int) -> *mut lua_Sta
 unsafe extern "C" fn lua_pushthread(l: *mut lua_State) -> c_int {
     let s = unsafe { &mut *l };
     s.push(s.identity());
-    (s.main == l) as c_int
+    (s.main_thread() == l) as c_int
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lua_status(l: *mut lua_State) -> c_int {
-    unsafe { (*l).status }
+    unsafe { (*l).status_code() }
 }
 
 #[unsafe(no_mangle)]
@@ -189,7 +193,7 @@ fn other_rawlen(s: &lua_State, idx: c_int) -> u64 {
         return 0;
     };
     if let Some(t) = v.table() {
-        return unsafe { (*t).luaH_getn(s.seed) as u64 };
+        return unsafe { (*t).luaH_getn(s.seed()) as u64 };
     }
     if let Some(p) = v.userdata() {
         return unsafe { crate::core::luserdata::Udata::len(p) as u64 };

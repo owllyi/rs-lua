@@ -1,5 +1,11 @@
+mod close;
+pub(super) use close::{close, close_upvalues, close_with, mark_close};
+mod closure;
+pub(crate) use closure::{LClosure, push_closure};
+mod cell;
 use crate::core::string_view;
 use crate::defs::lopcodes::Instruction;
+pub(crate) use cell::UpVal;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChunkError {
@@ -50,9 +56,6 @@ pub struct Proto {
     pub(crate) params: u8,
     pub(crate) flags: u8,
     pub(crate) slots: u8,
-    // Stripped snapshots must preserve the presence of the empty writer
-    // record without allocating a dummy line vector per prototype.
-    pub(crate) stripped_lines: bool,
     pub(crate) code: Vec<Instruction>,
     pub(crate) constants: Vec<Constant>,
     pub(crate) up: Vec<[u8; 3]>,
@@ -71,7 +74,11 @@ use crate::{
 
 #[repr(C)]
 pub(crate) struct CClosure {
-    gc: GCObject,
+    next: *mut GCObject,
+    tt: u8,
+    marked: u8,
+    nupvalues: u8,
+    native: bool,
     pub gray: *mut GCObject,
     pub f: lua_CFunction,
     // Immediately followed by n TValue slots. The complete allocation has
@@ -111,18 +118,22 @@ impl lua_State {
         // before it becomes visible to the collector. No upvalue tail exists.
         unsafe {
             let p = self.try_alloc(|s| {
-                let p = s.alloc.new_block::<NativeClosure>(LUA_VCCL);
+                let p = s.allocator().new_block::<NativeClosure>(LUA_VCCL);
                 (!p.is_null()).then_some(p)
             })?;
             p.write(NativeClosure {
                 header: CClosure {
-                    gc: GCObject::native_closure(),
+                    next: null_mut(),
+                    tt: LUA_VCCL,
+                    marked: 0,
+                    nupvalues: 0,
+                    native: true,
                     gray: std::ptr::null_mut(),
                     f: rs_native_unbound,
                 },
                 function,
             });
-            Some(self.heap.link(p.cast()))
+            Some(self.link(p.cast()))
         }
     }
 }
@@ -137,8 +148,7 @@ impl TValue {
         // live C closure. Copy the Rc before hooks can reenter the VM.
         unsafe {
             let p = self.value.p.cast::<CClosure>();
-            (*p).gc
-                .is_native_closure()
+            (*p).native
                 .then(|| (*p.cast::<NativeClosure>()).function.clone())
         }
     }
@@ -147,14 +157,14 @@ impl TValue {
 impl CClosure {
     pub(super) fn gc_bytes(&self) -> usize {
         #[cfg(feature = "rust-api")]
-        if self.gc.is_native_closure() {
+        if self.native {
             return size_of::<NativeClosure>();
         }
         size_of::<Self>() + usize::from(self.count()) * size_of::<TValue>()
     }
     #[inline]
     pub(super) fn count(&self) -> u8 {
-        self.gc.closure_count()
+        self.nupvalues
     }
     pub unsafe fn slot(p: *mut Self, i: usize) -> *mut TValue {
         unsafe { p.add(1).cast::<TValue>().add(i) }
@@ -162,7 +172,7 @@ impl CClosure {
     pub unsafe fn free(p: *mut Self, alloc: Allocator) {
         unsafe {
             #[cfg(feature = "rust-api")]
-            if (*p).gc.is_native_closure() {
+            if (*p).native {
                 // The collector owns this allocation exclusively. Move the
                 // callback out before returning the block to the VM allocator.
                 let p = p.cast::<NativeClosure>();
@@ -184,26 +194,29 @@ impl lua_State {
                 tt: LUA_VLCF,
             });
         }
-        let start = self.top - usize::from(n);
+        let start = self.top_index().checked_sub(usize::from(n))?;
         let size = size_of::<CClosure>() + usize::from(n) * size_of::<TValue>();
         unsafe {
-            let p = self.alloc.object::<CClosure>(LUA_VCCL, size);
+            let p = self.allocator().object::<CClosure>(LUA_VCCL, size);
             if p.is_null() {
                 return None;
             }
             p.write(CClosure {
-                gc: GCObject::new_closure(LUA_VCCL, n),
+                next: null_mut(),
+                tt: LUA_VCCL,
+                marked: 0,
+                nupvalues: n,
+                native: false,
                 gray: std::ptr::null_mut(),
                 f,
             });
             for i in 0..usize::from(n) {
                 CClosure::slot(p, i).write(self.slot(start + i))
             }
-            self.top = start;
-            Some(self.heap.link(p.cast()))
+            self.set_top(start);
+            Some(self.link(p.cast()))
         }
     }
-    #[inline(always)]
     pub fn value(&self, idx: i32) -> Option<TValue> {
         if idx > LUA_REGISTRYINDEX {
             return self.stack_value(idx);
@@ -213,11 +226,11 @@ impl lua_State {
     #[inline(never)]
     fn pseudo(&self, idx: i32) -> Option<TValue> {
         if idx == LUA_REGISTRYINDEX {
-            return Some(self.registry);
+            return Some(self.registry());
         }
         if idx < LUA_REGISTRYINDEX {
             let pos = self
-                .slot(self.base - 1)
+                .slot(self.base_index() - 1)
                 .c_upvalue(LUA_REGISTRYINDEX - idx)?;
             return Some(unsafe { pos.read() });
         }
@@ -239,10 +252,7 @@ impl TValue {
     }
 }
 
-use super::{
-    lgc::Heap,
-    lmem::{ProtoSlice, ProtoVector, Vector},
-};
+use super::lmem::{ProtoSlice, ProtoVector, Vector};
 
 pub(super) const PF_FIXED: u8 = 4;
 use std::ptr::null_mut;
@@ -290,7 +300,7 @@ impl ChildProto {
     pub(super) fn new(v: TValue) -> Option<Self> {
         Some(Self(Some(std::ptr::NonNull::new(v.proto()?)?)))
     }
-    #[cfg(any(test, feature = "c-api", feature = "rust-api"))]
+    // The core bytecode validator walks children even without a host API.
     pub(super) fn proto(self) -> Option<*mut RuntimeProto> {
         self.0.map(std::ptr::NonNull::as_ptr)
     }
@@ -319,6 +329,7 @@ pub(crate) struct RuntimeProto {
     pub params: u8,
     pub flags: u8,
     pub slots: u8,
+    pub(super) publication: super::lvm::validate::Publication,
     pub children: ProtoVector<ChildProto>,
     pub(super) lines: ProtoSlice<u8>,
     pub(super) abs: ProtoSlice<[u8; 8]>,
@@ -368,6 +379,20 @@ impl TValue {
 // right-hand side. Never hold a vector iterator over a recursive load.
 pub(super) struct FillingProto(*mut RuntimeProto);
 impl FillingProto {
+    // An emergency collection may promote the draft before the next
+    // child or name is allocated. Publish each edge before allocating again.
+    pub(super) fn barrier(&self, l: &mut lua_State, edge: impl FnOnce(&RuntimeProto) -> TValue) {
+        // SAFETY: building roots the draft and the newly installed edge.
+        // End the prototype borrow before the collector marks the child.
+        unsafe {
+            let value = edge(&*self.0);
+            if value.tt & 64 != 0 {
+                super::lgc::object_barrier(l, self.0.cast(), value.value.gc);
+            }
+        }
+    }
+
+
     #[inline]
     pub(super) fn data(&mut self) -> &mut RuntimeProto {
         // Created only for a newly linked prototype, and the handle never
@@ -387,13 +412,13 @@ impl lua_State {
         })
     }
     pub(crate) fn vector<T: Copy>(&mut self, n: usize, init: T) -> Option<Vector<T>> {
-        self.try_alloc(|s| Vector::allocate(s.alloc, n, init))
+        self.try_alloc(|s| Vector::allocate(s.allocator(), n, init))
     }
     pub(super) fn proto_vector<T: Copy>(&mut self, n: usize, init: T) -> Option<ProtoVector<T>> {
-        self.try_alloc(|s| ProtoVector::allocate(s.alloc, n, init))
+        self.try_alloc(|s| ProtoVector::allocate(s.allocator(), n, init))
     }
     pub(super) fn copy_items<T: Copy>(&mut self, from: &[T]) -> Option<ProtoVector<T>> {
-        self.try_alloc(|s| ProtoVector::copy_from(s.alloc, from))
+        self.try_alloc(|s| ProtoVector::copy_from(s.allocator(), from))
     }
     pub fn constant(&mut self, k: &Constant) -> Option<TValue> {
         Some(match k {
@@ -417,7 +442,7 @@ impl lua_State {
         let last = u32::try_from(last).ok()?;
         unsafe {
             let ptr = self.try_alloc(|s| {
-                let ptr = s.alloc.new_block::<RuntimeProto>(LUA_TPROTO);
+                let ptr = s.allocator().new_block::<RuntimeProto>(LUA_TPROTO);
                 (!ptr.is_null()).then_some(ptr)
             })?;
             ptr.write(RuntimeProto {
@@ -428,6 +453,7 @@ impl lua_State {
                 params,
                 flags,
                 slots,
+                publication: Default::default(),
                 code: ProtoSlice::default(),
                 constants: ProtoVector::default(),
                 up: ProtoVector::default(),
@@ -437,45 +463,18 @@ impl lua_State {
                 abs: ProtoSlice::default(),
                 locals: ProtoVector::default(),
             });
-            Some(self.heap.link(ptr.cast()))
+            Some(self.link(ptr.cast()))
         }
     }
     #[cfg(test)]
     fn luaF_newproto(&mut self, p: &Proto) -> Option<TValue> {
         let closure = self.materialize(p, None)?;
         // SAFETY: materialize completed the closure before returning.
-        Some(unsafe { (*closure.lua_closure()?).proto_value() })
+        Some(unsafe { TValue::object((*closure.lua_closure()?).prototype.cast()) })
     }
 }
 
 impl RuntimeProto {
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(super) fn cache_leaf(&mut self) {
-        // Zero encodes MOVE. No cached leaf uses MOVE.
-        let leaf = super::lvm::runtime::simple_leaf(self).map_or(0, |op| op.0);
-        self.gc.proto_leaf().set(leaf);
-    }
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[inline]
-    pub(super) fn leaf(&self) -> Option<Instruction> {
-        std::num::NonZeroU32::new(self.gc.proto_leaf().get()).map(|word| Instruction(word.get()))
-    }
-
-    pub fn traverse(&self, h: &mut Heap) {
-        h.mark(self.source.value());
-        for &v in self.constants.iter() {
-            h.mark(v);
-        }
-        for child in self.children.iter() {
-            h.mark(child.value());
-        }
-        for u in self.up.iter() {
-            h.mark(u.name.value())
-        }
-        for local in self.locals.iter() {
-            h.mark(local.name.value())
-        }
-    }
     // Fixed streams borrow the instructions and line records from the
     // host. Only the remaining vectors belong to the collector.
     pub(super) fn gc_bytes(&self) -> usize {
@@ -507,354 +506,47 @@ impl RuntimeProto {
             a.resize(p, 1, 0);
         }
     }
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
-    pub fn snapshot(&self, strip: bool) -> Proto {
-        // An unstripped host dump writes one name per descriptor, even
-        // after loading stripped code. Missing names encode as null strings.
-
-        Proto {
-            first: self.first as usize,
-            last: self.last as usize,
-            params: self.params,
-            flags: self.flags,
-            slots: self.slots,
-            stripped_lines: strip && !self.lines.is_empty(),
-            code: self.code.to_vec(),
-            constants: self
-                .constants
-                .iter()
-                .copied()
-                .map(TValue::constant)
-                .collect(),
-            up: self.up.iter().map(|u| u.info).collect(),
-            children: self
-                .children
-                .iter()
-                .map(|v| unsafe { (*v.proto().unwrap()).snapshot(strip) })
-                .collect(),
-            debug: if strip {
-                DebugData::default()
-            } else {
-                DebugData {
-                    source: self.source.value().bytes(),
-                    lines: self.lines.to_vec(),
-                    abs: self.abs.to_vec(),
-                    locals: self
-                        .locals
-                        .iter()
-                        .map(|l| (l.name.value().bytes(), l.start as usize, l.end as usize))
-                        .collect(),
-                    names: self.up.iter().map(|u| u.name.value().bytes()).collect(),
-                }
-            },
-        }
-    }
-}
-
-#[repr(C)]
-pub(crate) struct UpVal {
-    gc: GCObject,
-    pub gray: *mut GCObject,
-    pub next: *mut UpVal,
-    payload: Value,
-}
-// The low byte stores the tag of the open thread identity or closed
-// value. The high 24 bits store an absolute stack index or CLOSED.
-// No pointer into the relocatable stack is ever kept in an upvalue.
-const CLOSED: usize = (1 << 24) - 1;
-const _: () = assert!(super::lstate::LUAI_MAXSTACK + 1024 < CLOSED);
-impl UpVal {
-    #[inline]
-    fn level(&self) -> usize {
-        (self.gc.upvalue_aux().get() >> 8) as usize
-    }
-    #[inline]
-    pub(super) fn stored(&self) -> TValue {
-        TValue {
-            tt: self.gc.upvalue_aux().get() as u8,
-            value: self.payload,
-        }
-    }
-    #[inline]
-    fn store(&mut self, level: usize, value: TValue) {
-        debug_assert!(level <= CLOSED);
-        self.payload = value.value;
-        self.gc
-            .upvalue_aux()
-            .set(((level as u32) << 8) | u32::from(value.tt));
-    }
-
-    #[cfg(any(feature = "c-api", feature = "rust-api"))]
-    pub(super) fn local_slot(&self, s: &lua_State) -> Option<usize> {
-        std::ptr::eq(self.owner()?.as_thread()?, s).then_some(self.level())
-    }
-
-    pub(super) fn owner(&self) -> Option<TValue> {
-        (self.level() != CLOSED).then_some(self.stored())
-    }
-    pub(super) fn detach(&mut self, value: TValue) {
-        self.next = std::ptr::null_mut();
-        self.store(CLOSED, value);
-    }
-}
-
-#[repr(C)]
-pub(crate) struct LClosure {
-    gc: GCObject,
-    pub gray: *mut GCObject,
-    pub prototype: *mut RuntimeProto,
-    // The trailing upvalue pointers occupy the same allocation.
-}
-const _: () = assert!(align_of::<LClosure>() >= align_of::<*mut UpVal>());
-
-// Slots can be joined through the debug API. Read the pointer on demand
-// instead of retaining any references to the potentially replaced cell.
-pub(crate) struct Captures<'a>(&'a [std::cell::Cell<*mut UpVal>]);
-impl Captures<'_> {
-    #[inline]
-    pub(crate) fn get(&self, i: usize) -> Option<TValue> {
-        let p = self.0.get(i)?.get();
-        (!p.is_null()).then_some(TValue {
-            tt: LUA_TUPVAL | 64,
-            value: Value { p: p.cast() },
-        })
-    }
-    #[inline]
-    pub(super) fn set(&self, i: usize, v: TValue) -> Option<()> {
-        self.0.get(i)?.set(v.upval()?);
-        Some(())
-    }
-    pub(super) fn len(&self) -> usize {
-        self.0.len()
-    }
-    pub(super) fn iter(&self) -> impl Iterator<Item = TValue> + '_ {
-        (0..self.len()).filter_map(|i| self.get(i))
-    }
-}
-impl LClosure {
-    pub(super) fn gc_bytes(&self) -> usize {
-        Self::bytes(self.gc.closure_count())
-    }
-
-    #[inline]
-    fn bytes(n: u8) -> usize {
-        size_of::<Self>() + usize::from(n) * size_of::<*mut UpVal>()
-    }
-    #[inline]
-    pub(super) fn proto_value(&self) -> TValue {
-        TValue {
-            tt: LUA_TPROTO | 64,
-            value: Value {
-                p: self.prototype.cast(),
-            },
-        }
-    }
-    /// The caller keeps p rooted for the entire lifetime of the result.
-    #[inline]
-    pub(crate) unsafe fn captures<'a>(p: *mut Self) -> Captures<'a> {
-        // SAFETY: the length is fixed before linking. Every slot is a
-        // null pointer (still building) or an initialized upvalue pointer.
-        // Cell has the layout of its payload and permits debug.upvaluejoin.
-        unsafe {
-            let n = usize::from((*p).gc.closure_count());
-            Captures(std::slice::from_raw_parts(p.add(1).cast(), n))
-        }
-    }
-    pub unsafe fn free(p: *mut Self, alloc: Allocator) {
-        unsafe {
-            let size = (*p).gc_bytes();
-            alloc.resize(p.cast::<u8>(), size, 0);
-        }
-    }
-}
-impl TValue {
-    pub fn lua_closure(self) -> Option<*mut LClosure> {
-        (self.tt == (LUA_VLCL | 64)).then(|| unsafe { self.value.p.cast() })
-    }
-    pub fn upval(self) -> Option<*mut UpVal> {
-        (self.tt == (LUA_TUPVAL | 64)).then(|| unsafe { self.value.p.cast() })
-    }
-}
-impl lua_State {
-    fn newupval(&mut self, level: usize, value: TValue) -> Option<TValue> {
-        unsafe {
-            let p = self.try_alloc(|s| {
-                let p = s.alloc.new_block::<UpVal>(LUA_TUPVAL);
-                (!p.is_null()).then_some(p)
-            })?;
-            p.write(UpVal {
-                gc: GCObject::new(LUA_TUPVAL),
-                gray: null_mut(),
-                next: null_mut(),
-                payload: value.value,
-            });
-            (*p).store(level, value);
-            Some(self.heap.link(p.cast()))
-        }
-    }
-    /// Open upvalues identify absolute stack slots, never pointers into the
-    /// relocatable allocation. Each slot has at most one open upvalue.
-    pub fn luaF_findupval(&mut self, level: usize) -> Option<TValue> {
-        if level >= self.top {
-            return None;
-        }
-        unsafe {
-            let mut prev: *mut UpVal = null_mut();
-            let mut current = self.openupval;
-            while !current.is_null() {
-                if (*current).level() == level {
-                    return Some(TValue::object(current.cast()));
-                }
-                if (*current).level() < level {
-                    break;
-                }
-                prev = current;
-                current = (*current).next;
-            }
-            let v = self.newupval(level, self.identity())?;
-            let p = v.upval()?;
-            (*p).next = current;
-            if prev.is_null() {
-                self.openupval = p
-            } else {
-                (*prev).next = p
-            }
-            Some(v)
-        }
-    }
-    pub fn luaF_closeupval(&mut self, level: usize) {
-        unsafe {
-            while !self.openupval.is_null() && (*self.openupval).level() >= level {
-                let p = self.openupval;
-                self.openupval = (*p).next;
-                let value = self.slot((*p).level());
-                (*p).detach(value);
-                self.alloc.remember_write(p.cast(), value);
-                self.heap.barrier(value);
-            }
-        }
-    }
-    #[inline]
-    pub fn read_upval(&self, v: TValue) -> Option<TValue> {
-        let p = v.upval()?;
-        unsafe {
-            Some(if (*p).level() == CLOSED {
-                (*p).stored()
-            } else {
-                // While open, the storage doubles as a reference to the
-                // stack owner. GC traces the cell and detaches it if orphaned.
-                let owner = (*p).stored().as_thread()?;
-                if std::ptr::eq(owner, self) {
-                    self.slot((*p).level())
-                } else {
-                    (*owner).slot((*p).level())
-                }
-            })
-        }
-    }
-    #[inline]
-    pub fn write_upval(&mut self, v: TValue, value: TValue) -> Option<()> {
-        let p = v.upval()?;
-        unsafe {
-            if (*p).level() == CLOSED {
-                (*p).store(CLOSED, value);
-                self.alloc.remember_write(p.cast(), value);
-                self.heap.barrier(value)
-            } else {
-                let owner = (*p).stored().as_thread()?;
-                if std::ptr::eq(owner, self) {
-                    self.put((*p).level(), value)
-                } else {
-                    (*owner).put((*p).level(), value)
-                }
-            }
-        }
-        Some(())
-    }
-    #[cfg(any(test, feature = "c-api", feature = "rust-api"))]
-    pub fn luaF_newLclosure(
-        &mut self,
-        prototype: TValue,
-        parent: Option<(TValue, usize)>,
-    ) -> Option<TValue> {
-        let p = prototype.proto()?;
-        // SAFETY: the enclosing frame or loader keeps the prototype alive.
-        let count = u8::try_from(unsafe { &*p }.up.len()).ok()?;
-        let closure = self.allocate_lclosure(prototype, count)?;
-        self.init_lclosure(closure, parent)
-    }
-
-    // A binary main chunk declares its capture count before its prototype
-    // vectors. Publish only a real prototype and fully zeroed capture slots.
-    pub(super) fn allocate_lclosure(&mut self, prototype: TValue, count: u8) -> Option<TValue> {
-        unsafe {
-            let p = prototype.proto()?;
-            let f = self.building(prototype, |s| {
-                s.try_alloc(|s| {
-                    let f = s.alloc.object::<LClosure>(LUA_VLCL, LClosure::bytes(count));
-                    (!f.is_null()).then_some(f)
-                })
-            })?;
-            f.write(LClosure {
-                gc: GCObject::new_closure(LUA_VLCL, count),
-                gray: null_mut(),
-                prototype: p,
-            });
-            // The first capture may allocate and run an emergency GC.
-            // Initialize the complete tail before exposing the closure.
-            f.add(1)
-                .cast::<*mut UpVal>()
-                .write_bytes(0, usize::from(count));
-            Some(self.heap.link(f.cast()))
-        }
-    }
-
-    pub(super) fn init_lclosure(
-        &mut self,
-        result: TValue,
-        parent: Option<(TValue, usize)>,
-    ) -> Option<TValue> {
-        // SAFETY: allocate_lclosure initialized both the prototype pointer and
-        // all the slots. A failed load cannot execute this closure.
-        unsafe {
-            let f = result.lua_closure()?;
-            let p = (*f).prototype;
-            self.building(result, |s| {
-                let slots = LClosure::captures(f);
-                if slots.len() != (&*p).up.len() {
-                    return None;
-                }
-                for i in 0..slots.len() {
-                    let u = (&(*p).up)[i];
-                    let captured = if let Some((parent, base)) = parent {
-                        let pos = usize::from(u.info[1]);
-                        if u.info[0] != 0 {
-                            s.luaF_findupval(base + pos)?
-                        } else {
-                            LClosure::captures(parent.lua_closure()?).get(pos)?
-                        }
-                    } else {
-                        let v = if i == 0 {
-                            (*s.registry.table()?).luaH_getint(2)
-                        } else {
-                            TValue::NIL
-                        };
-                        s.newupval(CLOSED, v)?
-                    };
-                    slots.set(i, captured)?;
-                }
-                Some(result)
-            })
-        }
-    }
 }
 
 #[cfg(test)]
 mod captures {
     use super::*;
+    use crate::core::GcRequest::*;
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     use crate::core::lgc::{NEW, OLD, OLD0, OLD1, SURVIVAL, TOUCHED1, TOUCHED2};
+    impl lua_State {
+        fn gc_request(&mut self, r: crate::core::GcRequest) -> i32 {
+            unsafe { Self::gc_control(self, r) }
+        }
+        fn test_root(&mut self, p: TValue) -> Option<TValue> {
+            self.building(p, |s| {
+                let n = unsafe { (&(*p.proto()?).up).len() };
+                let f = s.allocate_lclosure(p, n.try_into().ok()?)?;
+                s.init_lclosure(f)
+            })
+        }
+        fn check_generation(&self, v: TValue, age: u8, scans: u8) {
+            unsafe {
+                let obj = v.gc_object().unwrap();
+                let mut cursor = (*self.global).allgc;
+                while cursor != obj {
+                    assert!(!cursor.is_null(), "collected a live object");
+                    cursor = (*cursor).next;
+                }
+                let actual = (*obj).marked & 7;
+                assert_eq!(actual, age);
+                // In V5 the age field itself encodes future visits.
+                assert_eq!(
+                    match actual {
+                        5 => 2,
+                        3 | 6 => 1,
+                        _ => 0,
+                    },
+                    scans
+                );
+            }
+        }
+    }
     use crate::core::lstate::{close_state, new_state};
     use std::ffi::c_void;
     #[cfg(feature = "stack-probe")]
@@ -913,6 +605,11 @@ mod captures {
     }
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
     #[test]
+    fn sweep_preserves_order_when_the_last_survivor_is_registered() {
+        with_test_state(lua_State::check_sweep_order);
+    }
+    #[cfg(any(feature = "c-api", feature = "rust-api"))]
+    #[test]
     fn p0_finalizer_ownership_phases() {
         with_test_state(lua_State::check_finalizer_ownership);
     }
@@ -925,23 +622,23 @@ mod captures {
     #[test]
     fn p0_metatable_promotion() {
         with_test_state(|s| {
-            s.luaC_changemode(true);
+            s.gc_request(Generational);
             let owner = s.luaH_new(0, 0).unwrap();
             s.push(owner);
-            s.luaC_fullgc();
-            s.heap.running = false;
+            s.gc_request(Collect);
+            s.gc_request(Stop);
             for _ in 0..128 {
-                s.luaC_fullgc();
+                s.gc_request(Collect);
                 let mt = s.luaH_new(0, 0).unwrap();
                 s.set_metatable(owner, mt);
                 // A metatable is promoted by a forward barrier. The old
                 // owner does not have to stay on the remembered list.
                 for age in [OLD0, OLD1, OLD] {
                     if age != OLD0 {
-                        s.luaC_step(0);
+                        s.gc_request(Step(0));
                     }
-                    s.heap.check_generation(owner, OLD, 0);
-                    s.heap.check_generation(mt, age, u8::from(age == OLD1));
+                    s.check_generation(owner, OLD, 0);
+                    s.check_generation(mt, age, u8::from(age == OLD1));
                     assert_eq!(s.metatable(owner).gc_object(), mt.gc_object());
                 }
             }
@@ -951,11 +648,11 @@ mod captures {
     #[test]
     fn forwarded_metatable_outlives_replacement_and_mode_switches() {
         with_test_state(|s| {
-            s.luaC_changemode(true);
+            s.gc_request(Generational);
             let owner = s.luaH_new(0, 0).unwrap();
             s.push(owner);
-            s.luaC_fullgc();
-            s.heap.running = false;
+            s.gc_request(Collect);
+            s.gc_request(Stop);
             for _ in 0..16 {
                 let mt = s.luaH_new(0, 0).unwrap();
                 let inner = s.luaH_new(0, 0).unwrap();
@@ -963,24 +660,26 @@ mod captures {
                 s.set_metatable(owner, mt); // no double link
                 s.set_metatable(mt, inner);
                 s.set_metatable(owner, TValue::NIL);
-                for t in [mt, inner] {
-                    s.heap.check_generation(t, OLD0, 0);
-                }
-                s.luaC_step(0);
-                for t in [mt, inner] {
-                    s.heap.check_generation(t, OLD1, 1);
-                }
-                s.luaC_step(0);
-                for t in [mt, inner] {
-                    s.heap.check_generation(t, OLD, 0);
+                // Lua 5.5.1 luaC_barrier_ grays the first table. Its new
+                // metatable is not marked until the parent is traversed.
+                for (step, (outer_age, inner_age)) in
+                    [(OLD0, NEW), (OLD1, SURVIVAL), (OLD, OLD1), (OLD, OLD)]
+                        .into_iter()
+                        .enumerate()
+                {
+                    if step > 0 {
+                        s.gc_request(Step(0));
+                    }
+                    s.check_generation(mt, outer_age, u8::from(outer_age == OLD1));
+                    s.check_generation(inner, inner_age, u8::from(inner_age == OLD1));
                 }
                 let pending = s.luaH_new(0, 0).unwrap();
                 s.set_metatable(owner, pending);
-                s.heap.check_generation(pending, OLD0, 0);
-                s.luaC_changemode(false);
-                s.luaC_fullgc();
-                s.luaC_changemode(true);
-                s.heap.check_generation(pending, OLD, 0);
+                s.check_generation(pending, OLD0, 0);
+                s.gc_request(Incremental);
+                s.gc_request(Collect);
+                s.gc_request(Generational);
+                s.check_generation(pending, OLD, 0);
                 assert_eq!(s.metatable(owner).gc_object(), pending.gc_object());
             }
         });
@@ -997,13 +696,13 @@ mod captures {
             let l = new_state(Some(moving), &raw mut bytes as *mut c_void, 51);
             assert!(!l.is_null());
             let s = &mut *l;
-            s.luaC_changemode(true);
+            s.gc_request(Generational);
             let owner = s.luaS_newudata(0, 2).unwrap();
             s.push(owner);
             for round in 0..256 {
-                s.heap.running = false;
+                s.gc_request(Stop);
                 if round % 2 == 0 {
-                    s.luaC_fullgc();
+                    s.gc_request(Collect);
                 } else {
                     // Force the retry path with a young object reachable
                     // only via slot 1. The next store must re-arm the barrier.
@@ -1016,18 +715,18 @@ mod captures {
                         (attempts == 2).then_some(())
                     });
                     assert_eq!(result, Some(()));
-                    assert!(!s.heap.running);
-                    s.heap.check_generation(pending, OLD, 0);
+                    assert_eq!(s.gc_request(IsRunning), 0);
+                    s.check_generation(pending, OLD, 0);
                 }
-                s.heap.check_generation(owner, OLD, 0);
+                s.check_generation(owner, OLD, 0);
                 let child = s.luaH_new(1, 0).unwrap();
                 s.push(child);
                 assert_eq!(set_user_value(s, 1, 1), 1);
-                s.heap.check_generation(owner, TOUCHED1, 2);
-                s.heap.check_generation(child, NEW, 0);
-                s.luaC_step(0);
-                s.heap.check_generation(owner, TOUCHED2, 1);
-                s.heap.check_generation(child, SURVIVAL, 0);
+                s.check_generation(owner, TOUCHED1, 2);
+                s.check_generation(child, NEW, 0);
+                s.gc_request(Step(0));
+                s.check_generation(owner, TOUCHED2, 1);
+                s.check_generation(child, SURVIVAL, 0);
                 let second = s.luaH_new(0, 0).unwrap();
                 s.push(second);
                 assert_eq!(set_user_value(s, 1, 2), 1);
@@ -1037,15 +736,13 @@ mod captures {
                     (OLD, OLD, OLD1, 0),
                 ] {
                     if latest != NEW {
-                        s.luaC_step(0);
+                        s.gc_request(Step(0));
                     }
-                    s.heap.check_generation(owner, phase, scans);
-                    s.heap
-                        .check_generation(second, latest, u8::from(latest == OLD1));
-                    s.heap
-                        .check_generation(child, first, u8::from(first == OLD1));
+                    s.check_generation(owner, phase, scans);
+                    s.check_generation(second, latest, u8::from(latest == OLD1));
+                    s.check_generation(child, first, u8::from(first == OLD1));
                 }
-                s.heap.running = true;
+                s.gc_request(Restart);
             }
             close_state(l);
         }
@@ -1063,19 +760,19 @@ mod captures {
             let l = new_state(Some(moving), (&raw mut bytes).cast(), 42);
             assert!(!l.is_null());
             let s = &mut *l;
-            s.heap.running = false;
+            s.gc_request(Stop);
             s.push(TValue::integer(39402719));
             let owner = s.luaF_newCclosure(unused, 1).unwrap();
             s.push(owner);
-            s.base = s.top;
-            s.luaC_changemode(true);
+            (*s.ci).func.ptr = s.top.ptr.sub(1);
+            s.gc_request(Generational);
             let idx = LUA_REGISTRYINDEX - 1;
             let n = s.value(idx).unwrap();
             let v = crate::core::lapi::number_string(s, idx, n).unwrap();
             assert_eq!(s.value(idx).unwrap().string(), v.string());
-            assert!((*owner.gc_object().unwrap()).visits() > 0);
+            s.check_generation(v, OLD0, 0);
             for _ in 0..3 {
-                s.luaC_step(0);
+                s.gc_request(Step(0));
             }
             assert_eq!(&*s.value(idx).unwrap().bytes().unwrap(), b"39402719");
             close_state(l);
@@ -1098,9 +795,9 @@ mod captures {
             assert!(!l.is_null());
             let s = &mut *l;
             let root = s.luaF_newproto(&p).unwrap();
-            let closure = s.luaF_newLclosure(root, None).unwrap();
+            let closure = s.test_root(root).unwrap();
             s.push(closure);
-            s.luaC_fullgc();
+            s.gc_request(Collect);
             let proto = &*root.proto().unwrap();
             let literal = proto.constants[0].string().unwrap();
             assert_eq!(proto.children.len(), 2);
@@ -1134,9 +831,9 @@ mod captures {
                     .unwrap()
                     .0;
                 let root = s.luaF_newproto(&p).unwrap();
-                let closure = s.luaF_newLclosure(root, None).unwrap();
+                let closure = s.test_root(root).unwrap();
                 s.push(closure);
-                s.luaC_fullgc();
+                s.gc_request(Collect);
                 let root = &*root.proto().unwrap();
                 let literal = root.constants[0].string();
                 assert!(literal.is_some());
@@ -1170,9 +867,9 @@ mod captures {
             assert!(!l.is_null());
             let s = &mut *l;
             let root = s.luaF_newproto(&p).unwrap();
-            let closure = s.luaF_newLclosure(root, None).unwrap();
+            let closure = s.test_root(root).unwrap();
             s.push(closure);
-            s.luaC_fullgc();
+            s.gc_request(Collect);
             let root = &*root.proto().unwrap();
             let child = &*root.children[0].proto().unwrap();
             let grandchild = &*child.children[0].proto().unwrap();
@@ -1223,7 +920,7 @@ mod captures {
             s.push(owned);
             let borrowed = FixedChunk::new(input).load(s).unwrap();
             s.push(borrowed);
-            s.luaC_fullgc();
+            s.gc_request(Collect);
             let p = &*(*borrowed.lua_closure().unwrap()).prototype;
             let copy = &*(*owned.lua_closure().unwrap()).prototype;
             assert_eq!(p.flags, copy.flags | PF_FIXED);
@@ -1249,16 +946,92 @@ mod captures {
     }
 
     #[test]
+    fn recursive_destination_roots_an_unfinished_closure_through_retry() {
+        #[derive(Default)]
+        struct Probe {
+            bytes: usize,
+            deny: bool,
+            refusals: usize,
+        }
+        unsafe extern "C" fn deny_cells(
+            ud: *mut c_void,
+            p: *mut c_void,
+            old: usize,
+            n: usize,
+        ) -> *mut c_void {
+            // SAFETY: the test owns the probe until close_state returns.
+            let probe = unsafe { &mut *ud.cast::<Probe>() };
+            if probe.deny && p.is_null() && old == LUA_TUPVAL as usize && n != 0 {
+                probe.refusals += 1;
+                return null_mut();
+            }
+            // SAFETY: delegate all other requests with the original layout.
+            unsafe { moving((&raw mut probe.bytes).cast(), p, old, n) }
+        }
+
+        let mut probe = Probe::default();
+        // SAFETY: the state and all inspected cells are live until close.
+        // The test only reads the incomplete closure, never executes it.
+        unsafe {
+            let l = new_state(Some(deny_cells), (&raw mut probe).cast(), 42);
+            assert!(!l.is_null());
+            let s = &mut *l;
+            let root = s
+                .luaF_newproto(&Proto {
+                    slots: 4,
+                    ..Proto::default()
+                })
+                .unwrap();
+            let parent = s.test_root(root).unwrap();
+            s.push(parent);
+            (*s.ci).func.ptr = s.top.ptr.sub(1);
+            let dst = s.top_index();
+            s.push(TValue::NIL);
+            let proto = s
+                .luaF_newproto(&Proto {
+                    up: vec![[1, 0, 0]],
+                    ..Proto::default()
+                })
+                .unwrap();
+            probe.deny = true;
+            assert!(
+                push_closure(s, proto.proto().unwrap(), parent.lua_closure().unwrap(), 0).is_err()
+            );
+            probe.deny = false;
+            assert_eq!(probe.refusals, 2);
+            s.gc_request(Collect);
+            let f = s.slot(dst).lua_closure().unwrap();
+            assert_eq!((*f).prototype, proto.proto().unwrap());
+            assert!(LClosure::capture(f, 0).is_none());
+            push_closure(s, proto.proto().unwrap(), parent.lua_closure().unwrap(), 0).unwrap();
+            let complete = s.slot(dst);
+            let cell = LClosure::capture(complete.lua_closure().unwrap(), 0).unwrap();
+            assert!(UpVal::read(cell).raw_equal(complete));
+            close_upvalues(s, s.stack.ptr.add(dst));
+            s.gc_request(Collect);
+            assert!(UpVal::read(cell).raw_equal(complete));
+            close_state(l);
+        }
+        assert_eq!(probe.bytes, 0);
+    }
+
+    #[test]
     fn shared_open_slot_moves_and_then_closes() {
         let mut bytes = 0usize;
         unsafe {
             let l = new_state(Some(moving), (&raw mut bytes).cast(), 42);
             assert!(!l.is_null());
             let s = &mut *l;
-            let root = s.luaF_newproto(&Proto::default()).unwrap();
-            let parent = s.luaF_newLclosure(root, None).unwrap();
+            let root = s
+                .luaF_newproto(&Proto {
+                    slots: 4,
+                    ..Proto::default()
+                })
+                .unwrap();
+            let parent = s.test_root(root).unwrap();
             s.push(parent);
-            let level = s.top;
+            (*s.ci).func.ptr = s.top.ptr.sub(1);
+            let level = s.top_index();
             s.push(TValue::integer(10));
             let proto = s
                 .luaF_newproto(&Proto {
@@ -1268,138 +1041,71 @@ mod captures {
                 .unwrap();
             let mut closures = vec![];
             for _ in 0..2 {
-                let f = s.luaF_newLclosure(proto, Some((parent, level))).unwrap();
-                s.push(f);
-                closures.push(f);
+                let dst = s.top_index();
+                s.push(TValue::NIL);
+                push_closure(
+                    s,
+                    proto.proto().unwrap(),
+                    parent.lua_closure().unwrap(),
+                    dst - level,
+                )
+                .unwrap();
+                closures.push(s.slot(dst));
             }
-            let a = LClosure::captures(closures[0].lua_closure().unwrap())
-                .get(0)
-                .unwrap();
-            let b = LClosure::captures(closures[1].lua_closure().unwrap())
-                .get(0)
-                .unwrap();
-            assert_eq!(a.upval(), b.upval());
+            let a = LClosure::capture(closures[0].lua_closure().unwrap(), 0).unwrap();
+            let b = LClosure::capture(closures[1].lua_closure().unwrap(), 0).unwrap();
+            assert_eq!(a, b);
             for extra in [100, 1000, 10000] {
-                assert!(s.reserve(extra));
-                s.luaC_fullgc();
-                s.write_upval(a, TValue::integer(extra as i64)).unwrap();
+                assert!(s.api_reserve(extra));
+                s.gc_request(Collect);
+                UpVal::set(a, TValue::integer(extra as i64));
                 assert_eq!(s.slot(level).as_integer(), Some(extra as i64));
-                assert_eq!(s.read_upval(b).unwrap().as_integer(), Some(extra as i64));
+                assert_eq!(UpVal::read(b).as_integer(), Some(extra as i64));
             }
-            s.luaF_closeupval(level);
+            close_upvalues(s, s.stack.ptr.add(level));
             s.put(level, TValue::NIL);
-            s.luaC_fullgc();
-            assert_eq!(s.read_upval(a).unwrap().as_integer(), Some(10000));
-            s.write_upval(b, TValue::integer(42)).unwrap();
-            assert_eq!(s.read_upval(a).unwrap().as_integer(), Some(42));
+            s.gc_request(Collect);
+            assert_eq!(UpVal::read(a).as_integer(), Some(10000));
+            UpVal::set(b, TValue::integer(42));
+            assert_eq!(UpVal::read(a).as_integer(), Some(42));
             close_state(l);
             assert_eq!(bytes, 0);
         }
     }
 }
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-mod closing {
-    use super::*;
-    use crate::core::{
-        ltm::{TM_CLOSE, luaT_callTM},
-        lvm::runtime::error,
-    };
-    use std::ffi::c_int;
 
-    impl RuntimeProto {
-        pub fn local_name(&self, pc: usize, register: usize) -> Option<TValue> {
-            self.locals
-                .iter()
-                .filter(|v| v.start as usize <= pc && pc < v.end as usize)
-                .nth(register)
-                .map(|v| v.name.value())
+pub(crate) enum CloseMode {
+    KeepTop,
+}
+pub(crate) unsafe fn luaF_close(
+    l: *mut lua_State,
+    index: usize,
+    _mode: CloseMode,
+) -> super::ldo::VmResult<()> {
+    unsafe {
+        if index > (*l).top_index() {
+            return Err(LUA_ERRRUN);
         }
+        close_with(l, (*l).stack.ptr.add(index), true, LUA_OK, false)
     }
-    impl lua_State {
-        pub fn luaF_newtbcupval(
-            &mut self,
-            level: usize,
-            name: Option<TValue>,
-        ) -> Result<(), c_int> {
-            let value = self.slot(level);
-            if !value.truth() {
-                return Ok(());
-            }
-            if self.luaT_gettmbyobj(value, TM_CLOSE).is_none() {
-                // Match luaG_findlocal for unnamed but valid stack slots.
-                // A zero frame limit denotes a C frame, including the host.
-                let fallback: &[u8] = if level < self.base || level >= self.top {
-                    b"?"
-                } else if self.hooks.current.limit == 0 {
-                    b"(C temporary)"
-                } else {
-                    b"(temporary)"
-                };
-                let name = name.and_then(TValue::bytes);
-                let name = String::from_utf8_lossy(name.as_deref().unwrap_or(fallback));
-                return Err(error(
-                    self,
-                    format!("variable '{name}' got a non-closable value").as_bytes(),
-                ));
-            }
-            if level <= self.tbclist() || level >= self.top {
-                return Err(error(self, b"invalid closing slot"));
-            }
-            self.mark_close(level);
-            Ok(())
-        }
+}
+impl lua_State {
+    pub(crate) fn tbclist(&self) -> usize {
+        unsafe { self.tbclist.ptr.offset_from_unsigned(self.stack.ptr) }
     }
-
-    /// Preserve all live results across normal close. On failure keep one
-    /// rooted error slot and pass its newest value to each remaining closer.
-    /// Unlink first so that a throwing or reentrant method is never repeated.
-    pub(crate) unsafe fn luaF_close(
-        l: *mut lua_State,
-        level: usize,
-        mut status: c_int,
-    ) -> Result<(), c_int> {
-        let s = unsafe { &mut *l };
-        s.luaF_closeupval(level);
-        let error_at = s.top - usize::from(status != LUA_OK);
-        while unsafe { (*l).tbclist() >= level } {
-            let s = unsafe { &mut *l };
-            let at = s.pop_close();
-            let object = s.slot(at);
-            let method = s.luaT_gettmbyobj(object, TM_CLOSE).unwrap_or(TValue::NIL);
-            let rc = if status == LUA_OK {
-                unsafe { luaT_callTM(l, method, &[object], false) }
-            } else {
-                let previous = s.slot(error_at);
-                unsafe { luaT_callTM(l, method, &[object, previous], false) }
-            };
-            if let Err(code) = rc {
-                if matches!(
-                    code,
-                    crate::ffi::lua::LUA_YIELD
-                        | crate::core::lresume::SELF_CLOSE
-                        | crate::core::lresume::FORWARD
-                ) {
-                    return Err(code);
-                }
-                let s = unsafe { &mut *l };
-                // A failed resume keeps the error frame intact. Folding its
-                // result into this frame would put top below the active base.
-                // Remaining variables belong to a later close_statethread.
-                if s.co.unprotected() {
-                    return Err(code);
-                }
-                let error = s.slot(s.top - 1);
-                s.put(error_at, error);
-                s.top = error_at + 1;
-                status = code;
+    pub(crate) fn luaF_newtbcupval(
+        &mut self,
+        index: usize,
+        _name: Option<&[u8]>,
+    ) -> super::ldo::VmResult<()> {
+        unsafe {
+            if index >= self.top_index() {
+                return Err(LUA_ERRRUN);
             }
-        }
-        if status == LUA_OK {
+            let slot = self.stack.ptr.add(index);
+            mark_close(self, slot)?;
+            (*self.ci).status |= super::lstate::CallInfo::TBC;
             Ok(())
-        } else {
-            Err(status)
         }
     }
 }
-#[cfg(any(feature = "c-api", feature = "rust-api"))]
-pub(crate) use closing::luaF_close;

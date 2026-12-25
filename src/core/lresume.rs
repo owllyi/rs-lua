@@ -1,557 +1,582 @@
-//! Cooperative continuations use stack indices and C function pointers.
-//! With the native feature a thread may also retain one owned Rust step.
-//! C jumps land in the innermost C guard. No native stack is suspended.
+// Lua 5.5.1 ldo.c and lapi.c, coroutine and continuation boundaries.
+// The thread owns all suspended state. Only synchronous protection records
+// point into the host stack and all such records are removed on return.
 use super::{
-    ldo::{MAX_C_CALLS, finish_call, luaD_ccall, luaD_pcall, public_status},
-    lhooks::{self, Checkpoint},
-    lstate::lua_State,
-    lvm::runtime::{error, luaV_resume},
+    active, ldebug,
+    ldo::{self, VmResult},
+    lfunc, lhooks,
+    lstate::{CallInfo, FrameState, HostFrame, StkId, Transfer, lua_State},
+    lvm::runtime,
 };
-use crate::ffi::lua::*;
-use std::{ffi::c_int, ptr::null_mut};
+use crate::{
+    defs::lobject::StackValue,
+    ffi::{bridge, lua::*},
+};
+use std::ptr::null_mut;
 
-pub(super) const SELF_CLOSE: c_int = 0x201;
-pub(super) const RECOVER: c_int = 0x202;
-// An unprotected sibling transferred its error to a protected main thread.
-// This status is only a request to return through outstanding Rust calls.
-// It is neither an error of this coroutine nor a resumable suspension.
-pub(crate) const FORWARD: c_int = 0x203;
-#[derive(Clone, Copy)]
-pub(super) enum Next {
-    Lua,
-    #[cfg(feature = "rust-api")]
-    Native,
-    Callback {
-        k: Option<lua_KFunction>,
-        ctx: isize,
-        handler: Option<Option<std::num::NonZeroU32>>,
-    },
-    Closing(Result<usize, c_int>),
-}
-#[derive(Clone, Copy)]
-pub(super) struct Activation {
-    pub base: u32,
-    pub func: u32,
-    pub wanted: c_int,
-    pub watermark: Checkpoint,
-    pub next: Next,
-}
+pub(crate) const FORWARD: i32 = 0x100;
+const RECOVERY: u32 = 7 << 12;
 
+#[cfg(feature = "rust-api")]
 #[derive(Default)]
-pub(crate) struct Coroutine {
-    running: bool,
-    #[cfg(feature = "rust-api")]
-    pub(crate) native_depth: u16,
-    #[cfg(feature = "rust-api")]
-    native_resume: bool,
-    // Only the innermost activation can hold a pending Rust step. Calls
-    // *from* synchronous Rust callbacks run behind a no-yield boundary.
-    #[cfg(feature = "rust-api")]
-    native_next: Option<crate::rust_api::Continuation>,
-    // Native calls are inherited on each resume, not saved with Lua frames.
-    pub(super) ncalls: u16,
-    pub(super) blocked: u16,
-    pub(super) protected: u16,
-    pub(super) hook_yield: bool,
+pub(crate) struct Native {
+    next: Option<crate::rust_api::Continuation>,
+    pub(crate) depth: u32,
+    receiver: bool,
 }
-impl Coroutine {
-    #[inline]
-    pub(crate) fn active(&self) -> bool {
-        self.running && self.blocked == 0
-    }
-    #[inline]
-    pub(super) fn unprotected(&self) -> bool {
-        // A synchronous lua_call (including a Lua hook) blocks yielding,
-        // but only a protected call may unwind a failed resume's frames.
-        self.running && self.protected == 0
-    }
-    #[cfg(feature = "rust-api")]
-    fn clear_native(&mut self) {
-        if let Some(next) = self.native_next.take() {
-            crate::rust_api::drop_at_boundary(next);
+#[cfg(feature = "rust-api")]
+impl Drop for Native {
+    fn drop(&mut self) {
+        if let Some(next) = self.next.take() {
+            crate::rust_api::drop_at_boundary(next)
         }
     }
+}
 
-    pub(super) fn release(&mut self) {
+struct Boundary {
+    // A transferred error has already gone through the throwing thread.
+    // Scope this to the synchronous receiver, never to the whole thread.
+    #[cfg(feature = "c-api")]
+    received_error: bool,
+    prior: *mut Boundary,
+    from: *mut lua_State,
+}
+struct Restore(*mut lua_State, *mut Boundary);
+impl Drop for Restore {
+    fn drop(&mut self) {
+        unsafe { (*self.0).error_boundary = self.1.cast() }
+    }
+}
+unsafe fn boundary<T>(l: *mut lua_State, from: *mut lua_State, f: impl FnOnce() -> T) -> T {
+    unsafe {
+        let prior = (*l).error_boundary.cast::<Boundary>();
+        let mut entry = Boundary {
+            prior,
+            from,
+            #[cfg(feature = "c-api")]
+            received_error: false,
+        };
+        (*l).error_boundary = (&raw mut entry).cast();
+        let guard = Restore(l, prior);
+        let result = active::scope(l, &[], f);
+        drop(guard);
+        result
+    }
+}
+pub(super) unsafe fn protected<T>(l: *mut lua_State, f: impl FnOnce() -> T) -> T {
+    unsafe { boundary(l, null_mut(), f) }
+}
+#[cfg(feature = "c-api")]
+pub(super) unsafe fn take_received_error(l: *mut lua_State) -> bool {
+    // SAFETY: boundary installs a live stack record until Restore runs.
+    // No callback or stack movement occurs between lookup and consumption.
+    unsafe {
+        let b = (*l).error_boundary.cast::<Boundary>();
+        !b.is_null() && std::mem::take(&mut (*b).received_error)
+    }
+}
+
+pub(crate) fn yieldable(s: &lua_State) -> bool {
+    s.ncalls >> 16 == 0
+}
+
+unsafe fn finish(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> VmResult<usize> {
+    unsafe {
+        if (*l).ci != ci || n > (*l).top_index().saturating_sub((*l).base_index()) {
+            return Err(LUA_ERRRUN);
+        }
+        ldo::poscall(l, ci, n)?;
+        Ok(n)
+    }
+}
+
+/// The prepared frame and function are rooted and LUA_MINSTACK has been
+/// reserved. No slot reference survives hook execution or foreign entry.
+pub(super) unsafe fn invoke(
+    l: *mut lua_State,
+    ci: *mut CallInfo,
+    func: StkId,
+    f: lua_CFunction,
+    status: u32,
+) -> VmResult<usize> {
+    unsafe {
+        (*ci).func.ptr = func;
+        (*ci).top.ptr = (*l).top.ptr.add(LUA_MINSTACK);
+        (*ci).state = FrameState {
+            host: HostFrame {
+                k: None,
+                ctx: 0,
+                old_errfunc: 0,
+            },
+        };
+        (*ci).transfer = Transfer { nres: 0 };
+        (*ci).status = status | CallInfo::C;
+        (*l).ci = ci;
+        if (*l).hookmask & 1 != 0 {
+            let n = (*l).top.ptr.offset_from_unsigned(func) - 1;
+            lhooks::event(l, 0, -1, 1, n as i32)?;
+        }
         #[cfg(feature = "rust-api")]
-        self.clear_native();
-        *self = Self::default()
+        if let Some(cb) = (*(*ci).func.ptr).get().native_callback() {
+            let n = active::scope(l, &[], || crate::rust_api::invoke(l, cb))?;
+            return finish(l, ci, n);
+        }
+        #[cfg(all(feature = "rust-api", feature = "c-api"))]
+        if let Some(body) = crate::libs::builtin::resolve(f) {
+            // SAFETY: the installed frame roots the operands. Only synchronous
+            // Rust bodies returning status are registered. Nested C calls
+            // still enter the foreign guard through their own activation.
+            let n = body(l)?;
+            return finish(l, ci, n as usize);
+        }
+        let n = bridge::invoke_c(l, f)?;
+        finish(l, ci, n)
     }
 }
 
 #[cfg(feature = "c-api")]
 unsafe extern "C" {
-    fn rs_invoke_k(l: *mut c_void, k: lua_KFunction, status: c_int, ctx: isize) -> c_int;
+    fn rs_invoke_k(l: *mut lua_State, k: lua_KFunction, status: i32, ctx: isize) -> i32;
 }
-
-unsafe fn invoke_k(
-    l: *mut lua_State,
-    k: lua_KFunction,
-    status: c_int,
-    ctx: isize,
-) -> Result<usize, c_int> {
-    #[cfg(not(feature = "c-api"))]
-    {
-        crate::ffi::bridge::callback_result(unsafe { k(l, status, ctx) })
+unsafe fn continuation(l: *mut lua_State, ci: *mut CallInfo, status: i32) -> VmResult<usize> {
+    unsafe {
+        let host = (*ci).state.host;
+        let k = host.k.ok_or(LUA_ERRRUN)?;
+        active::scope(l, &[], || {
+            #[cfg(feature = "c-api")]
+            let n = rs_invoke_k(l, k, status, host.ctx);
+            #[cfg(not(feature = "c-api"))]
+            let n = k(l, status, host.ctx);
+            bridge::callback_result(n)
+        })
     }
-    #[cfg(feature = "c-api")]
-    crate::ffi::bridge::callback_result(unsafe { rs_invoke_k(l.cast(), k, status, ctx) })
 }
 
-pub(crate) fn yieldable(s: &lua_State) -> bool {
-    !std::ptr::eq(s, s.main) && s.co.blocked == 0
-}
-
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
-pub(crate) unsafe extern "C" fn rs_yieldk(
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_yieldk"))]
+pub(crate) unsafe extern "C" fn rs_yieldk_impl(
     l: *mut lua_State,
-    n: c_int,
+    n: i32,
     ctx: isize,
     k: Option<lua_KFunction>,
-) -> c_int {
-    let s = unsafe { &mut *l };
-    if !s.co.active() || !s.calls.has_activation() {
-        let msg: &[u8] = if s.main == l {
-            b"attempt to yield from outside a coroutine"
-        } else {
-            b"attempt to yield across a C-call boundary"
-        };
-        return error(s, msg);
-    }
-    if n < 0 || n as usize > s.top - s.base {
-        return error(s, b"invalid result count");
-    }
-    s.calls.transfer = n;
-    if s.hooks.in_lua_hook(s.calls.len()) {
-        if n != 0 || k.is_some() {
-            return error(s, b"invalid hook yield");
+) -> i32 {
+    unsafe {
+        if n < 0 || n as usize > (*l).top_index().saturating_sub((*l).base_index()) {
+            return LUA_ERRRUN;
         }
-        // A hook returns normally. trace() performs the transfer after
-        // all events on this instruction have finished.
-        s.co.hook_yield = true;
-        s.status = LUA_YIELD;
-        return LUA_OK;
-    }
-    s.set_next(Next::Callback {
-        k,
-        ctx,
-        handler: None,
-    });
-    LUA_YIELD
-}
-
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
-pub(crate) unsafe extern "C" fn rs_call(
-    l: *mut lua_State,
-    n: c_int,
-    wanted: c_int,
-    ctx: isize,
-    k: Option<lua_KFunction>,
-) -> c_int {
-    let s = unsafe { &mut *l };
-    if k.is_some() && s.co.active() && s.calls.has_activation() {
-        s.set_next(Next::Callback {
-            k,
-            ctx,
-            handler: None,
-        });
-        unsafe { luaD_ccall(l, n, wanted) }
-    } else {
-        s.co.blocked += 1;
-        let status = unsafe { luaD_ccall(l, n, wanted) };
-        unsafe {
-            (*l).co.blocked -= 1;
+        if !yieldable(&*l) {
+            return ldebug::run_error(
+                l,
+                if l == (*(*l).global).mainthread {
+                    b"attempt to yield from outside a coroutine"
+                } else {
+                    b"attempt to yield across a C-call boundary"
+                },
+            );
         }
-        status
+        let ci = (*l).ci;
+        if (*ci).is_lua() && (n != 0 || k.is_some() || (*ci).status & CallInfo::HOOKED == 0) {
+            return LUA_ERRRUN;
+        }
+        (*l).status = LUA_YIELD as u8;
+        (*ci).transfer.nyield = n;
+        if (*ci).is_lua() {
+            return LUA_OK;
+        }
+        (*ci).state.host.k = k;
+        (*ci).state.host.ctx = ctx;
+        LUA_YIELD
     }
 }
-
-// A negative return requests a transfer to the current C guard. An
-// immediate error in a yieldable protected call also enters its continuation.
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
-pub(crate) unsafe extern "C" fn rs_pcallk(
-    l: *mut lua_State,
-    n: c_int,
-    wanted: c_int,
-    errfunc: c_int,
-    ctx: isize,
-    k: Option<lua_KFunction>,
-) -> c_int {
-    let s = unsafe { &mut *l };
-    if k.is_none() || !s.co.active() || !s.calls.has_activation() {
-        let status = unsafe { luaD_pcall(l, n, wanted, errfunc) };
-        // Self-close transfers to the outer resume/reset boundary. An
-        // intervening protected call must not turn it into (false, msg).
-        return if matches!(status, SELF_CLOSE | FORWARD) {
-            -status
-        } else {
-            status
-        };
-    }
-    let old = s.errfunc;
-    s.errfunc = s.error_slot(errfunc);
-    s.set_next(Next::Callback {
-        k,
-        ctx,
-        handler: Some(old),
-    });
-    s.co.protected += 1;
-    let status = unsafe { luaD_ccall(l, n, wanted) };
-    if matches!(status, LUA_YIELD | SELF_CLOSE | FORWARD) {
-        return -status;
-    }
-    let s = unsafe { &mut *l };
-    s.co.protected -= 1;
-    s.errfunc = old;
-    s.set_next(Next::Callback {
-        k,
-        ctx,
-        handler: None,
-    });
-    if status == LUA_OK {
-        return LUA_OK;
-    }
-    s.restore_stack_limit();
-    s.calls.transfer = public_status(status);
-    -RECOVER
-}
-
-pub(super) unsafe fn recover(
-    l: *mut lua_State,
-    mut result: Result<usize, c_int>,
-) -> Result<usize, c_int> {
-    while result == Err(RECOVER) {
-        let s = unsafe { &mut *l };
-        let Next::Callback {
-            k: Some(k), ctx, ..
-        } = s.last_activation().next
-        else {
-            return Err(LUA_ERRERR);
-        };
-        let status = s.calls.transfer;
-        result = unsafe { invoke_k(l, k, status, ctx) };
-    }
-    result
-}
-
 #[cfg(feature = "rust-api")]
 pub(crate) fn suspend_native(
     s: &mut lua_State,
-    count: usize,
+    n: usize,
     next: crate::rust_api::Continuation,
-) -> c_int {
-    // Results were encoded through the append-only writer. No Rust frame
-    // can outlive its own callback or suspend a nested synchronous call.
-    if !s.co.active()
-        || !s.calls.has_activation()
-        || s.co.native_depth != 0
-        || s.co.native_next.is_some()
-        || s.tbclist() >= s.base
-    {
-        crate::rust_api::drop_at_boundary(next);
-        return error(s, b"attempt to yield across a C-call boundary");
+) -> i32 {
+    let status = unsafe { rs_yieldk_impl(s, n as i32, 0, None) };
+    if status == LUA_YIELD {
+        s.native.next = Some(next)
+    } else {
+        crate::rust_api::drop_at_boundary(next)
     }
-    // Retain just the yielded results. Inputs that need to survive must
-    // be explicitly captured by the continuation, as owned values or roots.
-    super::ldo::copy_results(s, s.base, count, LUA_MULTRET);
-    s.co.native_next = Some(next);
-    s.calls.transfer = count as c_int;
-    s.set_next(Next::Native);
-    LUA_YIELD
+    status
 }
 
-// Keep continuation handling out of the initial resume frame. Nested
-// resumes must not reserve its scratch space until a thread has yielded.
-#[inline(never)]
-unsafe fn unroll(l: *mut lua_State, nargs: usize) -> c_int {
-    let mut status = LUA_YIELD;
-    loop {
-        let s = unsafe { &mut *l };
-        let f = *s.last_activation();
-        let result = match f.next {
-            Next::Lua if status <= LUA_YIELD => unsafe { luaV_resume(l, f.watermark.stop()) },
-            Next::Lua => Err(status),
-            #[cfg(feature = "rust-api")]
-            Next::Native => {
-                if status > LUA_YIELD {
-                    s.co.clear_native();
-                    Err(status)
-                } else if let Some(next) = s.co.native_next.take() {
-                    // A C resumer may leave old yielded values underneath
-                    // its arguments. Never decode those as new inputs.
-                    if s.top - s.base > nargs {
-                        super::ldo::copy_results(s, s.base, nargs, LUA_MULTRET);
-                    }
-                    unsafe { crate::rust_api::resume_callback(l, next) }
-                } else {
-                    Err(error(s, b"missing Rust continuation"))
-                }
-            }
-            Next::Closing(previous) => {
-                if status > LUA_YIELD {
-                    Err(status)
-                } else {
-                    previous
-                }
-            }
-            Next::Callback { k, ctx, handler } => {
-                if let Some(old) = handler {
-                    s.errfunc = old;
-                    s.co.protected -= 1;
-                }
-                if status > LUA_YIELD && handler.is_none() {
-                    Err(status)
-                } else if let Some(k) = k {
-                    let how = if status <= LUA_YIELD {
-                        LUA_YIELD
-                    } else {
-                        s.restore_stack_limit();
-                        public_status(status)
-                    };
-                    let r = unsafe { invoke_k(l, k, how, ctx) };
-                    unsafe { recover(l, r) }
-                } else {
-                    Ok(nargs)
-                }
-            }
-        };
-        status = unsafe { finish_call(l, f, result) };
-        let s = unsafe { &*l };
-        if !s.calls.has_activation()
-            || matches!(status, LUA_YIELD | SELF_CLOSE | FORWARD)
-            || (status != LUA_OK && s.co.protected == 0)
-        {
-            return status;
+unsafe fn adjust(l: *mut lua_State, wanted: i32) {
+    unsafe {
+        let ci = (*l).ci;
+        if wanted == LUA_MULTRET && (*ci).top.ptr < (*l).top.ptr {
+            (*ci).top.ptr = (*l).top.ptr
         }
     }
 }
 
-/// The Rust resume API itself is a protected receiver. A C module may
-/// raise on an unprotected sibling before there is a main-thread C guard.
-/// Such a transfer must stop here, never at an older C callback.
-#[cfg(feature = "rust-api")]
-pub(crate) unsafe fn resume_native(
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_call"))]
+pub(crate) unsafe extern "C" fn rs_call_impl(
     l: *mut lua_State,
-    from: *mut lua_State,
-    n: c_int,
-    results: *mut c_int,
-) -> c_int {
-    // SAFETY: the caller validated and pinned a nonrunning target. No
-    // references into either VM stack survive the potentially reentrant call.
-    unsafe { (*l).co.native_resume = true };
-    let rc = unsafe { resume_thread(l, from, n, results) };
-    let s = unsafe { &mut *l };
-    s.co.native_resume = false;
-    if rc == FORWARD {
-        debug_assert!(s.status > LUA_YIELD);
-        return s.status;
+    n: i32,
+    wanted: i32,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> i32 {
+    unsafe {
+        if n < 0 {
+            return LUA_ERRRUN;
+        }
+        let ci = (*l).ci;
+        let can = k.is_some() && yieldable(&*l) && !(*ci).is_lua();
+        if can {
+            (*ci).state.host.k = k;
+            (*ci).state.host.ctx = ctx;
+        }
+        if let Err(rc) = ldo::ccall(l, n as usize, wanted, can) {
+            return rc;
+        }
+        adjust(l, wanted);
+        LUA_OK
     }
-    rc
 }
 
-#[cfg(feature = "rust-api")]
-#[cfg(feature = "c-api")]
-#[unsafe(no_mangle)]
-unsafe extern "C" fn rs_native_receiver(l: *mut lua_State, main: *mut lua_State) -> c_int {
-    let s = unsafe { &*l };
-    (s.main == main && s.co.native_resume && s.co.running) as c_int
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_pcallk"))]
+pub(crate) unsafe extern "C" fn rs_pcallk_impl(
+    l: *mut lua_State,
+    n: i32,
+    wanted: i32,
+    handler: i32,
+    ctx: isize,
+    k: Option<lua_KFunction>,
+) -> i32 {
+    unsafe {
+        let ci = (*l).ci;
+        if n < 0 || n as usize >= (*l).top_index().saturating_sub((*l).base_index()) {
+            return LUA_ERRRUN;
+        }
+        if k.is_none() || !yieldable(&*l) || (*ci).is_lua() {
+            let status = ldo::luaD_pcall(l, n, wanted, handler);
+            if status >= FORWARD {
+                return -status;
+            }
+            adjust(l, wanted);
+            return status;
+        }
+        let offset = if handler == 0 {
+            0
+        } else {
+            let Some(index) = (*l).index(handler) else {
+                return LUA_ERRRUN;
+            };
+            (index * size_of::<StackValue>()) as isize
+        };
+        let func = (*l).top_index() - n as usize - 1;
+        (*ci).state.host = HostFrame {
+            k,
+            ctx,
+            old_errfunc: (*l).errfunc,
+        };
+        (*ci).transfer.funcidx = (func * size_of::<StackValue>()) as i32;
+        (*l).errfunc = offset;
+        (*ci).status &= !(CallInfo::OAH | RECOVERY);
+        if (*l).allowhook != 0 {
+            (*ci).status |= CallInfo::OAH
+        }
+        (*ci).status |= CallInfo::YPCALL;
+        if let Err(rc) = ldo::call_yieldable(l, n as usize, wanted) {
+            return -rc;
+        }
+        (*ci).status &= !CallInfo::YPCALL;
+        (*l).errfunc = (*ci).state.host.old_errfunc;
+        adjust(l, wanted);
+        LUA_OK
+    }
+}
+
+unsafe fn finish_pcall(l: *mut lua_State, ci: *mut CallInfo) -> VmResult<i32> {
+    unsafe {
+        let recover = ((*ci).status & RECOVERY) >> 12;
+        if recover != 0 {
+            let at = usize::try_from((*ci).transfer.funcidx).map_err(|_| LUA_ERRRUN)?
+                / size_of::<StackValue>();
+            if at == 0 || at > (*l).top_index() {
+                return Err(LUA_ERRRUN);
+            }
+            (*l).allowhook = u8::from((*ci).status & CallInfo::OAH != 0);
+            let level = (*l).stack.ptr.add(at);
+            lfunc::close_with(l, level, false, recover as i32, true)?;
+            ldo::set_error(l, recover as i32, at);
+            ldo::shrink_stack(l);
+        }
+        (*ci).status &= !(CallInfo::YPCALL | RECOVERY);
+        (*l).errfunc = (*ci).state.host.old_errfunc;
+        Ok(if recover == 0 {
+            LUA_YIELD
+        } else {
+            recover as i32
+        })
+    }
+}
+
+unsafe fn unroll(l: *mut lua_State) -> VmResult<()> {
+    unsafe {
+        while (*l).ci != (&raw mut (*l).base_ci) {
+            let ci = (*l).ci;
+            if (*ci).is_lua() {
+                runtime::luaV_finishOp(l)?;
+                runtime::luaV_execute(l, None)?;
+            } else {
+                let n = if (*ci).status & CallInfo::CLSRET != 0 {
+                    usize::try_from((*ci).transfer.nres).map_err(|_| LUA_ERRRUN)?
+                } else {
+                    let status = if (*ci).status & CallInfo::YPCALL != 0 {
+                        finish_pcall(l, ci)?
+                    } else {
+                        LUA_YIELD
+                    };
+                    adjust(l, LUA_MULTRET);
+                    continuation(l, ci, status)?
+                };
+                finish(l, ci, n)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+unsafe fn resume_body(l: *mut lua_State, n: usize) -> VmResult<()> {
+    unsafe {
+        if (*l).status == 0 {
+            return ldo::checked_entry(l, n, LUA_MULTRET);
+        }
+        let ci = (*l).ci;
+        (*l).status = 0;
+        if (*ci).is_lua() {
+            if (*ci).status & CallInfo::HOOKYIELD == 0 {
+                return Err(LUA_ERRRUN);
+            }
+            // Only traceexec sets HOOKYIELD and does so after saving pc+1.
+            (*ci).state.lua.savedpc = (*ci).state.lua.savedpc.replay_hook();
+            (*l).top.ptr = (*l).top.ptr.sub(n);
+            runtime::luaV_execute(l, None)?;
+        } else {
+            #[cfg(feature = "rust-api")]
+            if let Some(next) = (*l).native.next.take() {
+                // Resume arguments replace the original native call's
+                // arguments. Copy payloads only, never the close links.
+                let args = (*l).top.ptr.sub(n);
+                let dst = (*ci).func.ptr.add(1);
+                if args < dst || !ldo::can_replace(l, dst) {
+                    return Err(LUA_ERRRUN);
+                }
+                for i in 0..n {
+                    StackValue::move_value(dst.add(i), args.add(i))
+                }
+                (*l).top.ptr = dst.add(n);
+                let results = active::scope(l, &[], || crate::rust_api::resume_callback(l, next))?;
+                finish(l, ci, results)?;
+                return unroll(l);
+            }
+            let n = if (*ci).state.host.k.is_some() {
+                continuation(l, ci, LUA_YIELD)?
+            } else {
+                n
+            };
+            finish(l, ci, n)?;
+        }
+        unroll(l)
+    }
+}
+
+unsafe fn recover(l: *mut lua_State, mut result: VmResult<()>) -> VmResult<()> {
+    unsafe {
+        while let Err(rc) = result {
+            if !(LUA_ERRRUN..=LUA_ERRERR).contains(&rc) {
+                break;
+            }
+            let mut ci = (*l).ci;
+            while !ci.is_null() && (*ci).status & CallInfo::YPCALL == 0 {
+                ci = (*ci).previous
+            }
+            if ci.is_null() {
+                return Err(ldo::normalize_error(l, rc));
+            }
+            let rc = protected(l, || ldo::handle_error(l, rc));
+            if rc >= FORWARD {
+                return Err(rc);
+            }
+            (*l).ci = ci;
+            (*ci).status = ((*ci).status & !RECOVERY) | ((rc as u32) << 12);
+            result = protected(l, || unroll(l));
+        }
+        result
+    }
+}
+
+unsafe fn reject(l: *mut lua_State, n: usize, msg: &[u8]) -> i32 {
+    unsafe {
+        (*l).top.ptr = (*l).top.ptr.sub(n);
+        if let Some(v) = (*l).api_string(msg) {
+            (*l).push(v);
+            LUA_ERRRUN
+        } else {
+            super::lapi::oom(&mut *l)
+        }
+    }
 }
 
 pub(crate) unsafe fn resume_thread(
     l: *mut lua_State,
     from: *mut lua_State,
-    n: c_int,
-    results: *mut c_int,
-) -> c_int {
-    let s = unsafe { &mut *l };
-    if s.co.running || (s.status == LUA_OK && s.depth != 0) || from == l {
-        s.top -= n as usize;
-        return error(s, b"cannot resume non-suspended coroutine");
-    }
-    if (s.status == LUA_OK && s.top <= s.base + n as usize) || s.status > LUA_YIELD {
-        s.top -= n as usize;
-        return error(s, b"cannot resume dead coroutine");
-    }
-    let inherited = unsafe { from.as_ref() }.map_or(0, |parent| parent.co.ncalls);
-    if inherited >= MAX_C_CALLS {
-        s.top -= n as usize;
-        return error(s, b"C stack overflow");
-    }
-    let suspended = s.status == LUA_YIELD;
-    s.status = LUA_OK;
-    s.co.running = true;
-    s.caller = from;
-    if suspended && s.co.hook_yield {
-        s.top -= n as usize;
-    }
-    let mut status = if suspended {
-        s.co.ncalls = inherited + 1;
-        unsafe { unroll(l, n as usize) }
-    } else {
-        s.co.ncalls = inherited;
-        unsafe { luaD_ccall(l, n, LUA_MULTRET) }
-    };
-    let s = unsafe { &mut *l };
-    s.co.ncalls = inherited;
-    s.co.running = false;
-    if status == FORWARD {
-        // The receiver already owns the only error copy. Preserve these
-        // frames for inspection or explicit close, without reporting an
-        // error or adding a result to an abandoned intermediate coroutine.
-        s.caller = null_mut();
-        s.co.ncalls = 0;
-        unsafe { results.write(0) };
-        return FORWARD;
-    }
-    if status == SELF_CLOSE {
-        status = unsafe { reset(l) };
-    }
-    let s = unsafe { &mut *l };
-    s.caller = null_mut();
-    s.co.ncalls = 0;
-    s.status = public_status(status);
-    // Rust allocation failures already push the reserved result. Only
-    // ordinary errors need an extra copy of the original thrown object.
-    if s.status > LUA_YIELD && s.status != LUA_ERRMEM && s.top > s.base && s.reserve(1) {
-        s.push(s.slot(s.top - 1));
-    }
-    let count = if s.status == LUA_YIELD {
-        s.calls.transfer
-    } else {
-        (s.top - s.base) as c_int
-    };
+    n: i32,
+    out: *mut i32,
+) -> i32 {
     unsafe {
-        results.write(count);
-    }
-    s.status
-}
-
-unsafe fn close_level(l: *mut lua_State) -> Result<(), c_int> {
-    let s = unsafe { &mut *l };
-    let status = if s.status == LUA_YIELD {
-        LUA_OK
-    } else {
-        s.status
-    };
-    s.base = 1;
-    s.calls.reset();
-    s.depth = 0;
-    #[cfg(feature = "rust-api")]
-    s.co.clear_native();
-    s.co.blocked = 1;
-    s.co.protected = 0;
-    s.co.hook_yield = false;
-    s.errfunc = None;
-    s.status = LUA_OK;
-    s.hooks.discard_frames();
-    lhooks::restore(s, Default::default());
-    // The host may have moved the result to its own thread already.
-    if status == LUA_ERRMEM && (s.top == 1 || !s.slot(s.top - 1).raw_equal(s.heap.memerrmsg)) {
-        s.push(s.heap.memerrmsg);
-    }
-    unsafe { super::lfunc::luaF_close(l, 1, status) }
-}
-
-unsafe fn reset(l: *mut lua_State) -> c_int {
-    // A __close method can itself close this coroutine. Return through
-    // every active Rust frame before clearing frame indices again.
-    // luaF_close has already unlinked the current variable.
-    let mut result = unsafe { close_level(l) };
-    while result == Err(SELF_CLOSE) {
-        result = unsafe { close_level(l) };
-    }
-    let s = unsafe { &mut *l };
-    s.co.blocked = 0;
-    let status = if let Err(rc) = result {
-        s.put(1, s.slot(s.top - 1));
-        s.top = 2;
-        public_status(rc)
-    } else {
-        s.top = 1;
-        LUA_OK
-    };
-    s.restore_stack_limit();
-    // A reset discards suspended activations. An embedding host may keep
-    // the empty thread alive, so release its high-water storage now.
-    s.calls.trim(s.alloc);
-    s.trim_after_collection();
-    status
-}
-
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
-pub(crate) unsafe extern "C" fn rs_closethread(l: *mut lua_State, from: *mut lua_State) -> c_int {
-    unsafe { close_thread(l, from) }
-}
-
-pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> c_int {
-    let inherited = unsafe { from.as_ref() }.map_or(0, |parent| parent.co.ncalls);
-    let s = unsafe { &mut *l };
-    if from == l && (s.co.running || s.depth != 0) {
-        // SELF_CLOSE normally abandons the callback chain. A synchronous
-        // Rust host can inspect an error and keep using its current frame,
-        // so that frame must never be discarded from underneath the host.
-        #[cfg(feature = "rust-api")]
-        if s.co.native_depth != 0 {
-            return -error(s, b"cannot close a coroutine across a Rust callback");
+        if n < 0 || out.is_null() || (!from.is_null() && (*from).global != (*l).global) {
+            return LUA_ERRRUN;
         }
-        return -SELF_CLOSE;
+        let n = n as usize;
+        let available = (*l).top_index().saturating_sub((*l).base_index());
+        if n > available {
+            return LUA_ERRRUN;
+        }
+        if (*l).status == 0 && (*l).ci != (&raw mut (*l).base_ci) {
+            return reject(l, n, b"cannot resume non-suspended coroutine");
+        }
+        if ((*l).status == 0 && available == n) || (*l).status > LUA_YIELD as u8 {
+            return reject(l, n, b"cannot resume dead coroutine");
+        }
+        let depth = if from.is_null() {
+            0
+        } else {
+            (*from).ncalls & 0xffff
+        };
+        if depth >= 200 {
+            return reject(l, n, b"C stack overflow");
+        }
+        (*l).ncalls = depth + 1;
+        let result = boundary(l, from, || {
+            let r = resume_body(l, n);
+            recover(l, r)
+        });
+        let status = match result {
+            Ok(()) => LUA_OK,
+            Err(FORWARD) => return FORWARD,
+            Err(code) if code >= CLOSED => code - CLOSED,
+            Err(code) => code,
+        };
+        if status > LUA_YIELD {
+            (*l).status = status as u8;
+            ldo::set_error(l, status, (*l).top_index());
+            (*(*l).ci).top.ptr = (*l).top.ptr;
+        }
+        *out = if status == LUA_YIELD {
+            (*(*l).ci).transfer.nyield
+        } else {
+            ((*l).top_index() - (*l).base_index()) as i32
+        };
+        status
     }
-    s.caller = from;
-    s.co.ncalls = inherited;
-    let status = unsafe { reset(l) };
-    unsafe {
-        (*l).caller = null_mut();
-        (*l).co.ncalls = 0;
-    }
-    status
 }
 
-#[cfg(feature = "c-api")]
-#[unsafe(no_mangle)]
-unsafe extern "C" fn rs_main_thread(l: *mut lua_State) -> *mut lua_State {
-    unsafe { (&*l).main }
-}
-
-#[cfg(feature = "c-api")]
-#[unsafe(no_mangle)]
-unsafe extern "C" fn rs_has_protection(l: *mut lua_State) -> c_int {
-    unsafe { ((*l).co.protected > 0) as c_int }
-}
-
-#[cfg(feature = "c-api")]
-#[unsafe(no_mangle)]
-unsafe extern "C" fn rs_resumed_by(l: *mut lua_State, parent: *mut lua_State) -> c_int {
-    let s = unsafe { &*l };
-    (s.co.running && s.caller == parent) as c_int
-}
-
-#[cfg(feature = "c-api")]
-#[unsafe(no_mangle)]
-unsafe extern "C" fn rs_copy_failure(
+#[cfg(feature = "rust-api")]
+pub(crate) unsafe fn resume_native(
     l: *mut lua_State,
-    receiver: *mut lua_State,
-    relay: *mut c_int,
-) -> c_int {
-    // SAFETY: the C guard verified the common heap and protected target.
-    // relay points to the caller's local integer until we return.
-    unsafe { relay.write(FORWARD) };
-    let child = unsafe { &*l };
-    let target = unsafe { &mut *receiver };
-    target.push(child.slot(child.top - 1));
-    #[cfg(feature = "rust-api")]
-    if target.co.native_resume {
-        // Keep this error in the child for explicit close, just as for a
-        // normal failed resume. Rust receives a checked Error after return.
-        target.status = child.status;
-        return FORWARD;
+    from: *mut lua_State,
+    n: i32,
+    out: *mut i32,
+) -> i32 {
+    unsafe {
+        let old = (*l).native.receiver;
+        (*l).native.receiver = true;
+        let status = resume_thread(l, from, n, out);
+        (*l).native.receiver = old;
+        status
     }
-    // The failing thread has already processed its error and close chain.
-    // Forward the object without running the receiving thread’s handler.
-    match child.status {
-        LUA_ERRRUN => super::ldo::HANDLED,
-        status => status,
+}
+
+const CLOSED: i32 = 0x200;
+pub(super) unsafe fn reset(l: *mut lua_State, status: i32) -> i32 {
+    unsafe {
+        let base = (*l).stack.ptr;
+        let ci = &raw mut (*l).base_ci;
+        (*l).ci = ci;
+        (*ci).func.ptr = base;
+        (*base).set_nil();
+        (*ci).top.ptr = base.add(1 + LUA_MINSTACK);
+        (*ci).state = FrameState {
+            host: HostFrame {
+                k: None,
+                old_errfunc: 0,
+                ctx: 0,
+            },
+        };
+        (*ci).status = CallInfo::C;
+        (*l).status = 0;
+        // Preserve hook permission across reset, as in luaE_resetthread.
+        (*l).errfunc = 0;
+        #[cfg(feature = "rust-api")]
+        if let Some(next) = (*l).native.next.take() {
+            crate::rust_api::drop_at_boundary(next)
+        }
+        let status = if status == LUA_YIELD { LUA_OK } else { status };
+        let rc = protected(l, || ldo::close_protected(l, 1, status));
+        if rc >= FORWARD {
+            return rc;
+        }
+        if rc == LUA_OK {
+            (*l).top.ptr = (*l).stack.ptr.add(1)
+        } else {
+            ldo::set_error(l, rc, 1)
+        }
+        let g = (*l).global;
+        let _ = ldo::luaD_reallocstack(l, (*g).alloc, &(*g).gcstopem, 1 + LUA_MINSTACK);
+        rc
+    }
+}
+pub(crate) unsafe fn close_thread(l: *mut lua_State, from: *mut lua_State) -> i32 {
+    unsafe {
+        if !from.is_null() && (*from).global != (*l).global {
+            return LUA_ERRRUN;
+        }
+        (*l).ncalls = if from.is_null() {
+            0
+        } else {
+            (*from).ncalls & 0xffff
+        };
+        let rc = reset(l, (*l).status.into());
+        // A __close method can close its own coroutine. The nested reset
+        // has already unwound the thread. Consume the private transfer
+        // only upon returning to the distinct caller of lua_closethread.
+        if l != from && rc >= CLOSED {
+            rc - CLOSED
+        } else {
+            rc
+        }
+    }
+}
+#[cfg_attr(feature = "c-api", unsafe(export_name = "rs_closethread"))]
+pub(crate) unsafe extern "C" fn rs_closethread_impl(
+    l: *mut lua_State,
+    from: *mut lua_State,
+) -> i32 {
+    unsafe {
+        #[cfg(feature = "rust-api")]
+        if (*l).native.depth != 0 {
+            // An active Rust callback still owns stack guards and may
+            // resume using them after a nested protected call returns.
+            if !from.is_null() && (*from).global == (*l).global {
+                return -ldebug::run_error(from, b"cannot close a thread inside a Rust callback");
+            }
+            return LUA_ERRRUN;
+        }
+        let rc = close_thread(l, from);
+        if rc >= FORWARD {
+            -rc
+        } else if l == from {
+            -(CLOSED + rc)
+        } else {
+            rc
+        }
     }
 }
 
 #[cfg(feature = "c-api")]
-use std::ffi::c_void;
+mod abi;

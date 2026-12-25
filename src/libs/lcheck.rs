@@ -28,7 +28,7 @@ pub(super) struct Text {
 impl Text {
     pub(super) fn new(s: &lua_State) -> Self {
         Self {
-            alloc: s.alloc,
+            alloc: s.allocator(),
             local: [0; INLINE],
             heap: ptr::null_mut(),
             capacity: INLINE,
@@ -231,7 +231,7 @@ impl Text {
     // The 5.5.1 protected formatter returns NULL without advancing the
     // top on allocation failure. Throwing entry points add the error object.
     pub(super) fn push(self, s: &mut lua_State) -> Str {
-        if self.failed || !s.reserve(1) {
+        if self.failed || !s.api_reserve(1) {
             return ptr::null();
         }
         // The bytes belong to this formatter, independent of Lua's stack
@@ -282,26 +282,27 @@ fn finish_error(s: &mut lua_State, location: Text, text: Text, reason: Option<us
         // preceding luaL_typeerror has already pushed its explanation,
         // leaving (reason, location) for lua_concat even on this path.
         // Never borrow an unrelated argument as an implicit operand.
-        if reason.is_none_or(|index| index + 2 != s.top || s.slot(index).string().is_none()) {
+        if reason.is_none_or(|index| index + 2 != s.top_index() || s.slot(index).string().is_none())
+        {
             return fail_memory(s);
         }
         s.luaC_checkGC();
     }
-    let start = s.top - 2;
+    let start = s.top_index() - 2;
     // SAFETY: both operands are rooted strings. No slot address or
     // formatter borrow crosses the concatenation or its GC checkpoint.
-    unsafe { crate::core::lvm::runtime::luaV_concat(s, start, 2) }
+    unsafe { crate::core::lvm::runtime::concat_api(s, start, 2) }
         .err()
         .unwrap_or(LUA_ERRRUN)
 }
 
 #[cold]
 pub(super) fn fail_memory(s: &mut lua_State) -> c_int {
-    if s.reserve(1) {
-        s.push(s.heap.memerrmsg);
-    } else if s.top > s.base {
+    if s.api_reserve(1) {
+        crate::core::lapi::oom(s);
+    } else if s.top_index() > s.base_index() {
         // No spare slot on an exhausted stack, as in hook error dispatch.
-        s.put(s.top - 1, s.heap.memerrmsg);
+        s.put(s.top_index() - 1, s.memory_error());
     }
     LUA_ERRMEM
 }
@@ -353,12 +354,17 @@ pub(super) fn push_where(s: &mut lua_State, level: c_int) -> c_int {
     }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_aux_checkstack(
     l: *mut lua_State,
     n: c_int,
     message: Str,
 ) -> c_int {
+    unsafe { rs_aux_checkstack_impl(l, n, message) }
+}
+
+pub(crate) unsafe fn rs_aux_checkstack_impl(l: *mut lua_State, n: c_int, message: Str) -> c_int {
     let s = unsafe { &mut *l };
     if n >= 0 && s.api_reserve(n as usize) {
         return LUA_OK;
@@ -429,7 +435,7 @@ pub(super) unsafe fn loaded_name(
     prefix: &[u8],
 ) -> Result<bool, c_int> {
     let s = unsafe { &mut *l };
-    let registry = s.registry;
+    let registry = s.registry();
     let Some(key) = s.api_string(b"_LOADED") else {
         return Err(fail_memory(s));
     };
@@ -480,13 +486,13 @@ fn argument_with_reason(
     let mut location = Text::new(s);
     location.location(s, 1);
     let mut text = Text::new(s);
-    let frame = s.hooks.frame();
-    if frame.base == 0 {
+
+    if !s.running() {
         text.add(b"bad argument #");
         text.integer(arg);
     } else {
         let active = s.active_name();
-        let extra = c_int::from(frame.extraargs);
+        let extra = c_int::from(s.extra_args());
         let is_extra = arg <= extra;
         let method = !is_extra && active.is_some_and(|(kind, _)| kind == c"method");
         if !is_extra {
@@ -507,7 +513,7 @@ fn argument_with_reason(
         if let Some((_, name)) = active {
             text.add(name.to_bytes());
         } else {
-            let function = s.slot(frame.base - 1);
+            let function = s.slot(s.base_index() - 1);
             // SAFETY: the current frame roots the function. Pass a fresh
             // reborrow and retain no stack references across registry lookup.
             match unsafe { loaded_name(s, function, &mut text, b"") } {
@@ -550,7 +556,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
         // luaL_getmetafield leaves every non-nil result on the stack,
         // even if it does not supply a string type name.
         if meta.tt != LUA_TNIL {
-            if !s.reserve(1) {
+            if !s.api_reserve(1) {
                 return fail_memory(s);
             }
             s.push(meta);
@@ -568,7 +574,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
     } else {
         type_name(tag(v)).to_bytes()
     });
-    if text.failed || !s.reserve(1) {
+    if text.failed || !s.api_reserve(1) {
         return fail_memory(s);
     }
     // luaL_typeerror pushes its formatted explanation before looking
@@ -576,7 +582,7 @@ pub(super) fn wrong_type(s: &mut lua_State, arg: c_int, expected: &[u8]) -> c_in
     let Some(reason) = s.api_string(text.bytes()) else {
         return fail_memory(s);
     };
-    let reason_slot = s.top;
+    let reason_slot = s.top_index();
     s.push(reason);
     s.luaC_checkGC();
     argument_with_reason(s, arg, text.bytes(), Some(reason_slot))
@@ -624,8 +630,19 @@ fn none_or_nil(v: Option<TValue>) -> bool {
     v.is_none_or(|v| v.tt == LUA_TNIL)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn rs_aux_integer(
+    l: *mut lua_State,
+    arg: c_int,
+    optional: bool,
+    default: lua_Integer,
+    out: *mut lua_Integer,
+) -> c_int {
+    unsafe { rs_aux_integer_impl(l, arg, optional, default, out) }
+}
+
+pub(super) unsafe fn rs_aux_integer_impl(
     l: *mut lua_State,
     arg: c_int,
     optional: bool,
@@ -676,7 +693,7 @@ unsafe extern "C" fn rs_aux_number(
 
 // The non-throwing core entry point also converts numeric stack slots and
 // C upvalues in place, including the write barrier for a C closure.
-use crate::core::lapi::rs_tolstring;
+use crate::core::lapi::rs_tolstring_impl;
 
 unsafe fn check_string(
     l: *mut lua_State,
@@ -697,7 +714,7 @@ unsafe fn check_string(
         return Ok(default);
     }
     let mut status = LUA_OK;
-    let s = unsafe { rs_tolstring(l.cast(), arg, len, &mut status) };
+    let s = unsafe { rs_tolstring_impl(l.cast(), arg, len, &mut status) };
     if status != LUA_OK {
         return Err(status);
     }
@@ -707,8 +724,20 @@ unsafe fn check_string(
     Ok(s)
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn rs_aux_string(
+    l: *mut lua_State,
+    arg: c_int,
+    optional: bool,
+    default: Str,
+    len: *mut usize,
+    out: *mut Str,
+) -> c_int {
+    unsafe { rs_aux_string_impl(l, arg, optional, default, len, out) }
+}
+
+pub(crate) unsafe fn rs_aux_string_impl(
     l: *mut lua_State,
     arg: c_int,
     optional: bool,
@@ -725,8 +754,19 @@ pub(crate) unsafe extern "C" fn rs_aux_string(
     }
 }
 
-#[cfg_attr(feature = "c-api", unsafe(no_mangle))]
+#[cfg(feature = "c-api")]
+#[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn rs_aux_checkoption(
+    l: *mut lua_State,
+    arg: c_int,
+    default: Str,
+    options: *const Str,
+    out: *mut c_int,
+) -> c_int {
+    unsafe { rs_aux_checkoption_impl(l, arg, default, options, out) }
+}
+
+pub(super) unsafe fn rs_aux_checkoption_impl(
     l: *mut lua_State,
     arg: c_int,
     default: Str,

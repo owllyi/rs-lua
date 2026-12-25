@@ -31,14 +31,14 @@ impl Context<'_> {
         let _frame = self.frame();
         let f = function.0.get(self)?;
         self.reserve(1)?;
-        // SAFETY: new_thread appends the new child on success or an error
-        // on failure. The new child's initialized stack has room for f.
+        // SAFETY: new_thread appends the new child on success only.
+        // The new child's initialized stack has room for f.
         let child = unsafe { new_thread(self.ptr.as_ptr()) };
         if child.is_null() {
             return Err(Error::memory());
         }
         unsafe { (*child).push(f) };
-        let raw = self.state().slot(self.state().top - 1);
+        let raw = self.state().slot(self.state().top_index() - 1);
         Ok(LuaThread(self.roots().pin(raw)))
     }
 }
@@ -75,13 +75,13 @@ impl LuaThread {
     fn classify(t: &lua_State, cx: &Context<'_>) -> ThreadStatus {
         if std::ptr::eq(t, cx.ptr.as_ptr()) {
             ThreadStatus::Running
-        } else if t.status == LUA_YIELD {
+        } else if t.status_code() == LUA_YIELD {
             ThreadStatus::Suspended
-        } else if t.status != LUA_OK {
+        } else if t.status_code() != LUA_OK {
             ThreadStatus::Error
-        } else if t.depth != 0 || std::ptr::eq(t.main, t) || !t.caller.is_null() {
+        } else if t.running() || std::ptr::eq(t.main_thread(), t) {
             ThreadStatus::Normal
-        } else if t.top > t.base {
+        } else if t.top_index() > t.base_index() {
             ThreadStatus::New
         } else {
             ThreadStatus::Dead
@@ -125,13 +125,15 @@ impl LuaThread {
         unsafe {
             let t = &mut *child;
             Self::resumable(Self::classify(t, &cx))?;
-            saved = t.top;
-            if !t.reserve_results(count + 1) {
-                return Err(if t.top + count + 1 > crate::core::lstate::LUAI_MAXSTACK {
-                    Error::new(ErrorKind::Stack, "too many coroutine arguments")
-                } else {
-                    Error::memory()
-                });
+            saved = t.top_index();
+            if !t.api_reserve(count + 1) {
+                return Err(
+                    if t.top_index() + count + 1 > crate::core::lstate::LUAI_MAXSTACK {
+                        Error::new(ErrorKind::Stack, "too many coroutine arguments")
+                    } else {
+                        Error::memory()
+                    },
+                );
             }
             move_values(parent, child, count as i32);
         }
@@ -144,8 +146,8 @@ impl LuaThread {
             // A preflight failure only added a diagnostic to a suspended VM.
             let t = unsafe { &mut *child };
             let error = cx.failure(status, t.stack_value(-1).unwrap_or(TValue::NIL));
-            if t.status != status {
-                t.top = saved;
+            if t.status_code() != status {
+                t.set_top(saved);
             }
             return Err(error);
         }
@@ -153,7 +155,7 @@ impl LuaThread {
         if let Err(e) = cx.reserve(n) {
             // SAFETY: resume produced exactly n values in this segment.
             unsafe {
-                (*child).top -= n;
+                (*child).pop_slots(n);
             }
             return Err(e);
         }
@@ -192,7 +194,7 @@ impl LuaThread {
         }
         let t = unsafe { &mut *child };
         let err = cx.failure(rc, t.stack_value(-1).unwrap_or(TValue::NIL));
-        t.top = t.base;
+        t.set_top(t.base_index());
         Err(err)
     }
     pub fn cancel(&self, vm: &mut impl AsContext) -> Result<()> {

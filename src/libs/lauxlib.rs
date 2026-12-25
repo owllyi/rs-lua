@@ -111,7 +111,7 @@ pub(crate) unsafe fn install_handlers(l: *mut lua_State) {
     if !l.is_null() {
         unsafe {
             let s = &mut *l;
-            s.heap.panicf = Some(panic_message);
+            s.set_panic(Some(panic_message));
             (*l).set_warning(Some(warn_on), l.cast());
         }
     }
@@ -120,6 +120,17 @@ pub(crate) unsafe fn install_handlers(l: *mut lua_State) {
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn luaL_loadbufferx(
+    l: *mut lua_State,
+    data: *const c_char,
+    len: usize,
+    name: *const c_char,
+    mode: *const c_char,
+) -> c_int {
+    unsafe { luaL_loadbufferx_impl(l, data, len, name, mode) }
+}
+
+#[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+unsafe fn luaL_loadbufferx_impl(
     l: *mut lua_State,
     data: *const c_char,
     len: usize,
@@ -145,14 +156,14 @@ unsafe extern "C" fn luaL_loadbufferx(
 #[unsafe(no_mangle)]
 unsafe extern "C" fn luaL_loadstring(l: *mut lua_State, data: *const c_char) -> c_int {
     let len = unsafe { CStr::from_ptr(data).to_bytes().len() };
-    unsafe { luaL_loadbufferx(l, data, len, data, std::ptr::null()) }
+    unsafe { luaL_loadbufferx_impl(l, data, len, data, std::ptr::null()) }
 }
 
-#[cfg(all(feature = "rust-api", not(feature = "c-api")))]
+#[cfg(not(feature = "c-api"))]
 pub(crate) unsafe fn emit_warning(l: *mut lua_State, msg: *const c_char, more: c_int) {
     // Only the Rust warning handlers installed by this module are available.
-    let heap = unsafe { &(*l).heap };
-    if let Some(f) = heap.warnf {
-        unsafe { f(heap.ud_warn, msg, more) }
+    let (f, ud) = unsafe { (*l).warning() };
+    if let Some(f) = f {
+        unsafe { f(ud, msg, more) }
     }
 }

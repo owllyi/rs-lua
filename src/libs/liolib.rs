@@ -10,7 +10,7 @@ use crate::{
         lmem::Allocator,
         lobject::{decimal_point, luaO_str2num},
         lstate::lua_State,
-        ltm::{luaV_get, luaV_set_mode},
+        ltm::{luaV_get, luaV_set},
         lvm::runtime::{error, memory},
     },
     defs::lobject::TValue,
@@ -84,10 +84,12 @@ unsafe extern "C" {
 // The auxiliary-library entry points below return a status to the caller.
 // Only their outer C wrappers, which are not used here, can jump.
 use super::{
-    lcheck::{rs_aux_checkoption, rs_aux_checkstack, rs_aux_integer, rs_aux_string},
-    lregister::{rs_luaL_newmetatable, rs_luaL_setmetatable},
+    lcheck::{
+        rs_aux_checkoption_impl, rs_aux_checkstack_impl, rs_aux_integer_impl, rs_aux_string_impl,
+    },
+    lregister::{rs_luaL_newmetatable_impl, rs_luaL_setmetatable_impl},
 };
-use crate::core::luserdata::rs_aux_udata;
+use crate::core::luserdata::rs_aux_udata_impl;
 fn check(status: c_int) -> Lua<()> {
     if status == LUA_OK {
         Ok(())
@@ -173,14 +175,16 @@ impl Io {
     }
 
     fn reserve(&mut self, extra: usize) -> Lua<()> {
-        check(unsafe { rs_aux_checkstack(self.0, extra as c_int, c"too many arguments".as_ptr()) })
+        check(unsafe {
+            rs_aux_checkstack_impl(self.0, extra as c_int, c"too many arguments".as_ptr())
+        })
     }
 
     fn string(&mut self, arg: c_int, def: Option<&'static CStr>) -> Lua<(Str, usize)> {
         let mut ptr = null();
         let mut len = 0;
         check(unsafe {
-            rs_aux_string(
+            rs_aux_string_impl(
                 self.0,
                 arg,
                 def.is_some(),
@@ -194,7 +198,9 @@ impl Io {
 
     fn integer(&mut self, arg: c_int, def: Option<i64>) -> Lua<i64> {
         let mut value = 0;
-        check(unsafe { rs_aux_integer(self.0, arg, def.is_some(), def.unwrap_or(0), &mut value) })?;
+        check(unsafe {
+            rs_aux_integer_impl(self.0, arg, def.is_some(), def.unwrap_or(0), &mut value)
+        })?;
         Ok(value)
     }
 
@@ -203,7 +209,7 @@ impl Io {
         let options = [a, b, c, null()];
         let mut value = 0;
         check(unsafe {
-            rs_aux_checkoption(
+            rs_aux_checkoption_impl(
                 self.0,
                 2,
                 default.map_or(null(), CStr::as_ptr),
@@ -222,7 +228,7 @@ impl Io {
     #[cold]
     fn fail(&mut self, parts: &[&[u8]]) -> c_int {
         let s = self.state();
-        let mut buf = Buffer::new(s.alloc);
+        let mut buf = Buffer::new(s.allocator());
         if let Some((name, line)) = s.caller_location(1) {
             let n = name.iter().position(|&b| b == 0).unwrap_or(name.len());
             if !buf.add(&name[..n]) || !buf.add(format!(":{line}: ").as_bytes()) {
@@ -250,11 +256,11 @@ impl Io {
 
     fn set(&mut self, obj: TValue, name: &[u8], v: TValue) -> Lua<()> {
         let key = self.bytes(name)?;
-        unsafe { luaV_set_mode::<true>(self.0, obj, key, v) }
+        unsafe { luaV_set(self.0, obj, key, v) }
     }
 
     fn registry_value(&mut self, name: &[u8]) -> Lua<TValue> {
-        let registry = self.state().registry;
+        let registry = self.state().registry();
         let key = self.bytes(name)?;
         let v = unsafe { luaV_get(self.0, registry, key) }?;
         self.state().push(v);
@@ -283,13 +289,13 @@ impl Io {
     fn register(&mut self) -> Results {
         let library = self.table(LIBRARY)?;
         let mut created = 0;
-        check(unsafe { rs_luaL_newmetatable(self.0, FILE_HANDLE.as_ptr(), &mut created) })?;
+        check(unsafe { rs_luaL_newmetatable_impl(self.0, FILE_HANDLE.as_ptr(), &mut created) })?;
         let mt = self.state().stack_value(-1).unwrap();
         self.set(mt, b"__index", TValue::boolean(false))?;
         self.functions(mt, META)?;
         let methods = self.table(METHODS)?;
         self.set(mt, b"__index", methods)?;
-        self.state().top -= 2;
+        self.state().pop_slots(2);
         self.standard(
             library,
             unsafe { super::stream!(stdin, 0) },
@@ -321,11 +327,11 @@ impl Io {
             }
         }
         if let Some(key) = key {
-            let reg = self.state().registry;
+            let reg = self.state().registry();
             self.set(reg, key, v)?;
         }
         self.set(t, name, v)?;
-        self.state().top -= 1;
+        self.state().pop_slots(1);
         Ok(())
     }
 
@@ -345,7 +351,7 @@ impl Io {
             })
         };
         s.luaC_checkGC();
-        check(unsafe { rs_luaL_setmetatable(self.0, FILE_HANDLE.as_ptr()) })?;
+        check(unsafe { rs_luaL_setmetatable_impl(self.0, FILE_HANDLE.as_ptr()) })?;
         Ok((value, p))
     }
 
@@ -359,7 +365,7 @@ impl Io {
             return Ok(None);
         }
         let mut p = null_mut();
-        check(unsafe { rs_aux_udata(self.0, index, FILE_HANDLE.as_ptr(), 0, &mut p) })?;
+        check(unsafe { rs_aux_udata_impl(self.0, index, FILE_HANDLE.as_ptr(), 0, &mut p) })?;
         Ok((!p.is_null()).then_some(p.cast()))
     }
 
@@ -548,7 +554,7 @@ impl Io {
                 self.file()?;
                 v
             };
-            let registry = self.state().registry;
+            let registry = self.state().registry();
             self.set(registry, key, value)?;
         }
         self.registry_value(key)?;
@@ -603,13 +609,13 @@ impl Io {
 
     fn write(&mut self, default: bool) -> Results {
         let s = self.state();
-        let end = (s.top - s.base) as c_int;
+        let end = (s.top_index() - s.base_index()) as c_int;
         let (file, first) = if default {
             (self.default_file(OUTPUT)?, 1)
         } else {
             let file = self.file()?;
             let s = self.state();
-            s.push(s.slot(s.base));
+            s.push(s.slot(s.base_index()));
             (file, 2)
         };
         let mut written = 0usize;
@@ -636,10 +642,10 @@ impl Io {
         let mut owned = None;
         if default {
             let s = self.state();
-            if s.top == s.base {
+            if s.top_index() == s.base_index() {
                 s.push(TValue::NIL);
             }
-            let handle = if s.slot(s.base).tt == LUA_TNIL {
+            let handle = if s.slot(s.base_index()).tt == LUA_TNIL {
                 self.registry_value(INPUT)?
             } else {
                 let (v, p) = self.open_checked(c"r")?;
@@ -647,8 +653,8 @@ impl Io {
                 v
             };
             let s = self.state();
-            s.top -= 1;
-            s.put(s.base, handle);
+            s.pop_slots(1);
+            s.put(s.base_index(), handle);
         }
         if owned.is_none() {
             self.file()?;
@@ -666,21 +672,22 @@ impl Io {
 
     fn make_iterator(&mut self, close: bool) -> Results {
         let s = self.state();
-        let nargs = s.top - s.base - 1;
+        let nargs = s.top_index() - s.base_index() - 1;
         if nargs > MAX_FORMATS {
             return Err(self.bad(MAX_FORMATS as c_int + 2, b"too many arguments"));
         }
-        let file = s.slot(s.base);
+        let file = s.slot(s.base_index());
         // The iterator captures file, format count, close flag and formats.
         // Leave the file in slot one for the optional fourth return value.
-        let first = s.base + 1;
-        for i in (first..s.top).rev() {
+        let first = s.base_index() + 1;
+        let end = s.top_index();
+        s.set_top(end + 3);
+        for i in (first..end).rev() {
             s.put(i + 3, s.slot(i));
         }
         s.put(first, file);
         s.put(first + 1, TValue::integer(nargs as i64));
         s.put(first + 2, TValue::boolean(close));
-        s.top += 3;
         let iter = s
             .luaF_newCclosure(ReadLine, (nargs + 3) as u8)
             .ok_or_else(|| memory(s))?;
@@ -708,7 +715,7 @@ impl Io {
             return Err(self.fail(&[b"invalid lines iterator"]));
         };
         let s = self.state();
-        s.set_top(s.base + 1);
+        s.set_top(s.base_index() + 1);
         self.reserve(n as usize)?;
         let s = self.state();
         for i in 0..n as c_int {
@@ -716,7 +723,7 @@ impl Io {
         }
         let count = self.read_from(unsafe { (*p).f }, 2)?;
         let s = self.state();
-        let at = s.top - count as usize;
+        let at = s.top_index() - count as usize;
         if s.slot(at).truth() {
             return Ok(count);
         }
@@ -727,7 +734,7 @@ impl Io {
         }
         if s.value(LUA_REGISTRYINDEX - 3).is_some_and(TValue::truth) {
             let file = s.value(LUA_REGISTRYINDEX - 1).unwrap();
-            s.set_top(s.base);
+            s.set_top(s.base_index());
             s.push(file);
             self.close_handle(p)?;
         }
@@ -766,7 +773,7 @@ impl Io {
 
     fn read_from(&mut self, file: File, first: c_int) -> Results {
         let s = self.state();
-        let nargs = s.top - s.base - 1;
+        let nargs = s.top_index() - s.base_index() - 1;
         unsafe { clearerr(file) };
         clear_errno();
         if nargs > 0 {
@@ -809,7 +816,7 @@ impl Io {
             Format::Bytes(n) => n,
             Format::Line(_) | Format::All => BLOCK,
         };
-        let mut out = Buffer::new(self.state().alloc);
+        let mut out = Buffer::new(self.state().allocator());
         let mut newline = false;
         loop {
             if count >= isize::MAX as usize - out.len {

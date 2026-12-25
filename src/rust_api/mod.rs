@@ -186,7 +186,7 @@ impl Lua {
         // SAFETY: this is the unique, initialized main state, not yet published.
         unsafe {
             lauxlib::install_handlers(l);
-            lua.state.as_mut().heap.roots = Some(Rc::new(Roots::default()));
+            lua.state.as_mut().init_roots();
         }
         if libs != Libraries::NONE {
             let mut cx = lua.context();
@@ -281,7 +281,7 @@ impl Drop for StackGuard {
         // SAFETY: guards stay private and nested inside the current Context.
         let s = unsafe { self.ptr.as_mut() };
         debug_assert!(s.tbclist() < self.top);
-        s.top = self.top;
+        s.set_top(self.top);
     }
 }
 
@@ -298,22 +298,22 @@ impl Context<'_> {
     }
     #[inline]
     fn roots(&self) -> &Rc<Roots> {
-        self.state().heap.roots.as_ref().expect("native VM")
+        self.state().roots()
     }
     #[inline]
     fn frame(&self) -> StackGuard {
         StackGuard {
             ptr: self.ptr,
-            top: self.state().top,
+            top: self.state().top_index(),
         }
     }
     #[inline]
     fn reserve(&mut self, n: usize) -> Result<()> {
         let s = self.state_mut();
-        if s.top.saturating_add(n) > crate::core::lstate::LUAI_MAXSTACK {
+        if s.top_index().saturating_add(n) > crate::core::lstate::LUAI_MAXSTACK {
             return Err(Error::new(ErrorKind::Stack, "Lua stack overflow"));
         }
-        if s.reserve(n) {
+        if s.api_reserve(n) {
             Ok(())
         } else {
             Err(Error::memory())
@@ -341,7 +341,9 @@ impl Context<'_> {
         Error::new(kind, message).with_object(object)
     }
     pub fn collect_garbage(&mut self) {
-        self.state_mut().luaC_fullgc()
+        unsafe {
+            lua_State::gc_control(self.ptr.as_ptr(), crate::core::GcRequest::Collect);
+        }
     }
     pub fn load(&mut self, source: impl AsRef<[u8]>) -> Result<LuaFunction> {
         self.load_named("=rust", source)
@@ -366,7 +368,8 @@ impl Context<'_> {
         };
         self.check(status)?;
         Ok(LuaFunction(
-            self.roots().pin(self.state().slot(self.state().top - 1)),
+            self.roots()
+                .pin(self.state().slot(self.state().top_index() - 1)),
         ))
     }
     pub fn exec(&mut self, source: impl AsRef<[u8]>) -> Result<()> {
@@ -397,7 +400,7 @@ impl Context<'_> {
         read: impl FnOnce(&mut Arguments<'_>) -> Result<R>,
     ) -> Result<R> {
         write(&mut Results::new(self.context()))?;
-        let count = self.state().top - stack.top - 1;
+        let count = self.state().top_index() - stack.top - 1;
         // SAFETY: the callee and arguments are live in this stack segment.
         // No state borrow survives this protected, potentially reentrant call.
         let status = unsafe { luaD_pcall(self.ptr.as_ptr(), count as i32, LUA_MULTRET, 0) };

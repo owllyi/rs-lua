@@ -113,7 +113,7 @@ impl Op {
         let mut buf = [0; 64];
         if let Some(n) = v.luaO_tostringbuff(&mut buf) {
             v = s.api_string(&buf[..n]).ok_or_else(|| memory(s))?;
-            s.put(s.base + idx as usize - 1, v);
+            s.put(s.base_index() + idx as usize - 1, v);
             s.luaC_checkGC();
         }
         if v.string().is_none() {
@@ -174,7 +174,7 @@ impl Buffer {
             s.vector(size, 0).ok_or_else(|| memory(s))?
         };
         Ok(Self {
-            alloc: s.alloc,
+            alloc: s.allocator(),
             local: [0; SMALL],
             storage,
             used: 0,
@@ -265,130 +265,10 @@ fn slice_range(bytes: &[u8], first: i64, last: i64) -> &[u8] {
         .unwrap_or_default()
 }
 
-// Fixed-result calls with a rooted string and native integer positions.
-// No callback, allocation or GC can run while the slice is borrowed.
-#[inline(always)]
-pub(crate) fn byte_call(s: &mut lua_State, a: usize, f: lua_CFunction, wanted: usize) -> bool {
-    if !std::ptr::fn_addr_eq(f, Byte as lua_CFunction) || s.top <= a + 1 {
-        return false;
-    }
-    let Some(string) = s.slot(a + 1).string() else {
-        return false;
-    };
-    let bytes = unsafe { string_view(string).as_bytes() };
-    // A single index has no upper bound to normalize and no range
-    // overflow. Keep the dispatch guard cheap for other callees too.
-    if s.top == a + 3 && s.slot(a + 2).tt != LUA_TNIL {
-        let Some(first) = s.slot(a + 2).as_integer() else {
-            return false;
-        };
-        if first <= 0 {
-            return byte_range(s, a, bytes, wanted);
-        }
-        if wanted != 0
-            && let Some(&byte) = bytes.get((first - 1) as usize)
-        {
-            s.put(a, TValue::integer(byte.into()));
-            s.top = a + 1;
-        } else {
-            s.top = a;
-        }
-        return true;
-    }
-    byte_range(s, a, bytes, wanted)
-}
-
-#[inline(never)]
-fn byte_range(s: &mut lua_State, a: usize, bytes: &[u8], wanted: usize) -> bool {
-    let optional = |at: usize, default: i64| {
-        if at >= s.top || s.slot(at).tt == LUA_TNIL {
-            Some(default)
-        } else {
-            s.slot(at).as_integer()
-        }
-    };
-    let Some(first) = optional(a + 2, 1) else {
-        return false;
-    };
-    let Some(last) = optional(a + 3, first) else {
-        return false;
-    };
-    let part = slice_range(bytes, first, last);
-    // Larger ranges must retain the normal reserve and overflow checks.
-    if part.len() > LUA_MINSTACK {
-        return false;
-    }
-    let n = wanted.min(part.len());
-    for (i, &byte) in part[..n].iter().enumerate() {
-        s.put(a + i, TValue::integer(byte.into()));
-    }
-    s.top = a + n;
-    true
-}
-
-// A missed substring or character may be interned by the slow call itself.
-// Search eligibility depends on each pattern, not just the callee address.
-#[inline]
-pub(crate) fn retry_call(f: lua_CFunction) -> bool {
-    std::ptr::fn_addr_eq(f, Sub as lua_CFunction)
-        || std::ptr::fn_addr_eq(f, Char as lua_CFunction)
-        || cache_candidate(f)
-}
-
-#[inline]
-pub(crate) fn cache_candidate(f: lua_CFunction) -> bool {
-    std::ptr::fn_addr_eq(f, Find as lua_CFunction)
-        || std::ptr::fn_addr_eq(f, Match as lua_CFunction)
-        || transform_kind(f).is_some()
-}
-
-// No callbacks or allocation while borrowing the rooted input string.
-#[inline(always)]
-pub(crate) fn short_call(s: &mut lua_State, a: usize, f: lua_CFunction) -> Option<TValue> {
-    let n = s.top - a - 1;
-    // Only actual strings need no conversion, allocation or callback.
-    // The dispatch guard already excludes enabled debug hooks.
-    if n != 0 && std::ptr::fn_addr_eq(f, Len as lua_CFunction) {
-        let value = s.slot(a + 1);
-        value.string()?;
-        return Some(TValue::integer(Text(value).bytes().len() as i64));
-    }
-    if std::ptr::fn_addr_eq(f, Char as lua_CFunction) {
-        return short_char(s, a, n);
-    }
-    if n < 2 || !std::ptr::fn_addr_eq(f, Sub as lua_CFunction) {
-        return None;
-    }
-    short_sub(s, a, n)
-}
-
-#[inline(never)]
-fn short_char(s: &mut lua_State, a: usize, n: usize) -> Option<TValue> {
-    let mut buf = [0u8; 16];
-    let out = buf.get_mut(..n)?;
-    for (i, b) in out.iter_mut().enumerate() {
-        *b = u8::try_from(s.slot(a + 1 + i).as_integer()?).ok()?;
-    }
-    s.cached_string(out)
-}
-
-#[inline(never)]
-fn short_sub(s: &mut lua_State, a: usize, n: usize) -> Option<TValue> {
-    let p = s.slot(a + 1).string()?;
-    let first = s.slot(a + 2).as_integer()?;
-    let last = if n < 3 || s.slot(a + 3).tt == LUA_TNIL {
-        -1
-    } else {
-        s.slot(a + 3).as_integer()?
-    };
-    let bytes = unsafe { string_view(p).as_bytes() };
-    s.cached_string(slice_range(bytes, first, last))
-}
-
 fn byte(s: &mut lua_State, bytes: &[u8]) -> Results {
     let part = interval(s, Op::Byte, bytes)?;
     let n = c_int::try_from(part.len()).map_err(|_| error(s, b"string slice too long"))?;
-    if !s.reserve(part.len()) {
+    if !s.api_reserve(part.len()) {
         return Err(error(s, b"stack overflow (string slice too long)"));
     }
     for &b in part {
@@ -398,7 +278,7 @@ fn byte(s: &mut lua_State, bytes: &[u8]) -> Results {
 }
 
 fn chr(s: &mut lua_State) -> Results {
-    let n = s.top - s.base;
+    let n = s.top_index() - s.base_index();
     let l = s as *mut lua_State;
     let fill = |buf: &mut super::lbuffer::Buffer| {
         let mut failed = None;
@@ -406,7 +286,7 @@ fn chr(s: &mut lua_State) -> Results {
             if n == 0 {
                 return Some(());
             }
-            let slots = s.live_slots(s.base, s.base + n);
+            let slots = s.live_slots(s.base_index(), s.base_index() + n);
             for (i, (slot, dst)) in slots.iter().zip(out).enumerate() {
                 let v = slot.get();
                 let integer = v.as_integer().or_else(|| v.numeric()?.to_integer());
@@ -507,22 +387,16 @@ fn rep(s: &mut lua_State, len: usize) -> Results {
         if bytes.len() != len || sep.len() != separator {
             return None;
         }
-        // Fill the first unit, then double the valid prefix on each copy.
-        out[..len].copy_from_slice(bytes);
-        if n > 1 {
-            out[len..unit].copy_from_slice(sep);
-            if unit == 1 {
-                let byte = out[0];
-                out.fill(byte);
-            } else {
-                let mut used = unit;
-                while used < size {
-                    let copy = used.min(size - used);
-                    out.copy_within(..copy, used);
-                    used += copy;
-                }
+        // Lua 5.5.1 str_rep copies n-1 complete units and a final string.
+        let mut pos = 0;
+        for _ in 1..n {
+            out[pos..pos + len].copy_from_slice(bytes);
+            if separator != 0 {
+                out[pos + len..pos + unit].copy_from_slice(sep);
             }
+            pos += unit;
         }
+        out[pos..].copy_from_slice(bytes);
         Some(())
     };
     // SAFETY: the arguments are read only after the box has grown and the
@@ -549,19 +423,6 @@ fn dump(s: &mut lua_State) -> Results {
     Ok(1)
 }
 
-#[inline]
-fn transform_kind(f: lua_CFunction) -> Option<Op> {
-    if std::ptr::fn_addr_eq(f, Lower as lua_CFunction) {
-        Some(Op::Lower)
-    } else if std::ptr::fn_addr_eq(f, Upper as lua_CFunction) {
-        Some(Op::Upper)
-    } else if std::ptr::fn_addr_eq(f, Reverse as lua_CFunction) {
-        Some(Op::Reverse)
-    } else {
-        None
-    }
-}
-
 fn transform_bytes(op: Op, bytes: &[u8], out: &mut [u8]) {
     if op == Op::Reverse {
         for (b, v) in out.iter_mut().zip(bytes.iter().rev()) {
@@ -570,28 +431,6 @@ fn transform_bytes(op: Op, bytes: &[u8], out: &mut [u8]) {
     } else {
         convert_case(op, bytes, out);
     }
-}
-
-// Called only when the normal frame would not grow or run a hook. Resolve
-// the locale on each call. A missing result or a due GC step must dispatch.
-#[inline(never)]
-pub(crate) fn cached_result(
-    s: &mut lua_State,
-    a: usize,
-    f: lua_CFunction,
-) -> Option<(TValue, TValue)> {
-    let Some(op) = transform_kind(f) else {
-        return pattern::position_call(s, a, f);
-    };
-    if s.top <= a + 1 || s.slot(a + 1).tt != (LUA_VSHRSTR | 64) {
-        return None;
-    }
-    let src = Text(s.slot(a + 1));
-    let input = src.bytes();
-    let mut local = [0_u8; SMALL];
-    let out = local.get_mut(..input.len())?;
-    transform_bytes(op, input, out);
-    Some((s.cached_string(out)?, TValue::NIL))
 }
 
 mod pattern {
@@ -646,7 +485,6 @@ mod pattern {
         fn isxdigit(c: c_int) -> c_int;
     }
 
-    #[inline(always)]
     fn class(byte: u8, spec: u8) -> bool {
         let c = c_int::from(byte);
         let present = unsafe {
@@ -690,35 +528,6 @@ mod pattern {
         }
     }
 
-    // Decode a validated bracket atom once for a long unanchored search.
-    // Keep locale classes and unusual escape boundaries on the general path.
-    #[inline(never)]
-    fn find_set(src: &[u8], atom: &[u8]) -> Option<usize> {
-        let negated = atom[1] == b'^';
-        let mut rest = &atom[1 + usize::from(negated)..atom.len() - 1];
-        let mut members = [false; 256];
-        while let Some(&first) = rest.first() {
-            match rest {
-                [b'%', b'z', tail @ ..] => {
-                    members[0] = true;
-                    rest = tail;
-                }
-                [b'%', ..] => return src.iter().position(|&c| bracket(c, atom)),
-                [lo, b'-', hi, tail @ ..] => {
-                    if lo <= hi {
-                        members[*lo as usize..=*hi as usize].fill(true);
-                    }
-                    rest = tail;
-                }
-                _ => {
-                    members[first as usize] = true;
-                    rest = &rest[1..];
-                }
-            }
-        }
-        src.iter().position(|&c| members[c as usize] != negated)
-    }
-
     fn bracket(byte: u8, atom: &[u8]) -> bool {
         let negated = atom[1] == b'^';
         let mut rest = &atom[1 + usize::from(negated)..atom.len() - 1];
@@ -740,7 +549,6 @@ mod pattern {
         negated
     }
 
-    #[inline(always)]
     fn single(src: &[u8], at: usize, atom: &[u8]) -> bool {
         let Some(&c) = src.get(at) else { return false };
         match atom[0] {
@@ -963,7 +771,7 @@ mod pattern {
         }
 
         fn push(&self, s: &mut lua_State, start: usize, end: usize, count: usize) -> Results {
-            if !s.reserve(count + 2) {
+            if !s.api_reserve(count + 2) {
                 return Err(error(s, b"stack overflow (too many captures)"));
             }
             for n in 1..=count {
@@ -981,9 +789,6 @@ mod pattern {
 
     // Search within a borrowed byte slice, including embedded zeroes.
     fn locate(bytes: &[u8], byte: u8) -> Option<usize> {
-        if bytes.len() < 16 {
-            return bytes.iter().position(|&b| b == byte);
-        }
         use std::ffi::c_void;
         unsafe extern "C" {
             fn memchr(ptr: *const c_void, ch: c_int, len: usize) -> *mut c_void;
@@ -998,9 +803,8 @@ mod pattern {
         let Some(&first) = pat.first() else {
             return Some(0);
         };
-        if pat.len() == 1 {
-            return locate(rest, first);
-        }
+        // lstrlib.c lmemfind uses the same first-byte probe and suffix
+        // comparison for every nonempty needle, including a one-byte one.
         let last = rest.len().checked_sub(pat.len())?;
         let mut i = 0;
         while i <= last {
@@ -1015,201 +819,6 @@ mod pattern {
 
     fn literal_pattern(p: &[u8]) -> bool {
         !p.iter().any(|c| b"^$*+?.([%-".contains(c))
-    }
-
-    // Match with the regular depth
-    // and syntax checks. Reuse short, already interned strings only when no
-    // GC step is due. Captures requiring allocation keep the normal C frame.
-    #[inline(never)]
-    fn cached_results(
-        s: &mut lua_State,
-        src: &[u8],
-        p: &[u8],
-        init: usize,
-        finding: bool,
-        anchored: bool,
-    ) -> Option<(TValue, TValue)> {
-        if finding && p.contains(&b'(') {
-            return None;
-        }
-        let mut matcher = Matcher::new(src, p);
-        // Unanchored capture patterns may match later, including an empty
-        // match at the end. Each attempt starts with a fresh capture count.
-        let mut start = init;
-        let end = loop {
-            matcher.used = 0;
-            if let Some(end) = matcher.visit(start, 0, DEPTH).ok()? {
-                break end;
-            }
-            if anchored || start == src.len() {
-                return Some((TValue::NIL, TValue::NIL));
-            }
-            start += 1;
-        };
-        if finding {
-            return Some((
-                TValue::integer((start + 1) as i64),
-                TValue::integer(end as i64),
-            ));
-        }
-        if matcher.used > 2 {
-            return None;
-        }
-        let mut result = [TValue::NIL; 2];
-        for (i, slot) in result.iter_mut().take(matcher.used.max(1)).enumerate() {
-            *slot = match matcher.capture(i + 1, start, end).ok()? {
-                Capture::Text(a, b) => s.cached_string(&src[a..b])?,
-                Capture::Position(pos) => TValue::integer(pos as i64 + 1),
-                Capture::Open(_) => return None,
-            };
-        }
-        Some((result[0], result[1]))
-    }
-
-    // Argument conversions, malformed patterns and allocations stay in the C frame.
-    #[inline(never)]
-    pub(crate) fn position_call(
-        s: &mut lua_State,
-        a: usize,
-        f: lua_CFunction,
-    ) -> Option<(TValue, TValue)> {
-        let finding = std::ptr::fn_addr_eq(f, Find as lua_CFunction);
-        if (!finding && !std::ptr::fn_addr_eq(f, Match as lua_CFunction)) || s.top <= a + 2 {
-            return None;
-        }
-        let src = Text(s.slot(a + 1));
-        let pat = Text(s.slot(a + 2));
-        src.0.string()?;
-        pat.0.string()?;
-        let src = src.bytes();
-        let pat = pat.bytes();
-        let pos = if s.top <= a + 3 || s.slot(a + 3).tt == LUA_TNIL {
-            1
-        } else {
-            s.slot(a + 3).as_integer()?
-        };
-        let init = initial(pos, src.len());
-        let miss = Some((TValue::NIL, TValue::NIL));
-        let Some(rest) = src.get(init..) else {
-            return miss;
-        };
-        let found = |start: usize, end: usize| {
-            Some((
-                TValue::integer((start + 1) as i64),
-                TValue::integer(end as i64),
-            ))
-        };
-        if finding && (s.top > a + 4 && s.slot(a + 4).truth() || literal_pattern(pat)) {
-            return match literal(rest, pat) {
-                Some(i) => found(init + i, init + i + pat.len()),
-                None => miss,
-            };
-        }
-        // A single character class with an optional repetition has no
-        // backtracking when followed only by a position capture or end.
-        let anchor = pat.strip_prefix(b"^");
-        let p = anchor.unwrap_or(pat);
-        let mut complex = || {
-            // Limit speculative work on misses and on uncached captures.
-            if anchor.is_none()
-                && (finding || !p.starts_with(b"(") || rest.len() > 64 || p.len() > 32)
-            {
-                return None;
-            }
-            cached_results(s, src, p, init, finding, anchor.is_some())
-        };
-        match p {
-            [b'[', ..] => {}
-            [b'%', spec, ..] if !matches!(spec, b'b' | b'f' | b'0'..=b'9') => {}
-            _ => return complex(),
-        }
-        let width = atom_end(p, 0).ok()?;
-        let (atom, tail) = p.split_at(width);
-        let tail = if finding {
-            tail
-        } else {
-            let Some(body) = tail.strip_suffix(b"()") else {
-                return complex();
-            };
-            body
-        };
-        // Hoist simple set and range decoding out of the scan. The atom
-        // boundary was already checked, so a trailing unescaped '%' is
-        // impossible. Leave escape classes and compound ranges to the matcher.
-        if finding && tail.is_empty() && anchor.is_none() {
-            let hit = match atom {
-                [b'[', a, b, b']'] if !matches!(a, b'^' | b'%') => {
-                    rest.iter().position(|c| c == a || c == b)
-                }
-                [b'[', lo, b'-', hi, b']'] if !matches!(lo, b'^' | b'%') => {
-                    rest.iter().position(|c| lo <= c && c <= hi)
-                }
-                [b'[', b'^', lo, b'-', hi, b']'] if *lo != b'%' => {
-                    rest.iter().position(|c| c < lo || c > hi)
-                }
-                [b'[', ..] if rest.len() >= 16 => find_set(rest, atom),
-                _ => rest.iter().position(|&c| single(&[c], 0, atom)),
-            };
-            return match hit {
-                Some(i) => found(init + i, init + i + 1),
-                None => miss,
-            };
-        }
-        let start = match tail {
-            b"*" | b"?" | b"-" => init,
-            b"" | b"+" => {
-                let mut i = init;
-                while !single(src, i, atom) {
-                    if anchor.is_some() || i >= src.len() {
-                        return miss;
-                    }
-                    i += 1;
-                }
-                i
-            }
-            _ => return complex(),
-        };
-        let mut end = start + usize::from(tail == b"+");
-        match tail {
-            b"*" | b"+" => {
-                // A four-literal set needs no per-byte bracket decoding.
-                // Ranges, escapes and negation retain the regular matcher.
-                match atom {
-                    // Keep the C locale's definition of whitespace.
-                    b"%s" => {
-                        while let Some(&ch) = src.get(end) {
-                            if !class(ch, b's') {
-                                break;
-                            }
-                            end += 1;
-                        }
-                    }
-                    [b'[', a, b, c, d, b']']
-                        if *a != b'^' && !atom.contains(&b'%') && *b != b'-' && *c != b'-' =>
-                    {
-                        while let Some(ch) = src.get(end) {
-                            if ch != a && ch != b && ch != c && ch != d {
-                                break;
-                            }
-                            end += 1;
-                        }
-                    }
-                    _ => {
-                        while single(src, end, atom) {
-                            end += 1;
-                        }
-                    }
-                }
-            }
-            b"?" => end += usize::from(single(src, end, atom)),
-            b"-" => {}
-            _ => end += 1,
-        }
-        if finding {
-            found(start, end)
-        } else {
-            Some((TValue::integer((end + 1) as i64), TValue::NIL))
-        }
     }
 
     pub(super) fn search(s: &mut lua_State, op: Op, src: &[u8]) -> Results {
@@ -1228,21 +837,8 @@ mod pattern {
         } else {
             let anchor = p.strip_prefix(b"^");
             let mut matcher = Matcher::new(src, anchor.unwrap_or(p));
-            // Only skip positions when the first atom must consume a literal.
-            // Leave optional prefixes, anchors and invalid captures to visit.
-            let prefix = p.first().copied().filter(|b| {
-                anchor.is_none()
-                    && !b"()$.[%".contains(b)
-                    && !matches!(p.get(1), Some(b'*' | b'-' | b'?'))
-            });
             let mut start = init;
             while start <= src.len() {
-                if let Some(b) = prefix {
-                    let Some(skip) = locate(&src[start..], b) else {
-                        break;
-                    };
-                    start += skip;
-                }
                 if let Some(end) = matcher.at(s, start)? {
                     if finding {
                         s.push(TValue::integer(start as i64 + 1));
@@ -1299,7 +895,7 @@ mod pattern {
             if let Some(end) = matcher.at(s, start)?
                 && (cursor >= 0 || end != init)
             {
-                let Some(slot) = s.slot(s.base - 1).c_upvalue(3) else {
+                let Some(slot) = s.slot(s.base_index() - 1).c_upvalue(3) else {
                     return Err(error(s, b"invalid gmatch state"));
                 };
                 unsafe { slot.write(TValue::integer(!(end as i64))) };
@@ -1362,13 +958,13 @@ mod pattern {
         end: usize,
     ) -> Result<(), c_int> {
         let s = unsafe { &mut *l };
-        let replacement = s.slot(s.base + 2);
+        let replacement = s.slot(s.base_index() + 2);
         if replacement.table().is_some() {
             matcher.push(s, start, end, 1)?;
-            let key = s.slot(s.top - 1);
+            let key = s.slot(s.top_index() - 1);
             let value = unsafe { luaV_get(l, replacement, key) }?;
             let s = unsafe { &mut *l };
-            s.put(s.top - 1, value);
+            s.put(s.top_index() - 1, value);
         } else {
             s.push(replacement);
             let count = matcher.push(s, start, end, matcher.used.max(1))?;
@@ -1407,7 +1003,7 @@ mod pattern {
                 if dynamic_value {
                     unsafe { dynamic(l, &matcher, pos, end) }?;
                     let s = unsafe { &mut *l };
-                    let value = s.slot(s.top - 1);
+                    let value = s.slot(s.top_index() - 1);
                     if value.truth() {
                         out.append(s, &src[copied..pos])?;
                         if value.string().is_some() {
@@ -1426,7 +1022,7 @@ mod pattern {
                         changed = true;
                         copied = end;
                     }
-                    s.top -= 1;
+                    s.pop_slots(1);
                 } else {
                     let s = unsafe { &mut *l };
                     let replacement = Op::Gsub.text(s, 3)?;
@@ -1690,7 +1286,7 @@ mod formatting {
             field.validate(s, b"-", true)?.text(s, out, bytes)?;
         }
         if mt.tt != LUA_TNIL {
-            s.top -= 1;
+            s.pop_slots(1);
         }
         Ok(())
     }
@@ -1786,7 +1382,7 @@ mod formatting {
 
     pub(super) unsafe fn format(l: *mut lua_State, mut rest: &[u8]) -> Results {
         let s = unsafe { &mut *l };
-        let top = (s.top - s.base) as c_int;
+        let top = (s.top_index() - s.base_index()) as c_int;
         let mut out = Buffer::new(s, 0)?;
         let mut arg = 1;
         while let Some(mark) = rest.iter().position(|&c| c == b'%') {
@@ -2156,7 +1752,7 @@ mod binary {
         if pos > src.len() {
             return Err(op.arg_error(s, 3, "initial position out of string"));
         }
-        let top = s.top;
+        let top = s.top_index();
         while !fmt.rest.is_empty() {
             let (kind, size, pad) = fmt.details(s, pos)?;
             if size + pad > src.len() - pos {
@@ -2165,7 +1761,7 @@ mod binary {
             pos += pad;
             let data = &src[pos..pos + size];
             pos += size;
-            if !s.reserve(2) {
+            if !s.api_reserve(2) {
                 return Err(error(s, b"stack overflow (too many results)"));
             }
             match kind {
@@ -2205,7 +1801,7 @@ mod binary {
             }
         }
         s.push(TValue::integer(pos as i64 + 1));
-        Ok((s.top - top) as c_int)
+        Ok((s.top_index() - top) as c_int)
     }
 }
 
@@ -2287,9 +1883,7 @@ fn register(s: &mut lua_State) -> Option<()> {
     s.push(meta);
     let set = |s: &mut lua_State, into: TValue, key: &str, value: TValue| {
         let k = s.api_string(key.as_bytes())?;
-        unsafe { (*into.table()?).luaH_set(s.alloc, k, value)? };
-        s.heap.barrier(k);
-        s.heap.barrier(value);
+        unsafe { (*into.table()?).luaH_set(s.allocator(), k, value)? };
         Some(())
     };
     for &(op, callback) in FUNCTIONS {
@@ -2300,7 +1894,7 @@ fn register(s: &mut lua_State) -> Option<()> {
     set(s, meta, "__index", lib)?;
     let dummy = s.api_string(b"")?;
     s.set_metatable(dummy, meta);
-    s.top -= 1;
+    s.pop_slots(1);
     s.luaC_checkGC();
     Some(())
 }
