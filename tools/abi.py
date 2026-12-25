@@ -249,18 +249,21 @@ def rust_layout(tmp, prepared):
             println!("value LUA_N2SBUFFSZ {}", capacity(TValue::luaO_tostringbuff));
         """,
         "core/lstate": r"""
-            let extra = std::mem::offset_of!(MainBlock, thread) - std::mem::offset_of!(MainBlock, extra);
-            assert_eq!(extra, std::mem::offset_of!(ThreadBlock, thread) -
-                               std::mem::offset_of!(ThreadBlock, extra));
+            // Universe.main and secondary threads both use ThreadBlock.
+            let extra = std::mem::offset_of!(ThreadBlock, thread)
+                      - std::mem::offset_of!(ThreadBlock, extra);
             println!("value LUA_EXTRASPACE {}", extra);
-        """,
-        "core/lgc": r"""
-            let slot = std::mem::MaybeUninit::<Heap>::uninit();
+            let slot = std::mem::MaybeUninit::<SharedState>::uninit();
             fn length<T, const N: usize>(_: *const [T; N]) -> usize { N }
-            let tables = unsafe { &raw const (*slot.as_ptr()).metatables };
+            let tables = unsafe { &raw const (*slot.as_ptr()).mt };
             println!("value LUA_NUMTYPES {}", length(tables));
         """,
-        "core/lhooks": 'println!("value LUA_IDSIZE {}", IDSIZE);',
+        "core/lhooks": r"""
+            fn capacity<const N: usize>(_: *const [u8; N]) -> usize { N }
+            let debug = std::mem::MaybeUninit::<lua_Debug>::uninit();
+            let name = unsafe { &raw const (*debug.as_ptr()).short_src };
+            println!("value LUA_IDSIZE {}", capacity(name));
+        """,
         "libs/lcheck": """crate::abi_type::<VaList<'static>>("va_list");""",
         "libs/loadfile": 'println!("value LUA_ERRFILE {}", LUA_ERRFILE);',
         "libs/lbuffer": 'println!("value LUAL_BUFFERSIZE {}", LUAL_BUFFERSIZE);',
