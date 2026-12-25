@@ -1,0 +1,54 @@
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -478,0 +479,40 @@
++        move_results(l, ci, dest, top, n)
++    }
++}
++
++/// Host results exclude the function slot. Only reuse the checked range
++/// when there is no intervening hook, close or stack relocation.
++#[inline(always)]
++pub(super) unsafe fn finish_host(l: *mut lua_State, ci: *mut CallInfo, n: usize) -> VmResult<usize> {
++    unsafe {
++        if (*l).ci != ci || (*ci).previous.is_null() {
++            return Err(LUA_ERRRUN);
++        }
++        let dest = (*ci).func.ptr;
++        let top = (*l).top.ptr;
++        if top < dest || n > top.offset_from_unsigned(dest).saturating_sub(1) {
++            return Err(LUA_ERRRUN);
++        }
++        if (*ci).status & CallInfo::TBC != 0 || (*l).hookmask != 0 {
++            poscall(l, ci, n)?;
++        } else {
++            if !can_replace(l, dest) {
++                return Err(LUA_ERRRUN);
++            }
++            move_results(l, ci, dest, top, n)?;
++        }
++        Ok(n)
++    }
++}
++
++/// Caller checked the live frame, source range and writable destination.
++/// No calls or stack changes between validation and this commit.
++#[inline(always)]
++unsafe fn move_results(
++    l: *mut lua_State,
++    ci: *mut CallInfo,
++    dest: StkId,
++    top: StkId,
++    n: usize,
++) -> VmResult<Returned> {
++    unsafe {
+--- a/src/core/lresume.rs
++++ b/src/core/lresume.rs
+@@ -84,7 +84 @@
+-    unsafe {
+-        if (*l).ci != ci || n > (*l).top_index().saturating_sub((*l).base_index()) {
+-            return Err(LUA_ERRRUN);
+-        }
+-        ldo::poscall(l, ci, n)?;
+-        Ok(n)
+-    }
++    unsafe { ldo::finish_host(l, ci, n) }

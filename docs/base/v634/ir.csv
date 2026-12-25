@@ -1,0 +1,13 @@
+host,case,total,net,net_self
+C,empty,28.7942,0.0,
+C,one,212.9961,184.2019,luaV_execute=93 luaD_precall=50 luaD_poscall=39 luaopen_one=2
+C,abs,269.9606,241.1664,luaV_execute=93 luaD_precall=50 luaD_poscall=39 lua_tointegerx=22 math_abs=19 lua_isinteger=12 lua_pushinteger=6
+C,kind,332.001,303.2068,luaV_execute=93 luaD_precall=50 luaD_poscall=39 luaS_new=37 lua_pushstring=22 luaB_type=20 0x0000000000164e30=20 lua_type=17 lua_typename=5
+C,two,283.2107,254.4165,luaV_execute=135 luaD_poscall=67 luaD_precall=50 luaopen_two=2
+C,iterator,393.9663,365.1721,luaV_execute=135 luaD_poscall=67 luaD_precall=50 lua_geti=36 lua_tointegerx=23 ipairsaux=21 luaL_checkinteger=18 index2value=9 lua_pushinteger=6
+V6,empty,57.0495,0.0,
+V6,one,457.3117,400.2622,luaV_execute=174 resolve_other=85 finish=75 rs_invoke_c=36 __sigsetjmp=26 luaopen_one=2 _setjmp=2
+V6,abs,543.7787,486.7292,luaV_execute=174 resolve_other=85 finish=75 evaluate=72 rs_invoke_c=36 __sigsetjmp=26 rs_math_abs=10 rs_wrap_math_abs=7 _setjmp=2
+V6,kind,696.6883,639.6388,luaV_execute=174 <true>=133 resolve_other=85 finish=75 evaluate=74 rs_invoke_c=36 __sigsetjmp=26 0x0000000000162120=18 rs_base_type=10 rs_wrap_base_type=7 _setjmp=2
+V6,two,526.1242,469.0747,luaV_execute=232 finish=86 resolve_other=85 rs_invoke_c=36 __sigsetjmp=26 _setjmp=2 luaopen_two=2
+V6,iterator,697.1825,640.133,luaV_execute=232 finish=86 resolve_other=85 evaluate=78 luaV_get=42 rs_invoke_c=36 integer=36 __sigsetjmp=26 rs_base_ipairsaux=10 rs_wrap_base_ipairsaux=7 _setjmp=2

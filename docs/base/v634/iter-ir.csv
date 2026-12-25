@@ -1,0 +1,7 @@
+host,case,per_item,self
+C,numeric,65.65,luaV_execute=65
+C,direct,388.65,luaV_execute=158 luaD_poscall=67 luaD_precall=50 lua_geti=36 lua_tointegerx=23 ipairsaux=21 luaL_checkinteger=18 index2value=9 lua_pushinteger=6
+C,generic,338.29,luaV_execute=85 luaD_poscall=67 luaD_precall=50 lua_geti=36 lua_tointegerx=23 luaD_call=22 ipairsaux=21 luaL_checkinteger=18 index2value=9 lua_pushinteger=6
+V6,numeric,103.84,luaV_execute=104
+V6,direct,685.88,luaV_execute=278 finish=86 resolve_other=85 evaluate=78 luaV_get=42 rs_invoke_c=36 integer=36 __sigsetjmp=26 rs_base_ipairsaux=10 rs_wrap_base_ipairsaux=7 _setjmp=2
+V6,generic,659.07,luaV_execute=189 finish=86 resolve_other=85 evaluate=78 checked_entry=60 luaV_get=42 rs_invoke_c=36 integer=36 __sigsetjmp=26 rs_base_ipairsaux=10 rs_wrap_base_ipairsaux=7 _setjmp=2
