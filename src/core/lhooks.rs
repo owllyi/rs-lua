@@ -19,6 +19,7 @@ pub(crate) type Hook = unsafe extern "C" fn(*mut lua_State, *mut lua_Debug);
 pub(crate) type Hook = unsafe extern "C" fn(*mut lua_State, *const lua_Debug) -> c_int;
 #[cfg(feature = "c-api")]
 unsafe extern "C" {
+    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
     fn rs_invoke_hook(l: *mut lua_State, hook: Hook, ar: *mut lua_Debug) -> c_int;
 }
 
@@ -314,6 +315,7 @@ pub(super) unsafe fn traceexec(
 }
 
 mod inspect;
+#[cfg(any(feature = "rust-api", feature = "c-api", test))]
 pub(crate) use inspect::{get_local, set_local};
 
 #[cfg(feature = "stack-probe")]

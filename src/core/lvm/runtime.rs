@@ -16,9 +16,6 @@ pub(crate) fn error(s: &mut lua_State, message: &[u8]) -> i32 {
 pub(crate) fn memory(s: &mut lua_State) -> i32 {
     crate::core::lapi::oom(s)
 }
-pub(crate) fn bad(s: &mut lua_State) -> i32 {
-    error(s, b"invalid bytecode")
-}
 
 pub(crate) unsafe fn concat_api(
     l: *mut lua_State,

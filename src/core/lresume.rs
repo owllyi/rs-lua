@@ -38,7 +38,9 @@ struct Boundary {
     // Scope this to the synchronous receiver, never to the whole thread.
     #[cfg(feature = "c-api")]
     received_error: bool,
+    #[cfg(feature = "c-api")]
     prior: *mut Boundary,
+    #[cfg(feature = "c-api")]
     from: *mut lua_State,
 }
 struct Restore(*mut lua_State, *mut Boundary);
@@ -50,8 +52,12 @@ impl Drop for Restore {
 unsafe fn boundary<T>(l: *mut lua_State, from: *mut lua_State, f: impl FnOnce() -> T) -> T {
     unsafe {
         let prior = (*l).error_boundary.cast::<Boundary>();
+        #[cfg(not(feature = "c-api"))]
+        let _ = from;
         let mut entry = Boundary {
+            #[cfg(feature = "c-api")]
             prior,
+            #[cfg(feature = "c-api")]
             from,
             #[cfg(feature = "c-api")]
             received_error: false,
@@ -136,6 +142,7 @@ pub(super) unsafe fn invoke(
 
 #[cfg(feature = "c-api")]
 unsafe extern "C" {
+    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
     fn rs_invoke_k(l: *mut lua_State, k: lua_KFunction, status: i32, ctx: isize) -> i32;
 }
 unsafe fn continuation(l: *mut lua_State, ci: *mut CallInfo, status: i32) -> VmResult<usize> {

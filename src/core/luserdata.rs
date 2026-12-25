@@ -10,15 +10,6 @@ use std::{
     ptr::null_mut,
 };
 
-// Incremental sweep can interleave writes with visits to surviving
-// userdata. Their gray link is free after atomic, until the next mark.
-#[repr(u32)]
-pub(super) enum Sweep {
-    Done = 0,
-    Pending = 1 << 16,
-    Queued = 2 << 16,
-}
-
 #[repr(C)]
 pub(crate) struct Udata {
     next: *mut GCObject,
@@ -41,7 +32,6 @@ impl Udata {
     // The count is set once, before linking. Neither updates to the
     // collector state nor the RNG marker may change the payload offset.
     const COUNT: u32 = u16::MAX as u32;
-    const SWEEP: u32 = 3 << 16;
     #[cfg(feature = "rust-api")]
     const NATIVE: u32 = 1 << 19;
     #[cfg(any(feature = "c-api", feature = "rust-api"))]
@@ -50,17 +40,6 @@ impl Udata {
     #[inline]
     pub(super) fn user_slots(&self) -> usize {
         (self.aux.get() & Self::COUNT) as usize
-    }
-    #[inline]
-    pub(super) fn sweep_pending(&self) -> bool {
-        debug_assert!(self.user_slots() != 0);
-        self.aux.get() & Self::SWEEP == Sweep::Pending as u32
-    }
-    #[inline]
-    pub(super) fn set_sweep(&mut self, sweep: Sweep) {
-        let bits = &self.aux;
-        debug_assert!(self.user_slots() != 0);
-        bits.set((bits.get() & !Self::SWEEP) | sweep as u32);
     }
     #[inline]
     pub(super) fn metatable(&self) -> TValue {
@@ -365,8 +344,9 @@ mod tests {
         assert_eq!(Udata::offset(Udata::NATIVE), 48);
         for n in [1, 2, 8, 255, i16::MAX as usize - 1] {
             let bits = n as u32;
-            for state in [Sweep::Done, Sweep::Pending, Sweep::Queued] {
-                let stored = bits | state as u32;
+            // Reserved flag bits must never change the payload offset.
+            for flags in [0, 1 << 16, 2 << 16, 3 << 16] {
+                let stored = bits | flags;
                 assert_eq!(Udata::offset(stored), 48 + 16 * n);
                 #[cfg(feature = "rust-api")]
                 assert_ne!(stored, Udata::NATIVE);

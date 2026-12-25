@@ -179,11 +179,6 @@ impl Table {
             1usize << self.lsizenode
         }
     }
-    #[inline]
-    pub(super) fn has_metatable(&self) -> bool {
-        !self.metatable.is_null()
-    }
-
     // A table metatable is always another table or nil. Only materialize
     // the redundant TValue tag when a caller actually consumes that value.
     #[inline]
@@ -1170,6 +1165,7 @@ impl Table {
             .map_or(TValue::NIL, |p| unsafe { (*p).val() })
     }
 
+    #[cfg(test)]
     pub(crate) fn try_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> bool {
         if let Some(i) = self.array_slot(k) {
             unsafe { alloc.remember_write(std::ptr::from_mut(self).cast(), v) };
@@ -1190,6 +1186,7 @@ impl Table {
         }
         false
     }
+    #[cfg(test)]
     pub fn luaH_setint(&mut self, alloc: Allocator, k: i64, v: TValue) -> Option<()> {
         if self.try_setint(alloc, k, v) {
             return Some(());

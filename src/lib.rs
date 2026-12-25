@@ -18,6 +18,10 @@ macro_rules! count_vm {
 
 #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
 mod c_api;
+#[cfg_attr(
+    not(any(feature = "rust-api", feature = "c-api")),
+    expect(dead_code, reason = "standalone luac shares the VM core without either host API")
+)]
 mod core;
 mod defs;
 mod ffi;

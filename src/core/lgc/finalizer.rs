@@ -83,6 +83,7 @@ pub(super) unsafe fn ready(l: *mut lua_State) -> bool {
 #[cfg(feature = "c-api")]
 unsafe fn warn(l: *mut lua_State) {
     unsafe extern "C" {
+        #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
         fn rs_gc_warn(l: *mut lua_State) -> i32;
     }
     unsafe {

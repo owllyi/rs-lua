@@ -140,6 +140,7 @@ impl lua_State {
     pub(crate) fn warning(&self) -> (Option<lua_WarnFunction>, *mut c_void) {
         unsafe { ((*self.global).warnf, (*self.global).ud_warn) }
     }
+    #[cfg(feature = "c-api")]
     pub(crate) fn panic_handler(&self) -> Option<lua_CFunction> {
         unsafe { (*self.global).panic }
     }

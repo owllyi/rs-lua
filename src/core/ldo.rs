@@ -595,6 +595,7 @@ pub(crate) unsafe fn luaD_call(l: *mut lua_State, nargs: i32, wanted: i32) -> i3
         .unwrap_or(0)
 }
 
+#[cfg(any(feature = "rust-api", feature = "c-api", test))]
 pub(crate) use luaD_call as luaD_callnoyield;
 
 pub(super) unsafe fn set_error(l: *mut lua_State, status: i32, at: usize) {
