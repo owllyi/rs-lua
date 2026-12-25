@@ -1,0 +1,28 @@
+V6 C 1.0932 1.1635 2.0977 2.0055
+V6 V6 1.0 1.0 1.0 1.0
+typed C 1.3469 1.3417 1.56 1.5665
+typed V6 1.2172 1.1433 0.7394 0.781
+reuse C 1.2448 1.25 1.6976 1.7399
+reuse V6 1.1412 1.0792 0.8002 0.8778
+repeat C 1.0927 1.1577 2.1374 2.0877
+repeat V6 1.0153 1.0428 1.0083 1.0318
+typed heavy 5 0.9496 combat=1.034/1.957 config=0.962/1.211 objects=0.960/1.287 churn=0.958/1.145 pool=0.844/1.546
+typed light 2 1.0159
+typed zero 17 1.0435
+typed no_write 7 1.0472
+select heavy 5 0.9818 combat=1.030/2.073 config=0.937/1.283 objects=1.047/1.437 churn=1.040/1.184 pool=0.869/1.674
+select light 2 0.9688
+select zero 17 1.0094
+select no_write 7 0.9951
+reuse heavy 5 0.9781 combat=1.020/1.810 config=1.011/1.211 objects=1.050/1.392 churn=0.985/1.170 pool=0.839/1.714
+reuse light 2 0.9428
+reuse zero 17 1.0142
+reuse no_write 7 1.0097
+1376 0 0.9515 1.0965 0.8025 0.9177
+1440 16 0.9632 0.9378 0.8239 0.9314
+1456 32 0.8966 0.9404 0.7919 0.9076
+1472 48 0.969 0.9472 0.7068 0.7872
+typed heavy-only multiplier 0.99011 zero-only multiplier 1.02823
+five at C 0.92253
+reuse heavy-only multiplier 0.99575 zero-only multiplier 1.00928
+five at C 0.92485
