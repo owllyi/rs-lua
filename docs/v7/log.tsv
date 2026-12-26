@@ -1,1 +1,2 @@
 # stage	decision	minutes	evidence	impact
+P0	通过	5	docs/v7/P0/baseline.md	两批 R 为 1.333 和 1.344，游戏及 AI 同时追平仍高于 1.22，需要跨组归因。
