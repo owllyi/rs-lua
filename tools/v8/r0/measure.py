@@ -1,29 +1,18 @@
 """From repository root: python3 tools/v8/r0/measure.py WORK LUA551 [valgrind]"""
-import os, sys, subprocess as sp, csv, hashlib
+import os, sys, csv, hashlib
 from collections import Counter
 from pathlib import Path
 d,c=map(Path,sys.argv[1:3])
 s=Path('benchmarks/lua-suite')
 sys.path.insert(0,str(s))
-from run import GROUPS,SOURCE
+from run import SOURCE
 base=d/'base'
 assert hashlib.sha256(base.read_bytes()).hexdigest()=='df1bd5dec6879de792fd2745b456a54f0a91e9e6231be27056fff26909137c92'
 reps=int(os.environ.get('REPS',2))
-SOURCE=SOURCE.replace('os.clock()', '0.0')
-cases={k:f"local case,reps='{k}',{reps}\n"+SOURCE for g in GROUPS.values() for k in g.split()}
-for k,init,body in [
- ('E7','local x,v=17.5,0.25','v=v*0.97+(i%13-6)*0.01 x=x+v'),
- ('compare','local x=0','if x<i then x=x+1 end'),
- ('field','local x=0 local a={x=1}','a.x=i x=a.x'),
- ('array','local x=0 local a={1}','a[1]=i x=a[1]'),
- ('call','local x=0 local function f(z) return z+1 end','x=f(x)'),
- ('host','local x=0 local f=math.abs','x=f(-i)'),
- ('pairs','local x=0 local t={1,2,3,4}','for _,v in pairs(t) do x=x+v end'),
- ('miss','local x=0 local t=setmetatable({},{__newindex=function(_,k,v) x=x+v end})','t.x=i')]:
-    cases[k]=init+f' for i=1,{1000*reps} do '+body+' end print(x)'
+from inputs import workloads, run as invoke_case
+cases=workloads(SOURCE,reps)
 def run(exe,k,*prefix):
-    r=sp.run([*prefix,exe,'-E','-'],input=cases[k],capture_output=True,text=True,check=True)
-    return r.stdout.split()[:2],r.stderr
+    return invoke_case(cases,exe,k,*prefix)
 def ir(k):
     path=d/'tmp.cg'
     out,_=run(base,k,sys.argv[3],'--tool=callgrind','--dump-instr=yes','--compress-pos=no','--callgrind-out-file='+str(path))
