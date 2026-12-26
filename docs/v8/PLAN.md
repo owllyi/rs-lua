@@ -2,7 +2,7 @@
 
 ## 入口与当前阶段
 
-**当前 R0 已完成，进入 R1，详见[观测](r0/README.md)，方案已完成[独立审查](review.md)。** 本文取代原 8.0–8.6 排期。先读本页和[执行契约](execution-design.md)，其余[历史记录](log.md)按需查证。研究锚点 `research/v8@79da01f`，已核对其 src、Cargo.toml、Cargo.lock、build.rs 和 benchmarks 与历史 main `bfa9abc` 无差异。后续主线变化单列。
+**当前 R1 已完成，进入 R2，详见[观测](r0/README.md)，方案已完成[独立审查](review.md)。** 本文取代原 8.0–8.6 排期。先读本页和[执行契约](execution-design.md)，其余[历史记录](log.md)按需查证。研究锚点 `research/v8@79da01f`，已核对其 src、Cargo.toml、Cargo.lock、build.rs 和 benchmarks 与历史 main `bfa9abc` 无差异。后续主线变化单列。
 
 **唯一决策**　V6 已经有寄存器窗口和帧切换。若将可连续执行的指令放在同一个受限环境中，使 LLVM 能跨操作复用已证明的条件，省下的工作能否支付入口、退出、重新取址和代码布局变化的成本？必须保住调用、遍历与重入。第一版保持 match 和既有调用协议，暂不移植第三方解释器、重做 GC 或更换值表示。
 
