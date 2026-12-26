@@ -45,3 +45,8 @@ for k,n in [('builtin',10000),('ast',7),('combat',7)]:
     for name,v in (b-a).items():
         if any(s in name for s in ('new_string::<true>', 'lbaselib::evaluate','rs_base_type','rs_wrap_base_type')):
             print(k,name,v/calls)
+
+for case,n in [('builtin',10000),('ast',7)]:
+    a,b=[edges(Path(sys.argv[1])/f'{case}-C-{i}.cg') for i in (n,2*n)]
+    print(case,'C, per unit',[(key,(b[key]-a[key])/n)
+          for key in ('lua_pushstring','luaS_new','luaS_newlstr')])
