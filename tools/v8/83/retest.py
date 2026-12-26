@@ -20,7 +20,7 @@ for name, pattern in (LIBS | EXTRA).items():
         raise ValueError(name)
     libs[name] = path
 flags = {}
-for layout in ['0','7131','7132']:
+for layout in os.environ.get('V83_LAYOUTS','0,7131,7132').split(','):
     with (root/f'base-{layout}.csv').open() as f:
         for row in csv.DictReader(f):
             cell, _, suffix = row['host'].partition('-')
@@ -29,6 +29,13 @@ for layout in ['0','7131','7132']:
             value = float(row['ratio'])
             if (cell == 'rep' and abs(value-1) > .10) or value > 1.10:
                 flags.setdefault((layout,row['name']),set()).add(cell)
+if sys.argv[4:]==["--locked"]:
+    for layout in ("0","32"):
+        for case in ("ast","motion","orders","hot","join"):
+            flags["table-"+layout,case]={"cache","pre"}
+        for name in ("cache","pre","base","rep"):
+            key = ("base" if name=="rep" else name)+"-"+layout
+            meta["hosts"][name+"-table-"+layout]=digest(root/"locked"/key)
 if sys.argv[4:]==["--confirm"]:
     flags={("0",case):{"cache","pre"} for case in ("ast","hot","orders","join")}
 counts = {}
@@ -47,7 +54,8 @@ for batch, cpu in enumerate((2,3)):
                 counts[case] = max(1, round(60*12/ms))
             names = sorted(flags[layout,case] | {'base','rep','C'})
             for name in rng.sample(names,len(names)):
-                exe = c if name == 'C' else root/(('base' if name=='rep' else name)+'-'+layout)
+                directory = root/"locked" if layout.startswith("table-") else root
+                exe = c if name == "C" else directory/(("base" if name=="rep" else name)+"-"+layout.removeprefix("table-"))
                 if name != 'C' and digest(exe) != meta['hosts'][name+'-'+layout]:
                     raise ValueError(name)
                 check,ms,err = invoke(exe,case,counts[case],libs.get(case))

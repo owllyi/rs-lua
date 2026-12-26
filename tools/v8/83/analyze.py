@@ -1,5 +1,5 @@
 """Use V8 group definitions, preserving within-round pairing."""
-import csv,sys
+import csv,sys,os
 from pathlib import Path
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -15,7 +15,7 @@ with (root/'focus.csv').open() as f:
 if len(a)!=800: raise ValueError('incomplete')
 for b in (0,1):
     draw=rng.integers(10,size=(10000,10))
-    for l in ('0','7131','7132'):
+    for l in os.environ.get('V83_LAYOUTS','0,7131,7132').split(','):
         for k in ('kind','mixed','abs','strings'):
             for h in ('cache','pre'):
                 x=np.array([a[b,i,k,h+'-'+l]/a[b,i,k,'base-'+l] for i in range(10)])
@@ -24,7 +24,7 @@ if len(sys.argv)==3: sys.exit()
 m,d=read(root/'trial')
 for b in (0,1):
     draw=np.random.default_rng(7001+b).integers(10,size=(10000,10))
-    for l in ('0','7131','7132'):
+    for l in os.environ.get('V83_LAYOUTS','0,7131,7132').split(','):
         base='base-'+l
         if m['hosts'][base]!=m['hosts']['rep-'+l]:raise ValueError('repeat')
         for h,r in [('rep','base'),('cache','base'),('pre','base'),('pre','cache')]:

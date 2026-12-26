@@ -4,7 +4,7 @@ from pathlib import Path
 
 root,c=map(Path,sys.argv[1:])
 hosts={'C':c}
-for l in ('0','7131','7132'):
+for l in os.environ.get('V83_LAYOUTS','0,7131,7132').split(','):
     for h in ('base','cache','pre'):
         hosts[h+'-'+l]=root/(h+'-'+l)
 scripts={'kind':'local f=type; local x; for i=1,n do x=f(i) end; return x',
