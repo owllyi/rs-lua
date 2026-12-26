@@ -1,2 +1,3 @@
 # stage	decision	minutes	evidence	impact
 P0	通过	5	docs/v7/P0/baseline.md	两批 R 为 1.333 和 1.344，游戏及 AI 同时追平仍高于 1.22，需要跨组归因。
+P1.1	通过	6	docs/v7/P1.1/cross.md	默认解释器在公开脚本 0.971，自有套件 1.280 和 1.276。选 motion、ast 和 behavior 分离基本执行、内置与 Lua 调用成本。
