@@ -2,7 +2,7 @@
 import collections, csv, os, random, subprocess as sp, sys
 from pathlib import Path
 
-luac, official, full, out, group, mode = sys.argv[1:]
+luac, official, full, out, group, mode, *paired = sys.argv[1:]
 root = Path(out)
 hosts = {'c': official, 'rs': full}
 iters = dict(index="for i=1,128 do local v=t[i]",
@@ -14,6 +14,10 @@ fields = dict(empty="", move="v=i", get="v=t.id", dyn="v=t[k]",
               array="v=t[1]", set="t.id=i", put="t[k]=i", store="t[1]=i",
               miss="v=t.nope")
 cases = iters if group=='iter' else fields
+if paired:
+    i, f, both = paired
+    hosts = dict(c=official, a=full, i=i, f=f, b=both)
+    cases = ['builtin','custom','explicit'] if group=='iter' else ['set','get','store','put']
 
 def chunk(name, count):
     if group=='iter':
