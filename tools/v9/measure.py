@@ -32,7 +32,7 @@ def count(case,order,mode):
             counts.append(int(p.read_text().split('summary:')[-1]))
         return (counts[1]-counts[0])/(10*size)
 
-pairs = [(c,o) for c in ('behavior','closure','motion','combat','join') for o in ('f','fs','all')]
+pairs = [(c,o) for c in ('behavior','closure','motion','combat','join') for o in os.getenv('ORDERS','f fs all').split()]
 for cpu in ([1] if metric=='ir' else [1,2]):
     os.sched_setaffinity(0,{cpu})
     for rep in range(1 if metric=='ir' else 9):

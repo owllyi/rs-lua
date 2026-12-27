@@ -17,7 +17,7 @@ for path in sys.argv[1:]:
     cases = sorted({k[0] for k in rows})
     w,x,y,z = modes
     print(path,metric,*modes,f'{x}/{w} {z}/{y} {y}/{w} {z}/{x} {z}/{w} cross-product')
-    for order in ['f','fs','all']:
+    for order in os.getenv('ORDERS','f fs all').split():
         costs = [[median(rows[k,order,m]) for m in modes] for k in cases]
         for name, values in [*zip(cases,costs),('mean',list(map(gm,zip(*costs))))]:
             if name != 'mean' and order != 'f':

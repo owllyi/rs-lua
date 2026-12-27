@@ -164,6 +164,17 @@ fn run<const H: bool, S: Access>(s: &mut S, code: &[Instruction], p: &Pool, n: u
     }
     sum
 }
+#[inline(never)]
+fn scheduled(bank:&mut Bank,blocks:&[&[Instruction]],p:&Pool,n:usize)->u64{
+    let mut sum=0;
+    for _ in 0..n {
+        for block in blocks {
+            let (first,rest)=block.split_first().unwrap();
+            sum=NEXT[first.op() as usize](Pointer::from(bank),*first,rest,p,sum);
+        }
+    }
+    sum
+}
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     let mut words: Vec<_> = std::fs::read(&args[1])
@@ -199,6 +210,21 @@ fn main() {
             )
         });
     }
+    let mut blocks=Vec::new();
+    if let Some(policy)=match args[2].as_str() {
+        "G"=>Some("ideal"), "H"=>Some("current"), "I"=>Some("lua"), _=>None
+    } {
+        let sizes=std::fs::read(format!("{}.{}",args[1],policy)).unwrap();
+        assert!(!sizes.is_empty());
+        let mut left=&words[..];
+        for size in sizes.iter().cycle(){
+            assert!((1..=32).contains(size));
+            let (part,rest)=left.split_at(left.len().min(*size as usize));
+            blocks.push(part);
+            left=rest;
+            if left.is_empty(){break}
+        }
+    }
     let mut bank: Bank = std::array::from_fn(|i| {
         let mut v = StackValue::EMPTY;
         v.set(TValue::integer(i as i64 + 1));
@@ -214,6 +240,7 @@ fn main() {
     #[cfg(not(cpu))]
     let start = Instant::now();
     let sum = match &*args[2] {
+        "G"|"H"|"I" => scheduled(&mut bank,&blocks,&p,n),
         "A" => run::<false, _>(&mut Pointer::from(&mut bank), &words, &p, n),
         "B" => run::<false, _>(&mut bank, &words, &p, n),
         "C" => pointer(&mut bank, &words, &p, n),
