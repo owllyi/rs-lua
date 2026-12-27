@@ -67,3 +67,10 @@ python3 tools/v9/recheck.py "$X" "$C" "$A" "$B" 819 12 0 16 32 48 64 80 96 112 >
 ```
 
 矩阵差分另用 ordering.py 的 matrix 输入，将 reps 改为 1、5，使用相同 Cachegrind 选项运行 A、B 的 vm96、vm112。每次读取 summary 的 Ir、I1mr、Bim。
+
+## 硬件证据边界
+
+- 本任务 Linux 容器请求硬件周期返回 EPERM。Windows Ryzen 7 5800 上 AMD93 的 probe.log 显示 uProf 在当前 WSL2 配置下仅允许 TBP 时间采样。
+- 独立云电脑实测回报（Xeon Platinum 8573C，Debian 13.7，Linux 6.18.64）：直接用 perf_event_open 读取本线程用户态事件，两次的周期、退休指令、分支、分支失误、L1I 缺失及前端停顿均返回 ENOENT。CPUID 0x0A 全零，未暴露架构 PMU。两次一亿轮计算校验和均为 58467f72e977d01e，软件 task-clock 分别为 849098980、884324643 ns。该探针仅检查环境能力，不计入 Lua 样本。
+
+三处都没有同域的硬件周期和退休指令总量，无法计算实测 IPC 或 CPI。环境能力未变时不重复探针。仅安装 perf 命令无法使未暴露的 PMU 可用。
