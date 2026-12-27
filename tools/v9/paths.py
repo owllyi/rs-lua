@@ -14,7 +14,10 @@ fields = dict(empty="", move="v=i", get="v=t.id", dyn="v=t[k]",
               array="v=t[1]", set="t.id=i", put="t[k]=i", store="t[1]=i",
               miss="v=t.nope")
 cases = iters if group=='iter' else fields
-if paired:
+if len(paired) == 2 and group == 'fields':
+    hosts = dict(c=official, a=full, inline=paired[0], split=paired[1])
+    cases = ['set','put','store','get']
+elif paired:
     i, f, both = paired
     hosts = dict(c=official, a=full, i=i, f=f, b=both)
     cases = ['builtin','custom','explicit'] if group=='iter' else ['set','get','store','put']
