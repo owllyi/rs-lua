@@ -38,7 +38,7 @@ for cpu in ([1] if metric=='ir' else [1,2]):
     for rep in range(1 if metric=='ir' else 9):
         rng.shuffle(pairs)
         for case, order in pairs:
-            for mode in rng.sample('ABCD',4):
+            for mode in rng.sample(os.environ.get('MODES','ABCD'),4):
                 if metric=='ir':
                     cost = count(case,order,mode)
                 else:

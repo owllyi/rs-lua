@@ -98,6 +98,31 @@ macro_rules! define {
         fn central(s:&mut impl Access,i:Instruction,p:&Pool)->u64 {
             match i.op() {$($o=>operation::<$o>(s,i,p),)* _=>2}
         }
+        type Next=fn(Pointer<'_>,Instruction,&[Instruction],&Pool,u64)->u64;
+        static NEXT:[Next;128]={
+            let mut t=[step::<255> as Next;128];
+            $(t[$o as usize]=step::<$o>;)*
+            t
+        };
+        #[inline(never)]
+        fn step<const O:u8>(mut r:Pointer<'_>,i:Instruction,rest:&[Instruction],p:&Pool,sum:u64)->u64{
+            let sum=sum+operation::<O>(&mut r,i,p);
+            let Some((&word,rest))=rest.split_first() else {return sum};
+            let value=NEXT[word.op() as usize](r,word,rest,p,sum);
+            #[cfg(no_tail)]
+            black_box(value);
+            value
+        }
+        fn chain<const K:usize>(bank:&mut Bank,code:&[Instruction],p:&Pool,n:usize)->u64{
+            let mut sum=0;
+            for _ in 0..n{
+                for part in code.chunks(K){
+                    let (first,rest)=part.split_first().unwrap();
+                    sum=NEXT[first.op() as usize](Pointer::from(bank),*first,rest,p,sum);
+                }
+            }
+            sum
+        }
         fn direct<const O:u8>(mut r:Pointer<'_>,i:Instruction,p:&Pool)->u64{
             operation::<O>(&mut r,i,p)
         }
@@ -192,6 +217,8 @@ fn main() {
         "A" => run::<false, _>(&mut Pointer::from(&mut bank), &words, &p, n),
         "B" => run::<false, _>(&mut bank, &words, &p, n),
         "C" => pointer(&mut bank, &words, &p, n),
+        "E" => chain::<8>(&mut bank,&words,&p,n),
+        "F" => chain::<32>(&mut bank,&words,&p,n),
         "D" => run::<true, _>(&mut bank, &words, &p, n),
         _ => panic!(),
     };

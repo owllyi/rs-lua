@@ -3,6 +3,9 @@ import csv
 from statistics import geometric_mean as gm, median
 from collections import defaultdict
 import sys
+import os
+
+modes = os.environ.get("MODES", "ABCD")
 
 for path in sys.argv[1:]:
     with open(path) as f:
@@ -12,9 +15,10 @@ for path in sys.argv[1:]:
         for case, order, cpu, rep, mode, value in reader:
             rows[case, order, mode].append(float(value))
     cases = sorted({k[0] for k in rows})
-    print(path,metric,'A B C D B/A D/C C/A D/B D/A interaction')
+    w,x,y,z = modes
+    print(path,metric,*modes,f'{x}/{w} {z}/{y} {y}/{w} {z}/{x} {z}/{w} cross-product')
     for order in ['f','fs','all']:
-        costs = [[median(rows[k,order,m]) for m in 'ABCD'] for k in cases]
+        costs = [[median(rows[k,order,m]) for m in modes] for k in cases]
         for name, values in [*zip(cases,costs),('mean',list(map(gm,zip(*costs))))]:
             if name != 'mean' and order != 'f':
                 continue
