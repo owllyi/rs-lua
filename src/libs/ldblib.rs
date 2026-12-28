@@ -729,6 +729,10 @@ fn sethook_inner(s: &mut lua_State) -> Results {
 }
 
 fn gethook(s: &mut lua_State) -> Results {
+    if s.top_index() == s.base_index() && current_hook(s).is_none() {
+        s.push(TValue::NIL);
+        return Ok(1);
+    }
     rooted_debug(s, gethook_inner)
 }
 

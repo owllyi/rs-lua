@@ -691,7 +691,7 @@ check-dispatch-edges: build
 check-stdlib-records: build
 	mkdir -p target/host
 	set -e; export TZ=UTC0 LC_ALL=C; \
-	for t in stdlib_records stdlib_formats; do \
+	for t in stdlib_records stdlib_formats stdlib_ranges; do \
 	  for mode in incremental generational; do \
 	    out=target/host/$$t-$$mode; \
 	    "$(LUA_SRC)/lua" -E -e "collectgarbage('$$mode')" "tests/$$t.lua" >"$$out-c.out"; \

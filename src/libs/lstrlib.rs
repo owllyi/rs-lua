@@ -994,7 +994,26 @@ mod pattern {
         let (mut pos, mut copied, mut count) = (0, 0, 0);
         let mut last = None;
         let mut changed = false;
+        // Only skip starts that must fail on the first literal byte.
+        // Keep anchors, captures, classes, and nullable atoms on the
+        // matcher path so that empty matches and deferred errors survive.
+        let required = match p {
+            [first, ..]
+                if !b"^$()%.[".contains(first) && !matches!(p.get(1), Some(b'*' | b'-' | b'?')) =>
+            {
+                Some(*first)
+            }
+            _ => None,
+        };
         while count < limit {
+            if let Some(byte) = required
+                && src.get(pos) != Some(&byte)
+            {
+                let Some(delta) = locate(&src[pos..], byte) else {
+                    break;
+                };
+                pos += delta;
+            }
             let found = matcher.at(unsafe { &mut *l }, pos)?;
             if let Some(end) = found
                 && Some(end) != last

@@ -2,6 +2,17 @@
 
 ## 0.2.0-dev.1 · 开发中 / Unreleased
 
+### V10 · 标准库优化 / Standard library optimizations
+
+- 双接口构建为 `ipairs`、其迭代函数、`next`、`type` 和 `assert` 加入 Rust 直调，保留公开 C 函数身份和调用钩子。
+- 对无元表且数组容量足够的表，优化跨表 `table.move` 和 `table.insert`、`table.remove` 的移位，保留 GC 写屏障。
+- 当模式必须以指定字节起始时，`string.gsub` 跳过不可能匹配的位置。当前线程未安装钩子时，无参数的 `debug.gethook()` 直接返回 nil。
+- Dual API builds call the Rust bodies of `ipairs`, its iterator, `next`, `type` and `assert` directly while preserving public C function identities and call hooks.
+- Cross-table `table.move` and shifts in `table.insert` and `table.remove` use existing array storage when capacity permits and no metatables are present. Writes retain GC barriers.
+- `string.gsub` skips impossible starts when the first literal byte is required. With no hook installed on the current thread, `debug.gethook()` without arguments returns nil immediately.
+
+### V6 · 虚拟机 / Virtual machine
+
 - V6 统一 VM 分派、调用帧与协程恢复路径。双接口模式保留 Rust 内置函数直调及外部回调保护。保留 `plain-dispatch` 构建选项，移除旧分派对比目标 `make compare-runtime`。
 - V6 unifies VM dispatch, call frames and coroutine resumption. Dual API builds retain direct Rust built-ins and guarded foreign calls. The `plain-dispatch` feature remains accepted. The old `make compare-runtime` comparison target has been removed.
 

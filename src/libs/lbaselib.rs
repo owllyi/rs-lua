@@ -873,3 +873,13 @@ unsafe fn register(l: *mut lua_State) -> Results {
 pub(super) unsafe extern "C" fn rs_base_open(l: *mut lua_State) -> c_int {
     unsafe { register(l) }.unwrap_or_else(|rc| -rc)
 }
+
+// Only synchronous bodies. pairs itself can suspend via __pairs.
+#[cfg(all(feature = "rust-api", feature = "c-api"))]
+pub(super) const BODIES: &[super::builtin::Entry] = &[
+    (IPairsAux, |l| unsafe { evaluate(l, Op::IPairsAux) }),
+    (Next, |l| unsafe { evaluate(l, Op::Next) }),
+    (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+    (Type, |l| unsafe { evaluate(l, Op::Type) }),
+    (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
+];

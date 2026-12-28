@@ -795,6 +795,58 @@ impl Table {
         self.array_put(i, value);
     }
 
+    // Only shift within allocated storage. No callbacks or growth can
+    // invalidate the range. Retain the normal barrier on each store.
+    pub(crate) fn shift_plain(
+        &mut self,
+        alloc: Allocator,
+        pos: i64,
+        end: i64,
+        right: bool,
+    ) -> bool {
+        if !self.metatable.is_null() || pos < 1 || pos >= end || end as u64 > self.asize() as u64 {
+            return false;
+        }
+        let range = (pos - 1) as usize..(end - 1) as usize;
+        if right {
+            for i in range.rev() {
+                self.write_array(alloc, i + 1, self.array_get(i));
+            }
+        } else {
+            for i in range {
+                self.write_array(alloc, i, self.array_get(i + 1));
+            }
+        }
+        true
+    }
+    // Distinct rooted tables, with the same restrictions as shift_plain.
+    pub(crate) fn copy_plain_range(
+        &mut self,
+        alloc: Allocator,
+        src: &Self,
+        first: i64,
+        last: i64,
+        to: i64,
+    ) -> bool {
+        if !self.metatable.is_null()
+            || !src.metatable.is_null()
+            || first < 1
+            || to < 1
+            || last < first
+            || last as u64 > src.asize() as u64
+            || (to as u64) + (last - first) as u64 > self.asize() as u64
+        {
+            return false;
+        }
+        let start = (first - 1) as usize;
+        let dst = (to - 1) as usize;
+        for i in 0..=(last - first) as usize {
+            let value = src.array_get(start + i);
+            self.write_array(alloc, dst + i, value);
+        }
+        true
+    }
+
     fn write_node(&mut self, alloc: Allocator, i: usize, value: TValue) {
         // SAFETY: i is the occupied node found on this table. Marking the
         // owner does not move its nodes or invalidate the traversal link.

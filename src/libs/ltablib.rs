@@ -119,6 +119,16 @@ impl Call {
         Ok(1)
     }
 
+    fn shift(&mut self, pos: i64, end: i64, right: bool) -> bool {
+        let Some(t) = self.arg(1).table() else {
+            return false;
+        };
+        let alloc = self.state().allocator();
+        // SAFETY: argument 1 roots the table. No allocation or callback
+        // is possible while the table is borrowed.
+        unsafe { (*t).shift_plain(alloc, pos, end, right) }
+    }
+
     fn insert(&mut self) -> Lua<c_int> {
         let end = self.length(READ | WRITE)?.wrapping_add(1);
         let s = self.state();
@@ -129,11 +139,13 @@ impl Call {
                 if (pos as u64).wrapping_sub(1) >= end as u64 {
                     return Err(self.arg_error(2, "position out of bounds"));
                 }
-                let mut i = end;
-                while i > pos {
-                    self.get(i - 1)?;
-                    self.put(1, i)?;
-                    i -= 1;
+                if pos < end && !self.shift(pos, end, true) {
+                    let mut i = end;
+                    while i > pos {
+                        self.get(i - 1)?;
+                        self.put(1, i)?;
+                        i -= 1;
+                    }
                 }
                 pos
             }
@@ -150,6 +162,9 @@ impl Call {
             return Err(self.arg_error(2, "position out of bounds"));
         }
         self.get(pos)?; // keep the removed value rooted while shifting
+        if pos < size && self.shift(pos, size, false) {
+            pos = size;
+        }
         while pos < size {
             self.get(pos + 1)?;
             self.put(1, pos)?;
@@ -174,6 +189,17 @@ impl Call {
                 .ok_or_else(|| self.arg_error(3, "too many elements to move"))?;
             if to.checked_add(n - 1).is_none() {
                 return Err(self.arg_error(4, "destination wrap around"));
+            }
+            if let (Some(a), Some(b)) = (src.table(), dst.table())
+                && a != b
+            {
+                let alloc = self.state().allocator();
+                // SAFETY: both are distinct rooted table arguments. The guarded
+                // array loop never resizes, allocates, or calls Lua or the host.
+                if unsafe { (*b).copy_plain_range(alloc, &*a, first, last, to) } {
+                    self.state().push(dst);
+                    return Ok(1);
+                }
             }
             // Explicit destinations can compare equal through __eq. Lua
             // asks only if the intervals would otherwise overlap.
