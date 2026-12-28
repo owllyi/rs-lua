@@ -327,6 +327,7 @@ pub(super) unsafe fn barrier_back(l: *mut lua_State, o: *mut GCObject, v: TValue
         if (*o).marked & BLACK == 0 || v.tt & 64 == 0 || (*v.value.gc).marked & WHITE == 0 {
             return;
         }
+        count_vm!(BackBarrier);
         let old = (*o).marked & AGE;
         if old == 6 {
             (*o).marked &= !BLACK
@@ -350,6 +351,7 @@ impl super::lmem::Allocator {
     /// frame. The allocation domain always belongs to the same universe.
     #[inline]
     pub(super) unsafe fn remember_write(self, owner: *mut GCObject, v: TValue) {
+        count_vm!(RememberWrite);
         unsafe {
             if (*owner).marked & BLACK == 0 || v.tt & 64 == 0 || v.value.gc == owner {
                 return;

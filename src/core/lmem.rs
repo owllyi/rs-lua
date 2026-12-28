@@ -28,6 +28,8 @@ impl Allocator {
     unsafe fn update(self, old: usize, new: usize) {
         unsafe {
             (*self.0).live = self.bytes() - old + new;
+            #[cfg(feature = "vm-profile")]
+            crate::profile::allocation(old, new);
         }
     }
     #[cfg(any(feature = "c-api", not(feature = "rust-api")))]

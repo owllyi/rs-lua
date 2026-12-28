@@ -146,6 +146,8 @@ pub(in crate::core) unsafe fn luaV_execute(
                     code.fetch_present(&(*p).code)
                 };
                 let op = i.op();
+                #[cfg(feature = "vm-profile")]
+                crate::profile::add(op as usize, 1);
                 // SAFETY: use only fields/spans proved by validate::word for
                 // this opcode. CLOSE admits the one-past index, MMBIN uses
                 // another word and TFOR can consume a second stage. Each has
@@ -319,6 +321,12 @@ pub(in crate::core) unsafe fn luaV_execute(
                             OP_GETTABLE => ltm::luaV_fastget(object, key),
                             _ => ltm::field(object, key),
                         };
+                        #[cfg(feature = "vm-profile")]
+                        if result.is_ok() {
+                            count_vm!(GetHit);
+                        } else {
+                            count_vm!(GetMiss);
+                        }
                         let value = match result {
                             Ok(value) => value,
                             Err(miss) => protect!(ltm::luaV_finishget(l, object, key, miss)),
@@ -339,7 +347,10 @@ pub(in crate::core) unsafe fn luaV_execute(
                         };
                         let value = if k { constant!(c) } else { read!(c) };
                         if !ltm::probe_set(l, object, key, value) {
+                            count_vm!(SetMiss);
                             protect!(ltm::finish_set(l, object, key, value));
+                        } else {
+                            count_vm!(SetHit);
                         }
                     }
                     OP_NEWTABLE => {

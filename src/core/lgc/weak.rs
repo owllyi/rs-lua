@@ -86,6 +86,8 @@ pub(super) unsafe fn traverse_table(l: *mut lua_State, t: *mut Table) -> usize {
     unsafe {
         let g = (*l).global;
         let (mt, array, nodes) = (*t).gc_shape();
+        count_vm!(TableScan);
+        count_vm!(TableScanSlots, (array + nodes) as u64);
         mark(l, mt.cast());
         match mode(l, mt) {
             0 => {

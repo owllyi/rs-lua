@@ -52,3 +52,7 @@ required-features = ["c-api"]
 [[example]]
 name = "native_stream"
 required-features = ["rust-api"]
+
+[[example]]
+name = "vm_profile"
+required-features = ["vm-profile", "rust-api"]

@@ -74,6 +74,13 @@ pub(super) unsafe fn luaD_reallocstack(
         (*l).stack.ptr = new;
         convert::<false>(l, new);
         (*l).stack_last.ptr = new.add(size);
+        #[cfg(feature = "vm-profile")]
+        if count > oldcount {
+            count_vm!(StackGrow);
+            count_vm!(NilSlots, (count - oldcount) as u64);
+        } else if count < oldcount {
+            count_vm!(StackShrink);
+        }
         for n in oldcount..count {
             new.add(n).write(StackValue::EMPTY)
         }
@@ -286,6 +293,7 @@ impl Target {
                 top = top.add(1);
             }
             (*l).top.ptr = top;
+            count_vm!(LuaFrame);
             Call::Lua(Installed(ci, self.closure))
         }
     }
@@ -412,6 +420,7 @@ impl Returned {
             let status = (*ci).status;
             (*l).top.ptr = top;
             (*l).ci = caller;
+            count_vm!(ReturnCommit);
             if status & (CallInfo::FRESH | CallInfo::C) != 0 {
                 Self(None)
             } else {

@@ -763,6 +763,7 @@ impl Table {
         if let Some(i) = key.array_index()
             && i < self.asize()
         {
+            count_vm!(WriteArrayProbe);
             return WriteSlot::Array(i);
         }
         if self.capacity() == 0 {
@@ -770,7 +771,9 @@ impl Table {
         }
         let mut pos = self.main(key);
         let mut deleted = WriteSlot::Absent;
+        count_vm!(WriteHashLookup);
         loop {
+            count_vm!(WriteHashProbe);
             let node = self.node(pos);
             if node.live() {
                 if node.key().raw_equal(key) {

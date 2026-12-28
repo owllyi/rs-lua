@@ -95,6 +95,7 @@ impl lua_State {
                     (*p).resize_array(alloc, array)?;
                 }
             }
+            count_vm!(TableCreate);
             Some(value)
         }
     }

@@ -193,7 +193,17 @@ pub(super) unsafe fn luaV_finishget(
                 }
             };
             if tm.tt & 15 == LUA_TFUNCTION {
+                count_vm!(FunctionIndex);
                 return luaT_callTM(l, tm, &[obj, key], true);
+            }
+            #[cfg(feature = "vm-profile")]
+            {
+                if obj.string().is_some() {
+                    count_vm!(StringIndex);
+                }
+                if tm.table().is_some() {
+                    count_vm!(TableIndex);
+                }
             }
             obj = tm;
             match luaV_fastget(obj, key) {

@@ -141,6 +141,7 @@ unsafe fn step(l: *mut lua_State) {
             }
             return;
         }
+        count_vm!(GcStep);
         if (*g).gckind == GEN_MINOR {
             generation::young(l);
             return;
