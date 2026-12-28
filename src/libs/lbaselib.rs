@@ -387,6 +387,17 @@ unsafe fn pairs(l: *mut lua_State) -> Results {
 
 unsafe fn ipairsaux(l: *mut lua_State) -> Results {
     let s = unsafe { &mut *l };
+    // A present array element cannot invoke __index. Leave holes, hash
+    // keys, conversions and errors to the ordinary VM lookup.
+    if let Some(i) = s.stack_value(2).and_then(TValue::as_integer)
+        && let Some(t) = s.stack_value(1).and_then(TValue::table)
+        && let Some(v) = unsafe { (*t).array_value(i.wrapping_add(1)) }
+        && v.tt != LUA_TNIL
+    {
+        s.push(TValue::integer(i.wrapping_add(1)));
+        s.push(v);
+        return Ok(2);
+    }
     let index = TValue::integer(integer(s, 2)?.wrapping_add(1));
     let obj = any(s, 1)?;
     let value = unsafe { luaV_get(l, obj, index) }?;
