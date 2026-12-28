@@ -882,4 +882,6 @@ pub(super) const BODIES: &[super::builtin::Entry] = &[
     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
     (Type, |l| unsafe { evaluate(l, Op::Type) }),
     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
+    (ToNumber, |l| unsafe { evaluate(l, Op::ToNumber) }),
+    (SetMetatable, |l| unsafe { evaluate(l, Op::SetMetatable) }),
 ];

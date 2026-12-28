@@ -103,6 +103,30 @@ unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
     if best == top {
         return Err(op.arg_error(unsafe { &mut *l }, 1, "value expected"));
     }
+    // Integers through 2^53 are exact in binary64. Larger mixed pairs
+    // need the VM's full comparison. Strict order keeps the first tie.
+    if top - best == 2 {
+        let s = unsafe { &mut *l };
+        let x = s.slot(best);
+        let y = s.slot(best + 1);
+        let (a, b) = if op == Op::Min { (y, x) } else { (x, y) };
+        let take = match (a.as_integer(), b.as_integer()) {
+            (Some(i), Some(j)) => Some(i < j),
+            (Some(i), None) if i.unsigned_abs() <= 1 << 53 => b.as_float().map(|n| (i as f64) < n),
+            (None, Some(j)) if j.unsigned_abs() <= 1 << 53 => a.as_float().map(|n| n < j as f64),
+            (None, None) => a.as_float().zip(b.as_float()).map(|(i, j)| i < j),
+            _ => None,
+        };
+        if let Some(second) = take {
+            s.push(if second { y } else { x });
+            return Ok(1);
+        }
+        // Reacquire the winning slot after a possible __lt callback.
+        let second = unsafe { luaV_order(l, a, b, false) }?;
+        let s = unsafe { &mut *l };
+        s.push(s.slot(best + usize::from(second)));
+        return Ok(1);
+    }
     for index in best + 1..top {
         // __lt can re-enter the VM, collect garbage and relocate the stack.
         // Keep both arguments rooted and reacquire values via their indices.

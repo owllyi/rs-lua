@@ -110,6 +110,9 @@ impl Op {
 
     fn text(self, s: &mut lua_State, idx: c_int) -> Result<Text, c_int> {
         let mut v = s.stack_value(idx).unwrap_or(TValue::NIL);
+        if v.string().is_some() {
+            return Ok(Text(v));
+        }
         let mut buf = [0; 64];
         if let Some(n) = v.luaO_tostringbuff(&mut buf) {
             v = s.api_string(&buf[..n]).ok_or_else(|| memory(s))?;
@@ -817,6 +820,20 @@ mod pattern {
         None
     }
 
+    fn required_byte(p: &[u8]) -> Option<u8> {
+        // Only skip starts that must fail on the first literal byte.
+        // Keep anchors, captures, classes, and nullable atoms on the
+        // matcher path so that empty matches and deferred errors survive.
+        match p {
+            [first, ..]
+                if !b"^$()%.[".contains(first) && !matches!(p.get(1), Some(b'*' | b'-' | b'?')) =>
+            {
+                Some(*first)
+            }
+            _ => None,
+        }
+    }
+
     fn literal_pattern(p: &[u8]) -> bool {
         !p.iter().any(|c| b"^$*+?.([%-".contains(c))
     }
@@ -837,8 +854,17 @@ mod pattern {
         } else {
             let anchor = p.strip_prefix(b"^");
             let mut matcher = Matcher::new(src, anchor.unwrap_or(p));
+            let required = required_byte(p);
             let mut start = init;
             while start <= src.len() {
+                if let Some(byte) = required
+                    && src.get(start) != Some(&byte)
+                {
+                    let Some(delta) = locate(&src[start..], byte) else {
+                        break;
+                    };
+                    start += delta;
+                }
                 if let Some(end) = matcher.at(s, start)? {
                     if finding {
                         s.push(TValue::integer(start as i64 + 1));
@@ -891,7 +917,17 @@ mod pattern {
         // end. Suppress a second match ending at exactly that position.
         let cursor = cursor.unwrap();
         let init = if cursor < 0 { !cursor } else { cursor } as usize;
-        for start in init..=matcher.src.len() {
+        let required = required_byte(p.bytes());
+        let mut start = init;
+        while start <= matcher.src.len() {
+            if let Some(byte) = required
+                && matcher.src.get(start) != Some(&byte)
+            {
+                let Some(delta) = locate(&matcher.src[start..], byte) else {
+                    break;
+                };
+                start += delta;
+            }
             if let Some(end) = matcher.at(s, start)?
                 && (cursor >= 0 || end != init)
             {
@@ -901,6 +937,7 @@ mod pattern {
                 unsafe { slot.write(TValue::integer(!(end as i64))) };
                 return matcher.push(s, start, end, matcher.used.max(1));
             }
+            start += 1;
         }
         Ok(0)
     }
@@ -994,17 +1031,7 @@ mod pattern {
         let (mut pos, mut copied, mut count) = (0, 0, 0);
         let mut last = None;
         let mut changed = false;
-        // Only skip starts that must fail on the first literal byte.
-        // Keep anchors, captures, classes, and nullable atoms on the
-        // matcher path so that empty matches and deferred errors survive.
-        let required = match p {
-            [first, ..]
-                if !b"^$()%.[".contains(first) && !matches!(p.get(1), Some(b'*' | b'-' | b'?')) =>
-            {
-                Some(*first)
-            }
-            _ => None,
-        };
+        let required = required_byte(p);
         while count < limit {
             if let Some(byte) = required
                 && src.get(pos) != Some(&byte)
@@ -1631,6 +1658,15 @@ mod binary {
     }
 
     fn write(dst: &mut [u8], n: i64, signed: bool, little: bool) {
+        if dst.len() <= 8 {
+            let width = dst.len();
+            if little {
+                dst.copy_from_slice(&n.to_le_bytes()[..width]);
+            } else {
+                dst.copy_from_slice(&n.to_be_bytes()[8 - width..]);
+            }
+            return;
+        }
         // Sign-extend signed values and zero-extend unsigned values to
         // the largest supported width before truncating to the field.
         let word = if signed {
@@ -1646,6 +1682,18 @@ mod binary {
 
     fn read(s: &mut lua_State, src: &[u8], signed: bool, little: bool) -> Result<i64, c_int> {
         let n = src.len();
+        if n <= 8 {
+            let mut word = [0u8; 8];
+            let raw = if little {
+                word[..n].copy_from_slice(src);
+                u64::from_le_bytes(word)
+            } else {
+                word[8 - n..].copy_from_slice(src);
+                u64::from_be_bytes(word)
+            };
+            let shift = if signed { 8 * (8 - n) } else { 0 };
+            return Ok(((raw << shift) as i64) >> shift);
+        }
         let mut bytes = [0; 16];
         bytes[..n].copy_from_slice(src);
         if !little {
@@ -1687,7 +1735,9 @@ mod binary {
             if size + pad > MAX - pos {
                 return Err(op.arg_error(s, arg, "result too long"));
             }
-            out.extend(s, pad)?.fill(0);
+            if pad != 0 {
+                out.extend(s, pad)?.fill(0);
+            }
             if !matches!(kind, Kind::Padding | Kind::Align | Kind::Config) {
                 arg += 1;
             }
