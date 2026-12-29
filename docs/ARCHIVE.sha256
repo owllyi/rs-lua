@@ -1,4 +1,3 @@
-2eb1c55e946a3f7e51fd3daf099f4732c995bcd63cddf4222c49e06d30319afc  docs/ARCHIVE.md
 39515535d70a82bacde3897c2bd66cbf64814666ef742f1ecd2b6e5d6b4abd48  docs/archive/V10.md
 eba25ee5a6b1b139cd8beb4ae79dcad62fa0a28b1b0def5cbab848df6f039d11  docs/archive/V12-design.md
 d466dd819c13242cb29b76d552a73af6bc12a7491054e6b1225e1afaafc3d853  docs/archive/copies/split/D/BASE.txt
@@ -2232,3 +2231,5 @@ ed9be5163b0462d5ede1c3c8bba5d87afe1a52b48abf3c6822cb9f76b3c6d119  docs/v12/COMBO
 74264645d5cb9948a839720cabd67a660ccde33b04b763533fe806a879939214  docs/v12/edge.lua
 c6bf0621a211ce8dc3ece51d80f6e4b124b2ac6434bf98da4b500953c22120bf  docs/v12/extra.lua
 448c73e08ad75159048aec8f7a46b8fc739e7a3426ce3cb47c7bb59e475fc8a1  docs/v12/precision.lua
+780b435e046b5ec60e4413dde9abbed3d95b8959f6c6ee3e63d7d17727ab5a81  docs/ARCHIVE.md
+7d705823b53a0e557e81fc86eba737033a50c9f97f505faa3b55e26d305ba767  docs/BRANCHES.md

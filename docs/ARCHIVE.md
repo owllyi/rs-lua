@@ -6,6 +6,8 @@
 
 ## 分支和关键结论
 
+下表使用实验当时的分支名。清理后的保留位置及恢复用提交号见[分支整理记录](BRANCHES.md)。
+
 | 阶段 | Git 定位 | 阅读入口 |
 |---|---|---|
 | V6 | integration/v6-rc、backup/v6-before-fusion、research/v6-*、research/v61-*、research/v62-*、research/v65-* | [V6 集成版](https://github.com/owllyi/rs-lua/tree/bfa9abc09f0a00b4483bfa9ffa6ffbaa416eb1f7) |
