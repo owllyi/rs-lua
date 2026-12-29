@@ -1,0 +1,150 @@
+diff --git a/src/core/ldo.rs b/src/core/ldo.rs
+index 8cc145f..11f8b3f 100644
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -347,6 +347,7 @@ unsafe fn prepare<const TAIL: bool>(
+             let v = (*func).get();
+             if let Some(cl) = v.lua_closure() {
+                 let target = Target::get(cl)?;
++ if !TAIL {eprintln!("l {} {} {}",(*(*l).ci).next.is_null() as u8, ((*l).top.ptr.offset_from(func)-1==(*target.proto).params as isize) as u8, (wanted==1) as u8);}
+                 func = reserve(
+                     l,
+                     func,
+diff --git a/src/core/lresume.rs b/src/core/lresume.rs
+index 5c41d6f..0069afc 100644
+--- a/src/core/lresume.rs
++++ b/src/core/lresume.rs
+@@ -14,6 +14,46 @@ use crate::{
+ };
+ use std::ptr::null_mut;
+ 
++#[cfg(all(feature="rust-api",feature="c-api"))]
++#[inline(never)]
++pub(super) unsafe fn ileaf(l:*mut lua_State,func:StkId)->VmResult<bool>{
++ unsafe{
++ let f=(*func).get();
++ if f.tt!=LUA_VLCF || !std::ptr::fn_addr_eq(f.value.f,crate::libs::lbaselib::IPairsAux as lua_CFunction) || (*l).hookmask!=0 || (*(*l).ci).next.is_null() || !ldo::can_replace(l,func) || (*l).stack_last.ptr.offset_from((*l).top.ptr)<=LUA_MINSTACK as isize {return Ok(false)}
++ 
++ if (*l).ncalls & 65535 >=199 {return Ok(false)}
++ let Some(t)=(*func.add(1)).get().table() else{return Ok(false)};
++ let Some(i)=(*func.add(2)).get().as_integer() else{return Ok(false)};
++ let i=i.wrapping_add(1);
++ let Some(v)=(*t).array_value(i) else{return Ok(false)};
++ if v.tt==LUA_TNIL{return Ok(false)}
++ let k=crate::defs::lobject::TValue::integer(i);
++ 
++ (*l).ncalls+=1;
++ (*func).set(k); (*func.add(1)).set(v); (*l).top.ptr=func.add(2);
++ (*l).ncalls-=1;
++ eprintln!("i");Ok(true)
++ }
++}
++
++#[cfg(all(feature="rust-api",feature="c-api"))]
++#[inline(never)]
++pub(super) unsafe fn tleaf(l:*mut lua_State,func:StkId)->VmResult<bool>{
++ unsafe{
++ let f=(*func).get();
++ if f.tt!=LUA_VLCF || !std::ptr::fn_addr_eq(f.value.f,crate::libs::lbaselib::Type as lua_CFunction) || (*l).hookmask!=0 || (*(*l).ci).next.is_null() || !ldo::can_replace(l,func) || (*l).stack_last.ptr.offset_from((*l).top.ptr)<=LUA_MINSTACK as isize {return Ok(false)}
++ 
++ if (*l).gc_due(){return Ok(false)}
++ let name=crate::core::lapi::type_name(((*func.add(1)).get().tt&15).into()).to_bytes();
++ let Some(v)=(*l).type_hit(name) else{return Ok(false)};
++ 
++ 
++ (*func).set(v); (*l).top.ptr=func.add(1);
++ 
++ eprintln!("t");Ok(true)
++ }
++}
++
+ pub(crate) const FORWARD: i32 = 0x100;
+ const RECOVERY: u32 = 7 << 12;
+ 
+diff --git a/src/core/lstring.rs b/src/core/lstring.rs
+index e3d445d..ca8b6d7 100644
+--- a/src/core/lstring.rs
++++ b/src/core/lstring.rs
+@@ -458,6 +458,10 @@ impl lua_State {
+     fn strings(&mut self) -> &mut StringTable {
+         unsafe { &mut (*self.global).strings }
+     }
++    #[cfg(all(feature="rust-api",feature="c-api"))]
++ pub(crate) fn type_hit(&mut self, bytes:&[u8])->Option<TValue>{
++ self.lookup_short(luaS_hash(bytes,self.seed()),bytes)
++ }
+     fn lookup_short(&mut self, hash: u32, bytes: &[u8]) -> Option<TValue> {
+         let found = self.strings().find(hash, bytes);
+         #[cfg(feature = "vm-profile")]
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index a6292c2..6124c51 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -759,6 +759,29 @@ impl Table {
+         }
+     }
+ 
++    // An untrusted index hint only. No table or key address survives.
++    #[inline(never)]
++    pub(crate) fn try_hint(&mut self, alloc: Allocator, pc: usize, key:TValue, v:TValue)->bool{
++        thread_local!{static HINT:[Cell<u32>;256]=const{[const{Cell::new(u32::MAX)};256]};}
++        HINT.with(|slots|{
++          let slot=&slots[(pc>>2)&255];
++          let j=slot.get() as usize;
++          if j<self.capacity(){
++            let n=self.node(j);
++            if n.live() && n.key().tt==LUA_VSHRSTR|64 && n.key().gc_object()==key.gc_object() {
++              eprintln!("f");self.write_node(alloc,j,v);
++              return true
++            }
++          }
++          if let WriteSlot::Occupied(k)=self.write_slot(key){
++            slot.set(k as u32);
++            self.write_node(alloc,k,v);
++            return true
++          }
++          false
++        })
++    }
++
+     fn write_slot(&self, key: TValue) -> WriteSlot {
+         if let Some(i) = key.array_index()
+             && i < self.asize()
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index c93ff66..43b363f 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -338,7 +338,8 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             _ => constant!(b),
+                         };
+                         let value = if k { constant!(c) } else { read!(c) };
+-                        if !ltm::probe_set(l, object, key, value) {
++                        let updated=op==OP_SETFIELD && key.tt==(LUA_VSHRSTR|64) && value.as_integer().is_some() && object.table().is_some_and(|t| (*t).try_hint((*(*l).global).alloc,code.save().address() as usize,key,value));
++ if !updated && !ltm::probe_set(l, object, key, value) {
+                             protect!(ltm::finish_set(l, object, key, value));
+                         }
+                     }
+@@ -502,7 +503,9 @@ pub(in crate::core) unsafe fn luaV_execute(
+                         }
+                         save!();
+                         window.retire();
+-                        match ldo::prepare_call(l, func, c as i32 - 1)? {
++                        #[cfg(all(feature="rust-api",feature="c-api"))]
++ if b==2 && c==2 && events==0 && crate::core::lresume::tleaf(l,func)? {refresh!();continue;}
++ match ldo::prepare_call(l, func, c as i32 - 1)? {
+                             Call::Lua(active) => {
+                                 (ci, cl, p, code) = begin!(active);
+                                 trap = (*l).hookmask;
+@@ -606,7 +609,11 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             (*l).top.ptr = window.limit(a + 6);
+                             save!();
+                             window.retire();
+-                            ldo::call_yieldable(l, 2, stage.c() as i32)?;
++                            #[cfg(all(feature="rust-api",feature="c-api"))]
++ let done=stage.c()==2 && events==0 && crate::core::lresume::ileaf(l,(*l).top.ptr.sub(3))?;
++ #[cfg(not(all(feature="rust-api",feature="c-api")))]
++ let done=false;
++ if !done {ldo::call_yieldable(l, 2, stage.c() as i32)?;}
+                             refresh!();
+                             stage = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
+                             check(stage.op() == OP_TFORLOOP && stage.a() == a)?;

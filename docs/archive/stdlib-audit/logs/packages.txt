@@ -1,0 +1,8 @@
+base64-1.5-3.src.rock: OK
+classic-0.1.0-1.src.rock: OK
+dkjson-2.11-1.src.rock: OK
+fifo-0.2-0.src.rock: OK
+lua-toml-2.0-1.src.rock: OK
+middleclass-3.0-1.src.rock: OK
+queue-0.0.2-0.src.rock: OK
+semver-1.1.0-1.src.rock: OK

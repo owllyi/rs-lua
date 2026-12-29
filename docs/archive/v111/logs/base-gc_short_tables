@@ -1,0 +1,5 @@
+bin/base: /lab/rs-lua-11/tests/gc_short_tables.lua:3: assertion failed!
+stack traceback:
+	[C]: in global 'assert'
+	/lab/rs-lua-11/tests/gc_short_tables.lua:3: in main chunk
+	[C]: in ?

@@ -1,0 +1,8 @@
+   Compiling lua-vm v0.7.6 (/lab/state/step8/src/crates/lua-vm)
+   Compiling lua-lex v0.7.6 (/lab/state/step8/src/crates/lua-lex)
+   Compiling lua-code v0.7.6 (/lab/state/step8/src/crates/lua-code)
+   Compiling lua-stdlib v0.7.6 (/lab/state/step8/src/crates/lua-stdlib)
+   Compiling lua-rs-lfs v0.7.6 (/lab/state/step8/src/crates/lua-rs-lfs)
+   Compiling lua-parse v0.7.6 (/lab/state/step8/src/crates/lua-parse)
+   Compiling omnilua-cli v0.7.6 (/lab/state/step8/src/crates/lua-cli)
+    Finished `release` profile [optimized] target(s) in 45.69s

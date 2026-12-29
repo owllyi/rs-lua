@@ -1,0 +1,29 @@
+{
+  "runner": "c47376ede0157b9d89ebd6f8958609fd04484b4790a93a4af0d02664fb1572c9",
+  "hosts": {
+    "base": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "repeat": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "ITD": "962e9d011060735022a326e232e19979a797bb8c950a545d72dae9ee1f38ba79",
+    "final": "6c1ee667694e15bc05cea4793d10c73fe7eb07062d1d38a3ccdba8a47f4b1183",
+    "zero": "85ca0b03628b929a44ecf666b48e0ba25a5b2ebc7fd3da98e97e89284b5fa69f",
+    "i3": "28441fa44ebef4f0976cd7b662e816b2c06d3ec2c459ab5c48bdca76d49acdfb",
+    "i4": "9be6dac4cb5b355c62c1e1bb9e23ae0bbd682e3fb22361fd1159a2a61579846b",
+    "i5": "6c62c99a440702c35a740fefe8285ede86c4cad279726d991e90883834682329",
+    "i5scan": "27f12db9248c2ab660d66bd7f3785b77b5edeece5f4935ca96b39bf20fbb3f7d"
+  },
+  "cpus": [
+    "2",
+    "3"
+  ],
+  "rounds": 20,
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source": "d597ff0df9e5a7086e853fac84cb9128c3d839863a184a7071664bd22680aa84",
+  "fixtures": {
+    "middleclass": "04fdecadbac01f28269a1f49c006a292291c764f1ea30715dfd83d2df4e9589e"
+  },
+  "cases": {
+    "template": "text",
+    "middleclass": "libraries"
+  },
+  "target_ms": 35.0
+}

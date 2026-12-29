@@ -1,0 +1,12 @@
+role,group,change_pct,low,high
+key,core,0.18,-1.51,1.01
+key,libraries,-1.17,-3.96,2.7
+key,stress,5.81,2.5,10.44
+key,target,-6.12,-13.4,-2.77
+call,core,-0.96,-2.14,1.45
+call,libraries,-0.83,-4.97,2.81
+call,stress,-3.29,-6.8,2.63
+call,target,-0.59,-5.24,4.11
+repeat,core,2.31,0.06,4.61
+repeat,libraries,3.05,-1.05,7.15
+repeat,stress,-1.61,-7.01,1.76

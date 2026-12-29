@@ -1,0 +1,2 @@
+base.print	12.25	false	nil
+base: 64 checks, 39 errors, 173 values, 4096 results and OOM recovery OK

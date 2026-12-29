@@ -1,0 +1,38 @@
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index a6292c2..06ca27e 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -759,6 +759,19 @@ impl Table {
+         }
+     }
+ 
++    pub(crate) fn record(&self, key:TValue, pc:usize, val:TValue) {
++ let mut depth=0;
++ if self.capacity()>0 {
++ let mut j=self.main(key);
++ loop {depth+=1;let n=self.node(j);
++ if n.live() && n.key().raw_equal(key) {
++ eprintln!("S {pc} {j} {depth} {}",val.as_integer().is_some() as u8);return;
++ }
++ if n.link==0 {break;} j=n.link as usize-1;
++ }
++ }
++ eprintln!("S {pc} - {depth} 0");
++ }
+     fn write_slot(&self, key: TValue) -> WriteSlot {
+         if let Some(i) = key.array_index()
+             && i < self.asize()
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index c93ff66..cbebb28 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -338,7 +338,8 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             _ => constant!(b),
+                         };
+                         let value = if k { constant!(c) } else { read!(c) };
+-                        if !ltm::probe_set(l, object, key, value) {
++                        if op==OP_SETFIELD && key.tt==(LUA_VSHRSTR|64) && let Some(t)=object.table(){(*t).record(key,code.save().address() as usize,value);}
++ if !ltm::probe_set(l, object, key, value) {
+                             protect!(ltm::finish_set(l, object, key, value));
+                         }
+                     }

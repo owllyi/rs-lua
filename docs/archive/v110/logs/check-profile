@@ -1,0 +1,4 @@
+cargo build --locked --release --no-default-features --features vm-profile --bin lua --target-dir target/diag
+   Compiling rs-lua v0.2.0-dev.1 (/lab/rs-lua-11)
+    Finished `release` profile [optimized] target(s) in 25.09s
+python3 -B tests/thirdparty/check_profile.py "/lab/state/deps/lua-5.5.1/src/lua" target/release/lua target/diag/release/lua

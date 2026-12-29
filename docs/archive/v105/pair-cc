@@ -1,0 +1,4 @@
+#!/bin/bash
+set -e
+/usr/bin/cc "$@"
+/usr/bin/cc "$@" -Wl,--symbol-ordering-file="$D/order" -o "$D/bin/$role-move"

@@ -1,0 +1,51 @@
+diff --git a/Makefile b/Makefile
+index 5edd947..ab36cfd 100644
+--- a/Makefile
++++ b/Makefile
+@@ -691,7 +691,7 @@ check-dispatch-edges: build
+ check-stdlib-records: build
+ 	mkdir -p target/host
+ 	set -e; export TZ=UTC0 LC_ALL=C; \
+-	for t in stdlib_records stdlib_formats stdlib_ranges; do \
++	for t in stdlib_records stdlib_formats stdlib_ranges stdlib_numeric; do \
+ 	  for mode in incremental generational; do \
+ 	    out=target/host/$$t-$$mode; \
+ 	    "$(LUA_SRC)/lua" -E -e "collectgarbage('$$mode')" "tests/$$t.lua" >"$$out-c.out"; \
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 599da41..177e53a 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -882,4 +882,6 @@ pub(super) const BODIES: &[super::builtin::Entry] = &[
+     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+     (Type, |l| unsafe { evaluate(l, Op::Type) }),
+     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
++    (ToNumber, |l| unsafe { evaluate(l, Op::ToNumber) }),
++    (SetMetatable, |l| unsafe { evaluate(l, Op::SetMetatable) }),
+ ];
+diff --git a/src/libs/lmathlib.rs b/src/libs/lmathlib.rs
+index e098cb4..be186d3 100644
+--- a/src/libs/lmathlib.rs
++++ b/src/libs/lmathlib.rs
+@@ -103,6 +103,22 @@ unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
+     if best == top {
+         return Err(op.arg_error(unsafe { &mut *l }, 1, "value expected"));
+     }
++    // Compare equal numeric tags directly. Preserve the first operand on
++    // ties or unordered comparisons, including signed zero and NaN.
++    if top - best == 2 {
++        let s = unsafe { &mut *l };
++        let x = s.slot(best);
++        let y = s.slot(best + 1);
++        let (a, b) = if op == Op::Min { (y, x) } else { (x, y) };
++        let take_second = match (a.as_integer(), b.as_integer()) {
++            (Some(i), Some(j)) => Some(i < j),
++            _ => a.as_float().zip(b.as_float()).map(|(i, j)| i < j),
++        };
++        if let Some(take) = take_second {
++            s.push(if take { y } else { x });
++            return Ok(1);
++        }
++    }
+     for index in best + 1..top {
+         // __lt can re-enter the VM, collect garbage and relocate the stack.
+         // Keep both arguments rooted and reacquire values via their indices.

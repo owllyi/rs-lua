@@ -1,0 +1,6 @@
+/lab/rs-lua/target/release/lua OK
+bin/math OK
+bin/binary OK
+bin/text OK
+bin/both OK
+41294 ref2

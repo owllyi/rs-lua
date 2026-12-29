@@ -1,0 +1,25 @@
+diff --git a/src/core/lobject.rs b/src/core/lobject.rs
+index c3ab96f..3214378 100644
+--- a/src/core/lobject.rs
++++ b/src/core/lobject.rs
+@@ -156,7 +156,19 @@ impl TValue {
+         let ptr = buf.as_mut_ptr().cast();
+         unsafe {
+             if self.tt == LUA_TNUMBER {
+-                return Some(snprintf(ptr, 64, c"%lld".as_ptr(), self.value.i) as usize);
++                // Decimal integers need at most 19 digits and one sign.
++                // Keep the trailing NUL for C-facing callers.
++                let i = self.value.i;
++                let mut n = i.unsigned_abs();
++                let sign = usize::from(i < 0);
++                let len = sign + n.checked_ilog10().map_or(1, |k| k as usize + 1);
++                buf[0] = b'-';
++                buf[len] = 0;
++                for byte in buf[sign..len].iter_mut().rev() {
++                    *byte = b'0' + (n % 10) as u8;
++                    n /= 10;
++                }
++                return Some(len);
+             }
+             if self.tt != LUA_VNUMFLT {
+                 return None;

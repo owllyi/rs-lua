@@ -1,0 +1,62 @@
+diff --git a/crates/lua-vm/src/verify.rs b/crates/lua-vm/src/verify.rs
+index 6154e5e..6fe728f 100644
+--- a/crates/lua-vm/src/verify.rs
++++ b/crates/lua-vm/src/verify.rs
+@@ -928,6 +928,9 @@ fn build_exec_code(proto: &GcRef<LuaProto>, mode_bit: u8, legacy_for: bool) {
+         }
+     }
+ 
++    for (idx,ins) in exec.iter_mut().enumerate(){
++ if (99..=104).contains(&(ins.raw()&127)){*ins=code[idx];}
++ }
+     LuaProto::set_exec_code(proto, mode_bit, exec.into_boxed_slice());
+ }
+ 
+diff --git a/crates/lua-vm/src/vm.rs b/crates/lua-vm/src/vm.rs
+index 01c9654..d77af73 100644
+--- a/crates/lua-vm/src/vm.rs
++++ b/crates/lua-vm/src/vm.rs
+@@ -2832,6 +2832,7 @@ fn execute_inner<const HOOKED: bool>(
+     state: &mut LuaState,
+     mut ci: CallInfoIdx,
+ ) -> Result<(), LuaError> {
++    let float_mask:u8=std::env::var("MODE").unwrap_or_default().parse().unwrap_or_default();
+     let vm_flags = vm_flags_for_version(state.global().lua_version);
+     state.vm_flags = vm_flags;
+     let mode_bit = crate::verify::verified_mode_bit(vm_flags);
+@@ -3474,7 +3475,7 @@ fn execute_inner<const HOOKED: bool>(
+                             }
+                             (LuaValue::Float(f1), LuaValue::Float(f2)) => {
+                                 let res = *f1 * *f2;
+-                                if !HOOKED {
++                                if !HOOKED && float_mask & 2 != 0 {
+                                     let pc_idx = pc_to_idx(pc, code_base!()) - 1;
+                                     quicken_float_arith(&cl.proto, pc_idx, mode_bit);
+                                 }
+@@ -3668,7 +3669,7 @@ fn execute_inner<const HOOKED: bool>(
+                             }
+                             (LuaValue::Float(f1), LuaValue::Float(f2)) => {
+                                 let res = *f1 + *f2;
+-                                if !HOOKED {
++                                if !HOOKED && float_mask & 1 != 0 {
+                                     let pc_idx = pc_to_idx(pc, code_base!()) - 1;
+                                     quicken_float_arith(&cl.proto, pc_idx, mode_bit);
+                                 }
+@@ -3702,7 +3703,7 @@ fn execute_inner<const HOOKED: bool>(
+                             }
+                             (LuaValue::Float(f1), LuaValue::Float(f2)) => {
+                                 let res = *f1 - *f2;
+-                                if !HOOKED {
++                                if !HOOKED && float_mask & 4 != 0 {
+                                     let pc_idx = pc_to_idx(pc, code_base!()) - 1;
+                                     quicken_float_arith(&cl.proto, pc_idx, mode_bit);
+                                 }
+@@ -3736,7 +3737,7 @@ fn execute_inner<const HOOKED: bool>(
+                             }
+                             (LuaValue::Float(f1), LuaValue::Float(f2)) => {
+                                 let res = *f1 * *f2;
+-                                if !HOOKED {
++                                if !HOOKED && float_mask & 8 != 0 {
+                                     let pc_idx = pc_to_idx(pc, code_base!()) - 1;
+                                     quicken_float_arith(&cl.proto, pc_idx, mode_bit);
+                                 }

@@ -1,0 +1,28 @@
+diff --git a/src/core/ltm.rs b/src/core/ltm.rs
+index 53c3eab..400d114 100644
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -445,6 +445,23 @@ pub(crate) unsafe fn luaV_concat(l: *mut lua_State, mut total: usize) -> VmResul
+                 let y = (*l).slot(top - 1);
+                 (*l).put(top - 2, y);
+             } else {
++                // Two strings can be copied directly from their rooted
++                // operands. Finish both copies before interning may run GC.
++                if total == 2
++                    && let Some(left) = x.string_view()
++                    && let Some(right) = (*l).slot(top - 1).string_view()
++                    && left.len() <= super::lstring::MAXSHORTLEN
++                    && right.len() <= super::lstring::MAXSHORTLEN - left.len()
++                {
++                    let mut buf = [0; super::lstring::MAXSHORTLEN];
++                    let len = left.len() + right.len();
++                    buf[..left.len()].copy_from_slice(left.as_bytes());
++                    buf[left.len()..len].copy_from_slice(right.as_bytes());
++                    let joined = (*l).api_string(&buf[..len]).ok_or(LUA_ERRMEM)?;
++                    (*l).put(floor, joined);
++                    (*l).set_top(floor + 1);
++                    return Ok(());
++                }
+                 let mut len = (*l).slot(top - 1).string_view().ok_or(LUA_ERRRUN)?.len();
+                 n = 1;
+                 while n < total && stringify(l, top - n - 1)? {

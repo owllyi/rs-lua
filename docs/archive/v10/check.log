@@ -1,0 +1,2518 @@
+test -f "/lab/state/deps/lua-5.5.1/src/liblua.a"
+mkdir -p target/host
+set -e; for test in shutdown_order vararg_retry pack_retry h01 integer_boundary value_boundary upvalue_bridge string_boundary e01 m01 m02 t01 m03 meta tm_index tm_ops tm_call y02 y03 errhandler mathlib utf8lib next threads loadfile tablelib baselib stringlib y01 y_unwind resume_oom host_loop io_pressure dump_reentry register y_methods warning check userdata constdiag package package_dl corolib oslib buffer allocswitch rundiag iolib stacklimit parsediag gcweak buffer_gc gcparams gc_checkpoints generational gcopen fixed stringstorage emergency emergency_load compiler_retry emergency_pending emergency_table emergency_key emergency_intern reader_retry fieldframes api_edges hook_lookup register_retry buffer_retry parserdepth aux_retry aux_format_retry hook_returns panic error_slots hook_error debug_options concat_buffer concat_retry debug_frames checkstack_api sourceid hook_many hook_reserve hook_grants coroutine_boundary hook_fetch first_frame wide_frame list_retry tail_preflight upvalue_relocation ancestor_access debug_thread_retry; do \
+  cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/$test.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/$test-c; \
+  target/host/$test-c; done
+256 states: close, reverse finalization, warning and zero allocator balance OK
+vararg table incremental 7 allocation retries and failures OK
+vararg table generational 7 allocation retries and failures OK
+pack incremental retries and failures OK
+pack generational retries and failures OK
+H01 state, allocator, integers, failure cleanup OK
+C API values across captures, GC and thread transfers OK
+C and debug upvalues across suspension, close and GC OK
+E01/E02/E03 result counts, nested errors, stack movement, same C plugin OK
+M01 intern, NUL, external lifetime, OOM, cleanup OK
+M02-C closure identity, shared mutation, relocating stacks and cycles OK
+T01/M03 dense and sparse keys, rehash, registry roots, cycles, OOM OK
+M03 incremental mutation, roots, accounting, stop and restart OK
+TM01 per-table and shared type metatables, GC roots, cycles and removal OK
+TM02 Lua and API indexing, chains, raw access, GC, errors and relocation OK
+TM03 88 operator callbacks, original operands, comparison and length OK
+TM04 chained calls, tail reuse, original concat operands and right folds OK
+Y02 close slots, scope and loop exits, arity, errors, results and relocation OK
+Y03 handler before close, replacement errors and inherited handler OK
+errfunc indices, transforms, nested handlers, nil, ERRERR and OOM bypass OK
+math: 33 checks, 20 errors, 5480 values, comparison callbacks and OOM recovery OK
+UTF-8 strict/lax, offset pairs, iterators, stack growth and OOM OK
+next: 489 mixed keys, deletion during GC, invalid key, reuse, 96 string cursors OK
+threads: independent stacks, shared globals, GC cycles, extraspace and OOM OK
+loadfile: preambles, chunk metadata, text/binary, stdin, modes, errors and stack OK
+table creation, packing, moves, concat, sort, callbacks and OOM OK
+base.print	12.25	false	nil
+base: 64 checks, 39 errors, 173 values, 4096 results and OOM recovery OK
+string library: binary strings, methods, clipping, arithmetic, dump, patterns, substitutions, pack, format and OOM OK
+Y01 threads, yield/resume, callk/pcallk, open upvalues, reset and close OK
+yielding close, result preservation, protected unwind and cancellation OK
+first activation failures OK
+callback allocation failures and error slots OK
+child allocation failure and parent rethrow levels OK
+pressure=0 inc 38 failures in 38 prefixes OK
+pressure=0 gen 38 failures in 38 prefixes OK
+pressure=1 inc 38 failures in 38 prefixes OK
+pressure=1 gen 38 failures in 38 prefixes OK
+pressure=2 inc 38 failures in 38 prefixes OK
+pressure=2 gen 38 failures in 38 prefixes OK
+host loop stack, hooks, replacement, error and yield OK
+250 I/O recoveries OK, late OOM after early refusal 50/50
+mode 8: 140 nested writer recoveries and rethrows OK
+mode 7: 140 nested writer recoveries and rethrows OK
+registration, references, metatables, loaders, OOM and 64 library masks OK
+yielding arithmetic, comparisons, indexing, concat, calls, iterators and blocked C API OK
+warning defaults=6 pieces=8 shared=ok callback-error=ok
+auxiliary formats, stack, ABI, argument checks, diagnostics and allocation failures OK
+userdata: aligned storage, identity, metatables, user values, cycles and OOM OK
+const diagnostic names, line numbers, field writes and stack status OK
+package paths, preload, Lua and binary searchers, require, errors and OOM OK
+package.loadlib, native searchers, symbol scope and delayed unload OK
+coroutine library: status, wrap, self-close, errors and yielding pcall/xpcall OK
+os: 16 checks, 31 errors, 26 dates, 7 exits, 768 format bytes, 256 wait statuses, callbacks and OOM recovery OK
+buffer: inline, box, ownership, substitutions, rollback and OOM OK
+allocator: shared changes, callback identity, default panic and lua_ident OK
+runtime diagnostics: 78 cases OK
+io: 25 checks, 37 errors, 51 numerals, 9 block sizes, streams, closef and OOM recovery OK
+stack: runtime overflow, emergency space, handler failure, OOM and recovery OK
+parser diagnostics OK
+weak tables, ephemerons, finalization, resurrection, warnings and close order OK
+unreachable coroutine buffer: released before close=1 total releases=1 live=0 bytes=0
+GC modes, parameters, collection effects and blocked finalizer calls OK
+lua_pushnil(L): released=0 observed=-1
+lua_pushstring(L, NULL): released=1 observed=-1
+lua_pushstring(L, "existing"): released=1 observed=-1
+luaL_tolstring(L, 1, NULL): released=0 observed=-1
+luaL_tolstring(L, 2, NULL): released=1 observed=1
+luaL_getmetafield(L, 3, "missing"): released=0 observed=-1
+luaL_getmetafield(L, 2, "missing"): released=1 observed=-1
+luaL_getmetafield(L, 2, "probe"): released=1 observed=-1
+luaL_callmeta(L, 2, "probe"): released=1 observed=1
+luaL_setfuncs(L, funcs, 0): released=0 observed=-1
+luaL_setfuncs(L, funcs, 1): released=1 observed=-1
+luaL_setfuncs(L, placeholders, 0): released=0 observed=-1
+luaL_setfuncs(L, placeholders, 1): released=0 observed=-1
+luaL_requiref(L, "example", observe, 0): released=1 observed=1
+error(string): released=1 observed=-1
+error(string, 0): released=0 observed=-1
+error(table): released=0 observed=-1
+assert(false, table): released=1 observed=-1
+assert(true, table): released=0 observed=-1
+restart before load: released=1 observed=1
+restart at EOF: released=0 observed=0
+generational: old vs young, table, userdata, thread, closure, metatable and promotion OK
+GC: capture identity, dead owner, live owner, resurrection and close count OK
+fixed binary: borrowed data, debug, reader splits, flags, GC and OOM OK
+string storage: borrowed, copied, owned, cross-storage keys and retries OK
+emergency: 104 trials, 0 differences, bootstrap, API recovery and allocator balance checked
+inc buffer t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+inc buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+inc buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+inc reader b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+gen buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader t: 138 requests (53 reallocations, 28 shrinks), 0 differences
+gen reader b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+emergency load: 2132 trials, 0 differences
+compiler diagnostics, dump, strip and reload: 364 retry trials OK
+inc full: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen full: 3 emergency collections, 1 finalizer, 1 retained owner released
+inc close: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen close: 3 emergency collections, 1 finalizer, 1 retained owner released
+table writes: 148 trials passed
+external table keys: 126 trials passed
+interning: 120 trials, 0 differences
+reader retries, rooted results, call counts and cleanup OK
+24/24 C caller frames, GC, field results and protected errors
+seeds, allocator ownership, suspended upvalues and error identity OK
+0 1610 96 96 792 664 4 1 2
+2654435769 1610 96 96 792 664 4 1 2
+1013904242 1610 96 96 792 664 4 1 2
+3668340011 1610 96 96 792 664 4 1 2
+2027808484 1610 96 96 192 64 4 1 2
+387276957 1610 96 96 192 64 4 1 2
+3041712726 1610 96 96 192 64 4 1 2
+1401181199 1610 96 96 192 64 4 1 2
+4055616968 1610 96 96 192 64 4 1 2
+2415085441 1610 96 96 192 64 4 1 2
+774553914 1610 96 96 192 64 4 1 2
+3428989683 1610 96 96 192 64 4 1 2
+1788458156 1610 96 96 192 64 4 1 2
+147926629 1610 96 96 192 64 4 1 2
+2802362398 1610 96 96 192 64 4 1 2
+1161830871 1610 96 96 192 64 4 1 2
+module loading, bound functions and reference reuse: 110 trials OK
+buffer promotion, live argument, retry and single transfer OK
+120/120 text loads at 0..3 native call levels
+auxiliary allocator retries, status and recovery OK
+auxiliary formatting retries, buffer moves and metamethods OK
+600 return combinations, digest f171127d3f64feda
+panic: status, one error slot, close order, replacement and allocation OK
+0/0 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/1 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/2 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/3 => 2/2 false false
+0/4 => 2/2 42 42
+0/5 => 2/2 token token
+0/6 => 2/3 6d657373616765 63616c6c736974653a313a206d657373616765 63616c6c736974653a313a206d657373616765
+0/7 => 2/2 6d657373616765 6d657373616765
+0/8 => 2/2 6d657373616765 6d657373616765
+0/9 => 2/3 6d657373616765 63616c6c736974653a313a206d657373616765 63616c6c736974653a313a206d657373616765
+0/10 => 2/3 6d657373616765 6d657373616765 6d657373616765
+0/11 => 2/3 610062 63616c6c736974653a313a20610062 63616c6c736974653a313a20610062
+0/12 => 2/3 617373657274696f6e206661696c656421 63616c6c736974653a313a20617373657274696f6e206661696c656421 63616c6c736974653a313a20617373657274696f6e206661696c656421
+0/13 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/14 => 2/2 false false
+0/15 => 2/2 token token
+0/16 => 2/3 626164 63616c6c736974653a313a20626164 63616c6c736974653a313a20626164
+1/0 handler nil | C/error@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/1 handler nil | C/error@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/2 handler nil | C/error@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/3 handler false | C/error@-1 | main/-@1 => 2/0 function false
+1/4 handler 42 | C/error@-1 | main/-@1 => 2/0 function 42
+1/5 handler token | C/error@-1 | main/-@1 => 2/0 function token
+1/6 handler 63616c6c736974653a313a206d657373616765 | C/error@-1 6d657373616765 | main/-@1 => 2/0 function 63616c6c736974653a313a206d657373616765
+1/7 handler 6d657373616765 | C/error@-1 | main/-@1 => 2/0 function 6d657373616765
+1/8 handler 6d657373616765 | C/error@-1 | main/-@1 => 2/0 function 6d657373616765
+1/9 handler 63616c6c736974653a313a206d657373616765 | C/error@-1 6d657373616765 | main/-@1 => 2/0 function 63616c6c736974653a313a206d657373616765
+1/10 handler 6d657373616765 | C/error@-1 6d657373616765 | main/-@1 => 2/0 function 6d657373616765
+1/11 handler 63616c6c736974653a313a20610062 | C/error@-1 610062 | main/-@1 => 2/0 function 63616c6c736974653a313a20610062
+1/12 handler 63616c6c736974653a313a20617373657274696f6e206661696c656421 | C/assert@-1 617373657274696f6e206661696c656421 | main/-@1 => 2/0 function 63616c6c736974653a313a20617373657274696f6e206661696c656421
+1/13 handler nil | C/assert@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/14 handler false | C/assert@-1 | main/-@1 => 2/0 function false
+1/15 handler token | C/assert@-1 | main/-@1 => 2/0 function token
+1/16 handler 63616c6c736974653a313a20626164 | C/assert@-1 626164 | main/-@1 => 2/0 function 63616c6c736974653a313a20626164
+2/0 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/1 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/2 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/3 handler false | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false false
+2/4 handler 42 | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 42
+2/5 handler token | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false token
+2/6 handler 6d657373616765 | C/-@-1 6d657373616765 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/7 handler 6d657373616765 | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/8 handler 6d657373616765 | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/9 handler 6d657373616765 | C/-@-1 6d657373616765 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/10 handler 6d657373616765 | C/-@-1 6d657373616765 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/11 handler 610062 | C/-@-1 610062 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 610062
+2/12 handler 617373657274696f6e206661696c656421 | C/-@-1 617373657274696f6e206661696c656421 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 617373657274696f6e206661696c656421
+2/13 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/14 handler false | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false false
+2/15 handler token | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false token
+2/16 handler 626164 | C/-@-1 626164 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 626164
+3/0 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/1 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/2 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil 0 77 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/3 handler false | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function false 1 => 0/2 false false
+3/4 handler 42 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 42 3 => 0/2 false 42
+3/5 handler token | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function token 1 99 => 0/2 false token
+3/6 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 => 0/2 false 63616c6c736974653a323a206d657373616765
+3/7 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 0 646973636172646564 => 0/2 false 6d657373616765
+3/8 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 -1 => 0/2 false 6d657373616765
+3/9 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 1 => 0/2 false 63616c6c736974653a323a206d657373616765
+3/10 handler 6d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 88 => 0/2 false 6d657373616765
+3/11 handler 63616c6c736974653a323a20610062 | C/error@-1 610062 | Lua/-@2 | C/xpcall@-1 function function true function 610062 1 => 0/2 false 63616c6c736974653a323a20610062
+3/12 handler 63616c6c736974653a323a20617373657274696f6e206661696c656421 | C/assert@-1 617373657274696f6e206661696c656421 | Lua/-@2 | C/xpcall@-1 function function true function false => 0/2 false 63616c6c736974653a323a20617373657274696f6e206661696c656421
+3/13 handler nil | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false nil 7 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/14 handler false | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil false => 0/2 false false
+3/15 handler token | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false token 646973636172646564 => 0/2 false token
+3/16 handler 63616c6c736974653a323a20626164 | C/assert@-1 626164 | Lua/-@2 | C/xpcall@-1 function function true function nil 626164 42 => 0/2 false 63616c6c736974653a323a20626164
+4/0 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/1 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/2 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil 0 77 => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/3 handler false | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function false 1 => 0/0 false false
+4/4 handler 42 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 42 3 => 0/0 false 42
+4/5 handler token | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function token 1 99 => 0/0 false token
+4/6 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 => 0/0 false 63616c6c736974653a323a206d657373616765
+4/7 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 0 646973636172646564 => 0/0 false 6d657373616765
+4/8 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 -1 => 0/0 false 6d657373616765
+4/9 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 1 => 0/0 false 63616c6c736974653a323a206d657373616765
+4/10 handler 6d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 88 => 0/0 false 6d657373616765
+4/11 handler 63616c6c736974653a323a20610062 | C/error@-1 610062 | Lua/-@2 | C/xpcall@-1 function function true function 610062 1 => 0/0 false 63616c6c736974653a323a20610062
+4/12 handler 63616c6c736974653a323a20617373657274696f6e206661696c656421 | C/assert@-1 617373657274696f6e206661696c656421 | Lua/-@2 | C/xpcall@-1 function function true function false => 0/0 false 63616c6c736974653a323a20617373657274696f6e206661696c656421
+4/13 handler nil | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false nil 7 => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/14 handler false | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil false => 0/0 false false
+4/15 handler token | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false token 646973636172646564 => 0/0 false token
+4/16 handler 63616c6c736974653a323a20626164 | C/assert@-1 626164 | Lua/-@2 | C/xpcall@-1 function function true function nil 626164 42 => 0/0 false 63616c6c736974653a323a20626164
+bad entry 0/0 => 3 attempt to call a table value
+bad entry 0/1 => 4 attempt to call a table value
+bad entry 0/2 => 5 attempt to call a table value
+bad entry 0/3 => 6 attempt to call a table value
+bad entry 1/0 => 4 attempt to call a number value
+bad entry 1/1 => 5 attempt to call a number value
+bad entry 1/2 => 6 attempt to call a number value
+bad entry 1/3 => 7 attempt to call a number value
+C 0 0
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ failed 5
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+C 0 1
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 C echo/global line-1 t0 e0 r1+3
+ 2 Lua -/ line2 t1 e0 r0+0
+ 3 main -/ line6 t0 e0 r0+0
+Lua 0
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 C echo/global line-1 t0 e0 r1+3
+ 3 Lua -/ line2 t1 e0 r0+0
+ 4 main -/ line11 t0 e0 r0+0
+C 1 0
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ failed 5
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+C 1 1
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 C echo/global line-1 t0 e0 r1+3
+ 2 Lua -/ line2 t1 e0 r0+0
+ 3 main -/ line6 t0 e0 r0+0
+Lua 1
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 C echo/global line-1 t0 e0 r1+3
+ 3 Lua -/ line2 t1 e0 r0+0
+ 4 main -/ line11 t0 e0 r0+0
+C 2 0
+ 0 Lua -/ line3 t1 e0 r4+2
+ 1 main -/ line6 t0 e0 r0+0
+ failed 7
+ 0 Lua -/ line3 t1 e0 r4+2
+ 1 main -/ line6 t0 e0 r0+0
+C 2 1
+ 0 Lua -/ line3 t1 e0 r4+2
+ 1 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 Lua -/ line3 t1 e0 r4+2
+ 2 main -/ line6 t0 e0 r0+0
+Lua 2
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 Lua -/ line2 t1 e0 r4+2
+ 3 main -/ line11 t0 e0 r0+0
+C 3 0
+ 0 Lua -/ line2 t1 e0 r1+1
+ 1 main -/ line6 t0 e0 r0+0
+ failed 7
+ 0 Lua -/ line2 t1 e0 r1+1
+ 1 main -/ line6 t0 e0 r0+0
+C 3 1
+ 0 Lua -/ line2 t1 e0 r1+1
+ 1 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 Lua -/ line2 t1 e0 r1+1
+ 2 main -/ line6 t0 e0 r0+0
+Lua 3
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 Lua -/ line2 t1 e0 r1+1
+ 3 main -/ line11 t0 e0 r0+0
+C 4 0
+ 0 Lua -/ line2 t1 e0 r0+0
+ 1 main -/ line6 t0 e0 r0+0
+ failed 7
+ 0 Lua -/ line2 t1 e0 r0+0
+ 1 main -/ line6 t0 e0 r0+0
+C 4 1
+ 0 Lua -/ line2 t1 e0 r0+0
+ 1 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+Lua 4
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 Lua -/ line2 t1 e0 r0+0
+ 3 main -/ line11 t0 e0 r0+0
+C 5 0
+ 0 main -/ line4 t0 e0 r0+0
+ failed 8
+ 0 main -/ line4 t0 e0 r0+0
+C 5 1
+ 0 main -/ line4 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 main -/ line4 t0 e0 r0+0
+nested 0
+nested 1
+f ? 2 0
+1 ? 2 0
+co,f ? 2 0
+co,1 ? 2 0
+999 ? 0 0
+co,999 ? 0 0
+f L? 2 0
+1 L? 2 0
+co,f L? 2 1
+co,1 L? 2 1
+999 L? 0 0
+co,999 L? 0 0
+f ?f 2 0
+1 ?f 2 0
+co,f ?f 2 1
+co,1 ?f 2 1
+999 ?f 0 0
+co,999 ?f 0 0
+f f?L 2 0
+1 f?L 2 0
+co,f f?L 2 2
+co,1 f?L 2 2
+999 f?L 0 0
+co,999 f?L 0 0
+f Luf?frSLnr 2 0
+1 Luf?frSLnr 2 0
+co,f Luf?frSLnr 2 2
+co,1 Luf?frSLnr 2 2
+999 Luf?frSLnr 0 0
+co,999 Luf?frSLnr 0 0
+f SfLruntl???? 2 0
+1 SfLruntl???? 2 0
+co,f SfLruntl???? 2 2
+co,1 SfLruntl???? 2 2
+999 SfLruntl???? 0 0
+co,999 SfLruntl???? 0 0
+f >f 2 0
+1 >f 2 0
+co,f >f 2 0
+co,1 >f 2 0
+999 >f 2 0
+co,999 >f 2 0
+f x>y 2 0
+1 x>y 2 0
+co,f x>y 2 0
+co,1 x>y 2 0
+999 x>y 0 0
+co,999 x>y 0 0
+f fL 0 0
+1 fL 0 0
+co,f fL 0 0
+co,1 fL 0 0
+999 fL 0 0
+co,999 fL 0 0
+f  0 0
+1  0 0
+co,f  0 0
+co,1  0 0
+999  0 0
+co,999  0 0
+f ffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffLS 0 0
+f ffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffffLS 0 0
+f ? 2 0
+1 ? 2 0
+co,f ? 2 0
+co,1 ? 2 0
+999 ? 0 0
+co,999 ? 0 0
+f L? 2 0
+1 L? 2 0
+co,f L? 2 1
+co,1 L? 2 1
+999 L? 0 0
+co,999 L? 0 0
+f ?f 2 0
+1 ?f 2 0
+co,f ?f 2 1
+co,1 ?f 2 1
+999 ?f 0 0
+co,999 ?f 0 0
+f f?L 2 0
+1 f?L 2 0
+co,f f?L 2 2
+co,1 f?L 2 2
+999 f?L 0 0
+co,999 f?L 0 0
+f Luf?frSLnr 2 0
+1 Luf?frSLnr 2 0
+co,f Luf?frSLnr 2 2
+co,1 Luf?frSLnr 2 2
+999 Luf?frSLnr 0 0
+co,999 Luf?frSLnr 0 0
+f SfLruntl???? 2 0
+1 SfLruntl???? 2 0
+co,f SfLruntl???? 2 2
+co,1 SfLruntl???? 2 2
+999 SfLruntl???? 0 0
+co,999 SfLruntl???? 0 0
+f >f 2 0
+1 >f 2 0
+co,f >f 2 0
+co,1 >f 2 0
+999 >f 2 0
+co,999 >f 2 0
+f x>y 2 0
+1 x>y 2 0
+co,f x>y 2 0
+co,1 x>y 2 0
+999 x>y 0 0
+co,999 x>y 0 0
+f fL 0 0
+1 fL 0 0
+co,f fL 0 0
+co,1 fL 0 0
+999 fL 0 0
+co,999 fL 0 0
+f  0 0
+1  0 0
+co,f  0 0
+co,1  0 0
+999  0 0
+co,999  0 0
+f ffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffLS 0 0
+f ffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffffLS 0 0
+table.concat buffer ownership, allocation errors and proxy calls OK
+resumed prefix 0 released 0
+resumed prefix 1 released 0
+concat incremental 4 allocation retries and failures OK
+concat generational 4 allocation retries and failures OK
+suspended 0/0/0 calls 0 returns 0 tails 0
+suspended 0/0/1 calls 0 returns 0 tails 0
+suspended 0/1/0 calls 0 returns 0 tails 0
+suspended 0/1/1 calls 0 returns 0 tails 0
+suspended 1/0/0 calls 4 returns 4 tails 0
+suspended 1/0/1 calls 3 returns 3 tails 1
+suspended 1/1/0 calls 4 returns 4 tails 0
+suspended 1/1/1 calls 3 returns 3 tails 1
+lua_checkstack release limit, rejected growth and recovery OK
+source identity: locals, captures, literals, t/b/B and GC OK
+0/0/0 wanted 0 actual 70003 kept 0
+0/0/0 wanted 1 actual 70003 kept 1
+0/0/0 wanted 250 actual 70003 kept 250
+0/0/0 wanted -1 actual 70003 kept 70003
+0/0/1 wanted 0 actual 70003 kept 0
+0/0/1 wanted 1 actual 70003 kept 1
+0/0/1 wanted 250 actual 70003 kept 250
+0/0/1 wanted -1 actual 70003 kept 70003
+0/1/0 wanted 0 actual 70003 kept 0
+0/1/0 wanted 1 actual 70003 kept 1
+0/1/0 wanted 250 actual 70003 kept 250
+0/1/0 wanted -1 actual 70003 kept 70003
+0/1/1 wanted 0 actual 70003 kept 0
+0/1/1 wanted 1 actual 70003 kept 1
+0/1/1 wanted 250 actual 70003 kept 250
+0/1/1 wanted -1 actual 70003 kept 70003
+1/0/0 wanted 0 actual 70003 kept 0
+1/0/0 wanted 1 actual 70003 kept 1
+1/0/0 wanted 250 actual 70003 kept 250
+1/0/0 wanted -1 actual 70003 kept 70003
+1/0/1 wanted 0 actual 70003 kept 0
+1/0/1 wanted 1 actual 70003 kept 1
+1/0/1 wanted 250 actual 70003 kept 250
+1/0/1 wanted -1 actual 70003 kept 70003
+1/1/0 wanted 0 actual 70003 kept 0
+1/1/0 wanted 1 actual 70003 kept 1
+1/1/0 wanted 250 actual 70003 kept 250
+1/1/0 wanted -1 actual 70003 kept 70003
+1/1/1 wanted 0 actual 70003 kept 0
+1/1/1 wanted 1 actual 70003 kept 1
+1/1/1 wanted 250 actual 70003 kept 250
+1/1/1 wanted -1 actual 70003 kept 70003
+0 4 1 1 events 35 yields 35 digest c27555d4fd9856c4
+0 4 1 2 events 35 yields 35 digest c27555d4fd9856c4
+0 4 1 3 events 35 yields 35 digest c27555d4fd9856c4
+0 4 2 1 events 35 yields 17 digest f759b147dae9e82d
+0 4 2 2 events 35 yields 17 digest f759b147dae9e82d
+0 4 2 3 events 35 yields 17 digest f759b147dae9e82d
+0 8 1 1 events 131 yields 131 digest 621bcf70208563ba
+0 8 1 2 events 65 yields 65 digest 0c9948c6da02b068
+0 8 1 3 events 43 yields 43 digest b153f201e026f38c
+0 8 2 1 events 131 yields 65 digest 8c5c7c7dc80204b5
+0 8 2 2 events 65 yields 32 digest 663bda415c189283
+0 8 2 3 events 43 yields 21 digest f70638cf4f7483cb
+0 15 1 1 events 188 yields 131 digest 340e2ebcc0ca06fd
+0 15 1 2 events 112 yields 76 digest 245d97892abf125c
+0 15 1 3 events 102 yields 65 digest 2f4894b50b54579f
+0 15 2 1 events 188 yields 76 digest ceebba37339d430f
+0 15 2 2 events 117 yields 50 digest 006e09bbac01f771
+0 15 2 3 events 94 yields 35 digest 0fdc5887a2818e2d
+1 4 1 1 events 35 yields 35 digest a35e9f7eff16ce90
+1 4 1 2 events 35 yields 35 digest a35e9f7eff16ce90
+1 4 1 3 events 35 yields 35 digest a35e9f7eff16ce90
+1 4 2 1 events 35 yields 17 digest ddd88134834e98a4
+1 4 2 2 events 35 yields 17 digest ddd88134834e98a4
+1 4 2 3 events 35 yields 17 digest ddd88134834e98a4
+1 8 1 1 events 131 yields 131 digest f0fc85c7ed2b0bcc
+1 8 1 2 events 65 yields 65 digest 1553a9bcc7d1f490
+1 8 1 3 events 43 yields 43 digest 5e0843e1db4f2053
+1 8 2 1 events 131 yields 65 digest 52d8401005dd25d6
+1 8 2 2 events 65 yields 32 digest f780964be151813a
+1 8 2 3 events 43 yields 21 digest b9e9061348d2ab6c
+1 15 1 1 events 188 yields 131 digest 5ff7e7a6a87b760f
+1 15 1 2 events 112 yields 76 digest f259a092dc6fa31b
+1 15 1 3 events 102 yields 65 digest fe908831056a71ad
+1 15 2 1 events 188 yields 76 digest 9f05aeb6c43229d9
+1 15 2 2 events 117 yields 50 digest afa59d901a5c0f66
+1 15 2 3 events 94 yields 35 digest d081ec3d3554367a
+2 4 1 1 events 35 yields 35 digest fa4528366394e668
+2 4 1 2 events 35 yields 35 digest fa4528366394e668
+2 4 1 3 events 35 yields 35 digest fa4528366394e668
+2 4 2 1 events 35 yields 17 digest c4d5214757748262
+2 4 2 2 events 35 yields 17 digest c4d5214757748262
+2 4 2 3 events 35 yields 17 digest c4d5214757748262
+2 8 1 1 events 131 yields 131 digest 67b7fb6bca773704
+2 8 1 2 events 65 yields 65 digest 1b6fc762ee3c1e48
+2 8 1 3 events 43 yields 43 digest 89192d7319a51121
+2 8 2 1 events 131 yields 65 digest bf38d74ad48543fc
+2 8 2 2 events 65 yields 32 digest 408c2eb24dcc9fac
+2 8 2 3 events 43 yields 21 digest 11edc5ede0e1fc82
+2 15 1 1 events 188 yields 131 digest a7a7dbd7aadb1e23
+2 15 1 2 events 112 yields 76 digest f91bd7c7f6230035
+2 15 1 3 events 102 yields 65 digest 023c544742fef185
+2 15 2 1 events 188 yields 76 digest b8a66c6757d0ec5d
+2 15 2 2 events 117 yields 50 digest 7aa5645827370ef0
+2 15 2 3 events 94 yields 35 digest af141391ac00ad1c
+0 before 4 grant 0 actual 0 events 4
+1 before 4 grant 17 actual 17 events 4
+2 before 4 grant 22 actual 22 events 4
+3 before 4 grant 0 actual 0 events 4
+4 before 4 grant 1 actual 1 events 4
+5 before 4 grant 1 actual 1 events 4
+6 before 4 grant 0 actual 0 events 4
+7 before 4 grant 1 actual 1 events 4
+8 before 4 grant 1 actual 1 events 4
+9 before 4 grant 4 actual 4 events 4
+fixed 0
+mask 8 interval 1 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 2 0 0
+1 4 3 3 0 0
+1 5 3 4 0 0
+1 6 3 5 0 0
+1 7 3 6 0 0
+1 8 3 7 0 0
+mask 8 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 6 0 0
+mask 8 interval 5 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 15 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 2 2 0 0
+1 4 3 3 0 0
+1 5 2 3 0 0
+1 6 2 4 0 0
+1 7 2 5 0 0
+1 8 3 6 0 0
+1 9 2 6 0 0
+1 10 2 7 0 0
+1 11 1 7 1 1
+mask 3 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 1 7 1 1
+mask 0 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 8 interval 1 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 6 0 0
+1 4 3 6 0 0
+1 5 3 6 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 4 0 0
+1 9 3 7 0 0
+1 10 3 8 0 0
+1 11 3 9 0 0
+1 12 3 10 0 0
+mask 8 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 3 0 0
+1 4 3 8 0 0
+mask 8 interval 5 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 2 0 0
+mask 15 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 2 6 0 0
+1 4 3 6 0 0
+1 5 0 2 1 1
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 2 4 0 0
+1 10 1 4 1 1
+1 11 2 7 0 0
+1 12 3 8 0 0
+1 13 2 8 0 0
+1 14 2 9 0 0
+1 15 2 10 0 0
+1 16 1 10 2 1
+mask 3 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 0 2 1 1
+1 4 1 4 1 1
+1 5 1 10 2 1
+mask 0 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+mask 8 interval 1 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 8 0 0
+1 4 3 8 0 0
+1 5 3 8 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 3 0 0
+1 9 3 3 0 0
+1 10 3 3 0 0
+1 11 3 4 0 0
+1 12 3 4 0 0
+1 13 3 3 0 0
+1 14 3 4 0 0
+1 15 3 3 0 0
+1 16 3 4 0 0
+1 17 3 4 0 0
+1 18 3 3 0 0
+1 19 3 6 0 0
+mask 8 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 3 0 0
+1 4 3 3 0 0
+1 5 3 3 0 0
+1 6 3 4 0 0
+1 7 3 6 0 0
+mask 8 interval 5 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 4 0 0
+1 4 3 4 0 0
+mask 15 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 2 8 0 0
+1 4 3 8 0 0
+1 5 4 2 1 0
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 3 3 0 0
+1 10 2 4 0 0
+1 11 3 3 0 0
+1 12 2 3 0 0
+1 13 2 4 0 0
+1 14 2 3 0 0
+1 15 3 4 0 0
+1 16 2 4 0 0
+1 17 2 3 0 0
+1 18 3 6 0 0
+1 19 2 6 0 0
+1 20 1 6 2 1
+mask 3 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 4 2 1 0
+1 4 1 6 2 1
+mask 0 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+mask 8 interval 1 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 4 0 0
+1 4 3 5 0 0
+1 5 3 5 0 0
+1 6 3 5 0 0
+1 7 3 5 0 0
+1 8 3 5 0 0
+1 9 3 2 0 0
+1 10 3 2 0 0
+1 11 3 2 0 0
+1 12 3 5 0 0
+1 13 3 5 0 0
+1 14 3 2 0 0
+1 15 3 2 0 0
+1 16 3 2 0 0
+1 17 3 5 0 0
+1 18 3 5 0 0
+1 19 3 2 0 0
+1 20 3 2 0 0
+1 21 3 2 0 0
+1 22 3 5 0 0
+1 23 3 5 0 0
+1 24 3 2 0 0
+1 25 3 3 0 0
+1 26 3 5 0 0
+1 27 3 6 0 0
+mask 8 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 5 0 0
+1 4 3 2 0 0
+1 5 3 5 0 0
+1 6 3 2 0 0
+1 7 3 2 0 0
+1 8 3 5 0 0
+1 9 3 3 0 0
+mask 8 interval 5 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 2 0 0
+1 4 3 2 0 0
+1 5 3 2 0 0
+1 6 3 5 0 0
+mask 15 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 2 4 0 0
+1 4 3 5 0 0
+1 5 2 5 0 0
+1 6 3 5 0 0
+1 7 0 2 1 2
+1 8 2 2 0 0
+1 9 3 2 0 0
+1 10 1 2 3 1
+1 11 2 5 0 0
+1 12 3 5 0 0
+1 13 0 2 1 2
+1 14 2 2 0 0
+1 15 3 2 0 0
+1 16 1 2 3 1
+1 17 2 5 0 0
+1 18 0 2 1 2
+1 19 3 2 0 0
+1 20 2 2 0 0
+1 21 1 2 3 1
+1 22 3 5 0 0
+1 23 2 5 0 0
+1 24 0 2 1 2
+1 25 2 2 0 0
+1 26 3 3 0 0
+1 27 2 3 0 0
+1 28 1 3 3 0
+1 29 2 6 0 0
+1 30 1 6 2 1
+mask 3 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 0 2 1 2
+1 4 1 2 3 1
+1 5 0 2 1 2
+1 6 1 2 3 1
+1 7 0 2 1 2
+1 8 1 2 3 1
+1 9 0 2 1 2
+1 10 1 3 3 0
+1 11 1 6 2 1
+mask 0 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+fixed 1
+mask 8 interval 1 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 2 0 0
+1 4 3 3 0 0
+1 5 3 4 0 0
+1 6 3 5 0 0
+1 7 3 6 0 0
+1 8 3 7 0 0
+mask 8 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 6 0 0
+mask 8 interval 5 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 15 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 2 2 0 0
+1 4 3 3 0 0
+1 5 2 3 0 0
+1 6 2 4 0 0
+1 7 2 5 0 0
+1 8 3 6 0 0
+1 9 2 6 0 0
+1 10 2 7 0 0
+1 11 1 7 1 1
+mask 3 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 1 7 1 1
+mask 0 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 8 interval 1 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 6 0 0
+1 4 3 6 0 0
+1 5 3 6 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 4 0 0
+1 9 3 7 0 0
+1 10 3 8 0 0
+1 11 3 9 0 0
+1 12 3 10 0 0
+mask 8 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 3 0 0
+1 4 3 8 0 0
+mask 8 interval 5 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 2 0 0
+mask 15 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 2 6 0 0
+1 4 3 6 0 0
+1 5 0 2 1 1
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 2 4 0 0
+1 10 1 4 1 1
+1 11 2 7 0 0
+1 12 3 8 0 0
+1 13 2 8 0 0
+1 14 2 9 0 0
+1 15 2 10 0 0
+1 16 1 10 2 1
+mask 3 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 0 2 1 1
+1 4 1 4 1 1
+1 5 1 10 2 1
+mask 0 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+mask 8 interval 1 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 8 0 0
+1 4 3 8 0 0
+1 5 3 8 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 3 0 0
+1 9 3 3 0 0
+1 10 3 3 0 0
+1 11 3 4 0 0
+1 12 3 4 0 0
+1 13 3 3 0 0
+1 14 3 4 0 0
+1 15 3 3 0 0
+1 16 3 4 0 0
+1 17 3 4 0 0
+1 18 3 3 0 0
+1 19 3 6 0 0
+mask 8 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 3 0 0
+1 4 3 3 0 0
+1 5 3 3 0 0
+1 6 3 4 0 0
+1 7 3 6 0 0
+mask 8 interval 5 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 4 0 0
+1 4 3 4 0 0
+mask 15 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 2 8 0 0
+1 4 3 8 0 0
+1 5 4 2 1 0
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 3 3 0 0
+1 10 2 4 0 0
+1 11 3 3 0 0
+1 12 2 3 0 0
+1 13 2 4 0 0
+1 14 2 3 0 0
+1 15 3 4 0 0
+1 16 2 4 0 0
+1 17 2 3 0 0
+1 18 3 6 0 0
+1 19 2 6 0 0
+1 20 1 6 2 1
+mask 3 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 4 2 1 0
+1 4 1 6 2 1
+mask 0 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+mask 8 interval 1 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 4 0 0
+1 4 3 5 0 0
+1 5 3 5 0 0
+1 6 3 5 0 0
+1 7 3 5 0 0
+1 8 3 5 0 0
+1 9 3 2 0 0
+1 10 3 2 0 0
+1 11 3 2 0 0
+1 12 3 5 0 0
+1 13 3 5 0 0
+1 14 3 2 0 0
+1 15 3 2 0 0
+1 16 3 2 0 0
+1 17 3 5 0 0
+1 18 3 5 0 0
+1 19 3 2 0 0
+1 20 3 2 0 0
+1 21 3 2 0 0
+1 22 3 5 0 0
+1 23 3 5 0 0
+1 24 3 2 0 0
+1 25 3 3 0 0
+1 26 3 5 0 0
+1 27 3 6 0 0
+mask 8 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 5 0 0
+1 4 3 2 0 0
+1 5 3 5 0 0
+1 6 3 2 0 0
+1 7 3 2 0 0
+1 8 3 5 0 0
+1 9 3 3 0 0
+mask 8 interval 5 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 2 0 0
+1 4 3 2 0 0
+1 5 3 2 0 0
+1 6 3 5 0 0
+mask 15 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 2 4 0 0
+1 4 3 5 0 0
+1 5 2 5 0 0
+1 6 3 5 0 0
+1 7 0 2 1 2
+1 8 2 2 0 0
+1 9 3 2 0 0
+1 10 1 2 3 1
+1 11 2 5 0 0
+1 12 3 5 0 0
+1 13 0 2 1 2
+1 14 2 2 0 0
+1 15 3 2 0 0
+1 16 1 2 3 1
+1 17 2 5 0 0
+1 18 0 2 1 2
+1 19 3 2 0 0
+1 20 2 2 0 0
+1 21 1 2 3 1
+1 22 3 5 0 0
+1 23 2 5 0 0
+1 24 0 2 1 2
+1 25 2 2 0 0
+1 26 3 3 0 0
+1 27 2 3 0 0
+1 28 1 3 3 0
+1 29 2 6 0 0
+1 30 1 6 2 1
+mask 3 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 0 2 1 2
+1 4 1 2 3 1
+1 5 0 2 1 2
+1 6 1 2 3 1
+1 7 0 2 1 2
+1 8 1 2 3 1
+1 9 0 2 1 2
+1 10 1 3 3 0
+1 11 1 6 2 1
+mask 0 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+first frame, retry and state reuse OK
+wide Lua entry, stack before frame OK
+open list incremental 7 allocation retries and failures OK
+open list generational 7 allocation retries and failures OK
+ 5 7 not enough memory
+... 5 7 not enough memory
+ 1 1 not enough memory
+... 1 1 not enough memory
+ancestor ok
+mode 0: 8 sites
+mode 1: 8 sites
+rustc --version | grep '^rustc 1\.100\.1 '
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo build --release --locked --no-default-features --features c-api
+   Compiling rs-lua v0.2.0-dev.1 (/lab/rs-lua-opt)
+    Finished `release` profile [optimized] target(s) in 41.36s
+cargo test --locked --no-default-features --features c-api
+   Compiling rs-lua v0.2.0-dev.1 (/lab/rs-lua-opt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.90s
+     Running unittests src/lib.rs (target/debug/build/rs-lua/adeae9042ce51009/out/rs_lua-adeae9042ce51009)
+
+running 65 tests
+test core::ldump::tests::all_varint_widths ... ok
+test core::lcode::tests::field_and_literal_keep_one_constant_slot_across_index_growth ... ok
+test core::lfunc::captures::fixed_proto_borrows_all_three_tables ... ok
+test core::lcode::tests::corrected_lines_keep_absolute_markers ... ok
+test core::lfunc::captures::long_literal_identity_is_local_to_one_text_load ... ok
+test core::lfunc::captures::forwarded_metatable_outlives_replacement_and_mode_switches ... ok
+test core::lfunc::captures::long_identifiers_share_text_literals_but_not_the_source_name ... ok
+test core::lfunc::captures::nested_text_sources_follow_the_compilers_shared_name ... ok
+test core::lfunc::captures::number_conversion_stores_a_young_string_in_an_old_c_closure ... ok
+test core::lfunc::captures::p0_incremental_edges ... ok
+test core::lfunc::captures::p0_finalizer_ownership_phases ... ok
+test core::lfunc::captures::p0_sweep_weak_values ... ok
+test core::lfunc::captures::p0_userdata_phases ... ok
+test core::lfunc::captures::recursive_destination_roots_an_unfinished_closure_through_retry ... ok
+test core::lfunc::captures::sweep_preserves_order_when_the_last_survivor_is_registered ... ok
+test core::lfunc::captures::shared_open_slot_moves_and_then_closes ... ok
+test core::lfunc::captures::p0_metatable_promotion ... ok
+test core::lgcparams::tests::default_ratios_keep_fractional_bits ... ok
+test core::lgcparams::tests::overflow_and_shift_order ... ok
+test core::llex::tests::escape_forms ... ok
+test core::lgcparams::tests::encoding_boundaries ... ok
+test core::llex::tests::name_continuations_cover_the_ascii_identifier_set ... ok
+test core::lobject::tests::exact_integers_preserve_range_and_reject_fractional_floats ... ok
+test core::llex::tests::plain_quoted_bytes_stop_only_at_the_active_delimiter ... ok
+test core::lobject::tests::integer_power_of_two_divisors_round_down ... ok
+test core::lobject::tests::numeric_tokens_across_scratch_boundary ... ok
+test core::lobject::tests::decimal_boundaries_and_invalid_bytes ... ok
+test core::lparser::tests::declaration_targets_keep_their_registers_across_initializers ... ok
+test core::lparser::tests::comparisons_keep_the_float_flag_after_a_failed_immediate_probe ... ok
+test core::lparser::tests::goto_final_label_exits_the_parameter_scope ... ok
+test core::lparser::tests::parentheses_read_the_upvalue_before_evaluating_the_key ... ok
+test core::lparser::tests::readonly_assignment_names_the_first_target_before_the_rhs ... ok
+test core::lparser::tests::sibling_functions_keep_their_own_locals_and_capture_names ... ok
+test core::lparser::tests::single_varargs_relocate_but_open_returns_reserve_a_slot ... ok
+test core::lstring::header_tests::short_lengths_use_only_the_non_graph_bits ... ok
+test core::lstring::header_tests::string_ownership_and_hash_survive_gc_reset ... ok
+test core::ltable::header_tests::incremental_colors_do_not_change_the_epoch_or_table_flags ... ok
+test core::ltable::header_tests::remembered_set_and_finalization_are_independent ... ok
+test core::ltable::header_tests::table_metamethod_misses_are_independent_of_gc_and_capacity ... ok
+test core::ltable::tests::delete_reinsert_then_delete_while_iterating ... ok
+test core::lfunc::captures::userdata_barrier_ages ... ok
+test core::lparser::tests::nested_function_and_table_arguments_share_one_limit ... ok
+test core::ltable::tests::promote_permuted_positive_keys ... ok
+test core::luserdata::tests::p0_userdata_allocation_formats_are_disjoint ... ok
+test core::lvm::runtime::code::tests::executable_and_companion_cursors_cannot_overrun_the_program ... ok
+test core::lvm::runtime::code::tests::first_word_is_not_a_resumed_or_one_past_pc ... ok
+test core::lvm::runtime::code::tests::relative_jump_preserves_pc_on_failure_and_accepts_one_past_end ... ok
+test core::lvm::runtime::code::tests::previous_matches_slice_lookup_and_does_not_move_pc ... ok
+test core::lvm::runtime::code::tests::resume_accepts_only_complete_word_boundaries_including_the_end ... ok
+test core::lvm::runtime::code::tests::saved_pc_must_be_aligned_and_inside_the_active_prototype ... ok
+test core::lvm::runtime::code::tests::saved_hook_pc_preserves_boundaries_but_cannot_authorize_a_read ... ok
+test core::lvm::runtime::code::tests::verified_transfers_match_checked_offsets_across_the_whole_program ... ok
+test core::lvm::validate::tests::hidden_variadic_frames_cannot_skip_displacement_on_return ... ok
+test core::lvm::validate::tests::child_must_be_valid_before_parent_is_executable ... ok
+test core::lvm::validate::tests::extra_words_are_operands_even_across_hook_replay ... ok
+test core::lvm::validate::tests::only_a_live_call_successor_can_resume_the_caller ... ok
+test core::lvm::validate::tests::nonterminal_programs_remain_checked_after_hook_replay ... ok
+test core::lvm::validate::tests::only_owned_terminal_programs_admit_sequential_fetch ... ok
+test core::lvm::validate::tests::publication_checks_all_static_spans_even_after_a_return ... ok
+test core::lvm::validate::tests::publication_proves_direct_and_companion_control_edges ... ok
+test core::lvm::validate::tests::reject_every_reserved_opcode_even_in_unreachable_code ... ok
+test core::lzio::tests::count_matches_varint_at_every_reader_boundary ... ok
+test defs::lobject::tests::numeric_accessors_require_exact_tags_and_preserve_bits ... ok
+test defs::lobject::tests::stack_layout_and_close_link ... ok
+test core::lobject::tests::float_remainders_match_fmod_at_significand_boundaries ... ok
+
+test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/cli/lua.rs (target/debug/build/rs-lua/7a72175781a6ca21/out/lua-7a72175781a6ca21)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/cli/luac.rs (target/debug/build/rs-lua/f3b1b5d767f080b3/out/luac-f3b1b5d767f080b3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/b01.rs (target/debug/build/rs-lua/8b95b87a3b3826a6/out/b01-8b95b87a3b3826a6)
+
+running 6 tests
+test independent_diagnostics ... ok
+test offline_decoder_requires_exact_input ... ok
+test complete_and_truncated ... ok
+test observer_unwinds_outside_the_vm ... ok
+test offline_diagnostics_and_loop_trace ... ok
+test selectors_share_the_vm_and_observers_can_reenter ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native.rs (target/debug/build/rs-lua/16559184b06da3c9/out/native-16559184b06da3c9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_bytecode.rs (target/debug/build/rs-lua/a4a8622c2ce10073/out/native_bytecode-a4a8622c2ce10073)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_callbacks.rs (target/debug/build/rs-lua/df7406b7f785a53d/out/native_callbacks-df7406b7f785a53d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_depth.rs (target/debug/build/rs-lua/6ff0d703fce60151/out/native_depth-6ff0d703fce60151)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_ffi.rs (target/debug/build/rs-lua/b6a93363b2ae9293/out/native_ffi-b6a93363b2ae9293)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_keys.rs (target/debug/build/rs-lua/40026750f87d08fd/out/native_keys-40026750f87d08fd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_lifetime.rs (target/debug/build/rs-lua/bb35d613b35e61c1/out/native_lifetime-bb35d613b35e61c1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_macros.rs (target/debug/build/rs-lua/4053071582e6abb5/out/native_macros-4053071582e6abb5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_members.rs (target/debug/build/rs-lua/35f4c60ab58c2a09/out/native_members-35f4c60ab58c2a09)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_resumable.rs (target/debug/build/rs-lua/690d1d2789baa09c/out/native_resumable-690d1d2789baa09c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_runtime_contracts.rs (target/debug/build/rs-lua/0106616ec704ecb3/out/native_runtime_contracts-0106616ec704ecb3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_scoped.rs (target/debug/build/rs-lua/72eabb4966b640f5/out/native_scoped-72eabb4966b640f5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_standalone.rs (target/debug/build/rs-lua/dd6a14cf8e6d6f45/out/native_standalone-dd6a14cf8e6d6f45)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_step_names.rs (target/debug/build/rs-lua/8ec2b5ca6c153144/out/native_step_names-8ec2b5ca6c153144)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_threads.rs (target/debug/build/rs-lua/a5f8fdc5e684fa4d/out/native_threads-a5f8fdc5e684fa4d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_userdata.rs (target/debug/build/rs-lua/e7ad7c33ea70659d/out/native_userdata-e7ad7c33ea70659d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/vm_frames.rs (target/debug/build/rs-lua/65e6a3a619d561b8/out/vm_frames-65e6a3a619d561b8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rs_lua
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+mkdir -p target/host
+set -e; for test in shutdown_order vararg_retry pack_retry h01 integer_boundary value_boundary upvalue_bridge string_boundary e01 m01 m02 t01 m03 meta tm_index tm_ops tm_call y02 y03 errhandler mathlib utf8lib next threads loadfile tablelib baselib stringlib y01 y_unwind resume_oom host_loop io_pressure dump_reentry register y_methods warning check userdata constdiag package package_dl corolib oslib buffer allocswitch rundiag iolib stacklimit parsediag gcweak buffer_gc gcparams gc_checkpoints generational gcopen fixed stringstorage emergency emergency_load compiler_retry emergency_pending emergency_table emergency_key emergency_intern reader_retry fieldframes api_edges hook_lookup register_retry buffer_retry parserdepth aux_retry aux_format_retry hook_returns panic error_slots hook_error debug_options concat_buffer concat_retry debug_frames checkstack_api sourceid hook_many hook_reserve hook_grants coroutine_boundary hook_fetch first_frame wide_frame list_retry tail_preflight upvalue_relocation ancestor_access debug_thread_retry; do \
+  cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/$test.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/$test-rs; \
+  target/host/$test-rs; done
+256 states: close, reverse finalization, warning and zero allocator balance OK
+vararg table incremental 7 allocation retries and failures OK
+vararg table generational 7 allocation retries and failures OK
+pack incremental retries and failures OK
+pack generational retries and failures OK
+H01 state, allocator, integers, failure cleanup OK
+C API values across captures, GC and thread transfers OK
+C and debug upvalues across suspension, close and GC OK
+E01/E02/E03 result counts, nested errors, stack movement, same C plugin OK
+M01 intern, NUL, external lifetime, OOM, cleanup OK
+M02-C closure identity, shared mutation, relocating stacks and cycles OK
+T01/M03 dense and sparse keys, rehash, registry roots, cycles, OOM OK
+M03 incremental mutation, roots, accounting, stop and restart OK
+TM01 per-table and shared type metatables, GC roots, cycles and removal OK
+TM02 Lua and API indexing, chains, raw access, GC, errors and relocation OK
+TM03 88 operator callbacks, original operands, comparison and length OK
+TM04 chained calls, tail reuse, original concat operands and right folds OK
+Y02 close slots, scope and loop exits, arity, errors, results and relocation OK
+Y03 handler before close, replacement errors and inherited handler OK
+errfunc indices, transforms, nested handlers, nil, ERRERR and OOM bypass OK
+math: 33 checks, 20 errors, 5480 values, comparison callbacks and OOM recovery OK
+UTF-8 strict/lax, offset pairs, iterators, stack growth and OOM OK
+next: 489 mixed keys, deletion during GC, invalid key, reuse, 96 string cursors OK
+threads: independent stacks, shared globals, GC cycles, extraspace and OOM OK
+loadfile: preambles, chunk metadata, text/binary, stdin, modes, errors and stack OK
+table creation, packing, moves, concat, sort, callbacks and OOM OK
+base.print	12.25	false	nil
+base: 64 checks, 39 errors, 173 values, 4096 results and OOM recovery OK
+string library: binary strings, methods, clipping, arithmetic, dump, patterns, substitutions, pack, format and OOM OK
+Y01 threads, yield/resume, callk/pcallk, open upvalues, reset and close OK
+yielding close, result preservation, protected unwind and cancellation OK
+first activation failures OK
+callback allocation failures and error slots OK
+child allocation failure and parent rethrow levels OK
+pressure=0 inc 38 failures in 38 prefixes OK
+pressure=0 gen 38 failures in 38 prefixes OK
+pressure=1 inc 38 failures in 38 prefixes OK
+pressure=1 gen 38 failures in 38 prefixes OK
+pressure=2 inc 38 failures in 38 prefixes OK
+pressure=2 gen 38 failures in 38 prefixes OK
+host loop stack, hooks, replacement, error and yield OK
+250 I/O recoveries OK, late OOM after early refusal 50/50
+mode 8: 140 nested writer recoveries and rethrows OK
+mode 7: 140 nested writer recoveries and rethrows OK
+registration, references, metatables, loaders, OOM and 64 library masks OK
+yielding arithmetic, comparisons, indexing, concat, calls, iterators and blocked C API OK
+warning defaults=6 pieces=8 shared=ok callback-error=ok
+auxiliary formats, stack, ABI, argument checks, diagnostics and allocation failures OK
+userdata: aligned storage, identity, metatables, user values, cycles and OOM OK
+const diagnostic names, line numbers, field writes and stack status OK
+package paths, preload, Lua and binary searchers, require, errors and OOM OK
+package.loadlib, native searchers, symbol scope and delayed unload OK
+coroutine library: status, wrap, self-close, errors and yielding pcall/xpcall OK
+os: 16 checks, 31 errors, 26 dates, 7 exits, 768 format bytes, 256 wait statuses, callbacks and OOM recovery OK
+buffer: inline, box, ownership, substitutions, rollback and OOM OK
+allocator: shared changes, callback identity, default panic and lua_ident OK
+runtime diagnostics: 78 cases OK
+io: 25 checks, 37 errors, 51 numerals, 9 block sizes, streams, closef and OOM recovery OK
+stack: runtime overflow, emergency space, handler failure, OOM and recovery OK
+parser diagnostics OK
+weak tables, ephemerons, finalization, resurrection, warnings and close order OK
+unreachable coroutine buffer: released before close=1 total releases=1 live=0 bytes=0
+GC modes, parameters, collection effects and blocked finalizer calls OK
+lua_pushnil(L): released=0 observed=-1
+lua_pushstring(L, NULL): released=1 observed=-1
+lua_pushstring(L, "existing"): released=1 observed=-1
+luaL_tolstring(L, 1, NULL): released=0 observed=-1
+luaL_tolstring(L, 2, NULL): released=1 observed=1
+luaL_getmetafield(L, 3, "missing"): released=0 observed=-1
+luaL_getmetafield(L, 2, "missing"): released=1 observed=-1
+luaL_getmetafield(L, 2, "probe"): released=1 observed=-1
+luaL_callmeta(L, 2, "probe"): released=1 observed=1
+luaL_setfuncs(L, funcs, 0): released=0 observed=-1
+luaL_setfuncs(L, funcs, 1): released=1 observed=-1
+luaL_setfuncs(L, placeholders, 0): released=0 observed=-1
+luaL_setfuncs(L, placeholders, 1): released=0 observed=-1
+luaL_requiref(L, "example", observe, 0): released=1 observed=1
+error(string): released=1 observed=-1
+error(string, 0): released=0 observed=-1
+error(table): released=0 observed=-1
+assert(false, table): released=1 observed=-1
+assert(true, table): released=0 observed=-1
+restart before load: released=1 observed=1
+restart at EOF: released=0 observed=0
+generational: old vs young, table, userdata, thread, closure, metatable and promotion OK
+GC: capture identity, dead owner, live owner, resurrection and close count OK
+fixed binary: borrowed data, debug, reader splits, flags, GC and OOM OK
+string storage: borrowed, copied, owned, cross-storage keys and retries OK
+emergency: 104 trials, 0 differences, bootstrap, API recovery and allocator balance checked
+inc buffer t: 110 requests (27 reallocations, 27 shrinks), 0 differences
+inc buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+inc buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader t: 111 requests (27 reallocations, 27 shrinks), 0 differences
+inc reader b: 71 requests (0 reallocations, 0 shrinks), 0 differences
+inc reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer t: 110 requests (27 reallocations, 27 shrinks), 0 differences
+gen buffer b: 70 requests (0 reallocations, 0 shrinks), 0 differences
+gen buffer B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader t: 111 requests (27 reallocations, 27 shrinks), 0 differences
+gen reader b: 71 requests (0 reallocations, 0 shrinks), 0 differences
+gen reader B: 57 requests (0 reallocations, 0 shrinks), 0 differences
+emergency load: 1916 trials, 0 differences
+compiler diagnostics, dump, strip and reload: 344 retry trials OK
+inc full: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen full: 3 emergency collections, 1 finalizer, 1 retained owner released
+inc close: 3 emergency collections, 1 finalizer, 1 retained owner released
+gen close: 3 emergency collections, 1 finalizer, 1 retained owner released
+table writes: 148 trials passed
+external table keys: 126 trials passed
+interning: 120 trials, 0 differences
+reader retries, rooted results, call counts and cleanup OK
+24/24 C caller frames, GC, field results and protected errors
+seeds, allocator ownership, suspended upvalues and error identity OK
+0 1610 96 96 792 664 4 1 2
+2654435769 1610 96 96 792 664 4 1 2
+1013904242 1610 96 96 792 664 4 1 2
+3668340011 1610 96 96 792 664 4 1 2
+2027808484 1610 96 96 192 64 4 1 2
+387276957 1610 96 96 192 64 4 1 2
+3041712726 1610 96 96 192 64 4 1 2
+1401181199 1610 96 96 192 64 4 1 2
+4055616968 1610 96 96 192 64 4 1 2
+2415085441 1610 96 96 192 64 4 1 2
+774553914 1610 96 96 192 64 4 1 2
+3428989683 1610 96 96 192 64 4 1 2
+1788458156 1610 96 96 192 64 4 1 2
+147926629 1610 96 96 192 64 4 1 2
+2802362398 1610 96 96 192 64 4 1 2
+1161830871 1610 96 96 192 64 4 1 2
+module loading, bound functions and reference reuse: 130 trials OK
+buffer promotion, live argument, retry and single transfer OK
+120/120 text loads at 0..3 native call levels
+auxiliary allocator retries, status and recovery OK
+auxiliary formatting retries, buffer moves and metamethods OK
+600 return combinations, digest f171127d3f64feda
+panic: status, one error slot, close order, replacement and allocation OK
+0/0 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/1 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/2 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/3 => 2/2 false false
+0/4 => 2/2 42 42
+0/5 => 2/2 token token
+0/6 => 2/3 6d657373616765 63616c6c736974653a313a206d657373616765 63616c6c736974653a313a206d657373616765
+0/7 => 2/2 6d657373616765 6d657373616765
+0/8 => 2/2 6d657373616765 6d657373616765
+0/9 => 2/3 6d657373616765 63616c6c736974653a313a206d657373616765 63616c6c736974653a313a206d657373616765
+0/10 => 2/3 6d657373616765 6d657373616765 6d657373616765
+0/11 => 2/3 610062 63616c6c736974653a313a20610062 63616c6c736974653a313a20610062
+0/12 => 2/3 617373657274696f6e206661696c656421 63616c6c736974653a313a20617373657274696f6e206661696c656421 63616c6c736974653a313a20617373657274696f6e206661696c656421
+0/13 => 2/2 3c6e6f206572726f72206f626a6563743e 3c6e6f206572726f72206f626a6563743e
+0/14 => 2/2 false false
+0/15 => 2/2 token token
+0/16 => 2/3 626164 63616c6c736974653a313a20626164 63616c6c736974653a313a20626164
+1/0 handler nil | C/error@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/1 handler nil | C/error@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/2 handler nil | C/error@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/3 handler false | C/error@-1 | main/-@1 => 2/0 function false
+1/4 handler 42 | C/error@-1 | main/-@1 => 2/0 function 42
+1/5 handler token | C/error@-1 | main/-@1 => 2/0 function token
+1/6 handler 63616c6c736974653a313a206d657373616765 | C/error@-1 6d657373616765 | main/-@1 => 2/0 function 63616c6c736974653a313a206d657373616765
+1/7 handler 6d657373616765 | C/error@-1 | main/-@1 => 2/0 function 6d657373616765
+1/8 handler 6d657373616765 | C/error@-1 | main/-@1 => 2/0 function 6d657373616765
+1/9 handler 63616c6c736974653a313a206d657373616765 | C/error@-1 6d657373616765 | main/-@1 => 2/0 function 63616c6c736974653a313a206d657373616765
+1/10 handler 6d657373616765 | C/error@-1 6d657373616765 | main/-@1 => 2/0 function 6d657373616765
+1/11 handler 63616c6c736974653a313a20610062 | C/error@-1 610062 | main/-@1 => 2/0 function 63616c6c736974653a313a20610062
+1/12 handler 63616c6c736974653a313a20617373657274696f6e206661696c656421 | C/assert@-1 617373657274696f6e206661696c656421 | main/-@1 => 2/0 function 63616c6c736974653a313a20617373657274696f6e206661696c656421
+1/13 handler nil | C/assert@-1 | main/-@1 => 2/0 function 3c6e6f206572726f72206f626a6563743e
+1/14 handler false | C/assert@-1 | main/-@1 => 2/0 function false
+1/15 handler token | C/assert@-1 | main/-@1 => 2/0 function token
+1/16 handler 63616c6c736974653a313a20626164 | C/assert@-1 626164 | main/-@1 => 2/0 function 63616c6c736974653a313a20626164
+2/0 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/1 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/2 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/3 handler false | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false false
+2/4 handler 42 | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 42
+2/5 handler token | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false token
+2/6 handler 6d657373616765 | C/-@-1 6d657373616765 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/7 handler 6d657373616765 | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/8 handler 6d657373616765 | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/9 handler 6d657373616765 | C/-@-1 6d657373616765 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/10 handler 6d657373616765 | C/-@-1 6d657373616765 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 6d657373616765
+2/11 handler 610062 | C/-@-1 610062 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 610062
+2/12 handler 617373657274696f6e206661696c656421 | C/-@-1 617373657274696f6e206661696c656421 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 617373657274696f6e206661696c656421
+2/13 handler nil | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+2/14 handler false | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false false
+2/15 handler token | C/-@-1 | C/xpcall@-1 function function true | main/-@1 => 0/2 false token
+2/16 handler 626164 | C/-@-1 626164 | C/xpcall@-1 function function true | main/-@1 => 0/2 false 626164
+3/0 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/1 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/2 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil 0 77 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/3 handler false | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function false 1 => 0/2 false false
+3/4 handler 42 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 42 3 => 0/2 false 42
+3/5 handler token | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function token 1 99 => 0/2 false token
+3/6 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 => 0/2 false 63616c6c736974653a323a206d657373616765
+3/7 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 0 646973636172646564 => 0/2 false 6d657373616765
+3/8 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 -1 => 0/2 false 6d657373616765
+3/9 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 1 => 0/2 false 63616c6c736974653a323a206d657373616765
+3/10 handler 6d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 88 => 0/2 false 6d657373616765
+3/11 handler 63616c6c736974653a323a20610062 | C/error@-1 610062 | Lua/-@2 | C/xpcall@-1 function function true function 610062 1 => 0/2 false 63616c6c736974653a323a20610062
+3/12 handler 63616c6c736974653a323a20617373657274696f6e206661696c656421 | C/assert@-1 617373657274696f6e206661696c656421 | Lua/-@2 | C/xpcall@-1 function function true function false => 0/2 false 63616c6c736974653a323a20617373657274696f6e206661696c656421
+3/13 handler nil | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false nil 7 => 0/2 false 3c6e6f206572726f72206f626a6563743e
+3/14 handler false | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil false => 0/2 false false
+3/15 handler token | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false token 646973636172646564 => 0/2 false token
+3/16 handler 63616c6c736974653a323a20626164 | C/assert@-1 626164 | Lua/-@2 | C/xpcall@-1 function function true function nil 626164 42 => 0/2 false 63616c6c736974653a323a20626164
+4/0 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/1 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/2 handler nil | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil 0 77 => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/3 handler false | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function false 1 => 0/0 false false
+4/4 handler 42 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 42 3 => 0/0 false 42
+4/5 handler token | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function token 1 99 => 0/0 false token
+4/6 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 => 0/0 false 63616c6c736974653a323a206d657373616765
+4/7 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 0 646973636172646564 => 0/0 false 6d657373616765
+4/8 handler 6d657373616765 | C/error@-1 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 -1 => 0/0 false 6d657373616765
+4/9 handler 63616c6c736974653a323a206d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 1 => 0/0 false 63616c6c736974653a323a206d657373616765
+4/10 handler 6d657373616765 | C/error@-1 6d657373616765 | Lua/-@2 | C/xpcall@-1 function function true function 6d657373616765 88 => 0/0 false 6d657373616765
+4/11 handler 63616c6c736974653a323a20610062 | C/error@-1 610062 | Lua/-@2 | C/xpcall@-1 function function true function 610062 1 => 0/0 false 63616c6c736974653a323a20610062
+4/12 handler 63616c6c736974653a323a20617373657274696f6e206661696c656421 | C/assert@-1 617373657274696f6e206661696c656421 | Lua/-@2 | C/xpcall@-1 function function true function false => 0/0 false 63616c6c736974653a323a20617373657274696f6e206661696c656421
+4/13 handler nil | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false nil 7 => 0/0 false 3c6e6f206572726f72206f626a6563743e
+4/14 handler false | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function nil false => 0/0 false false
+4/15 handler token | C/assert@-1 | Lua/-@2 | C/xpcall@-1 function function true function false token 646973636172646564 => 0/0 false token
+4/16 handler 63616c6c736974653a323a20626164 | C/assert@-1 626164 | Lua/-@2 | C/xpcall@-1 function function true function nil 626164 42 => 0/0 false 63616c6c736974653a323a20626164
+bad entry 0/0 => 3 attempt to call a table value
+bad entry 0/1 => 4 attempt to call a table value
+bad entry 0/2 => 5 attempt to call a table value
+bad entry 0/3 => 6 attempt to call a table value
+bad entry 1/0 => 4 attempt to call a number value
+bad entry 1/1 => 5 attempt to call a number value
+bad entry 1/2 => 6 attempt to call a number value
+bad entry 1/3 => 7 attempt to call a number value
+C 0 0
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ failed 5
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+C 0 1
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 C echo/global line-1 t0 e0 r1+3
+ 2 Lua -/ line2 t1 e0 r0+0
+ 3 main -/ line6 t0 e0 r0+0
+Lua 0
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 C echo/global line-1 t0 e0 r1+3
+ 3 Lua -/ line2 t1 e0 r0+0
+ 4 main -/ line11 t0 e0 r0+0
+C 1 0
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ failed 5
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+C 1 1
+ 0 C echo/global line-1 t0 e0 r1+3
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 C echo/global line-1 t0 e0 r1+3
+ 2 Lua -/ line2 t1 e0 r0+0
+ 3 main -/ line6 t0 e0 r0+0
+Lua 1
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 C echo/global line-1 t0 e0 r1+3
+ 3 Lua -/ line2 t1 e0 r0+0
+ 4 main -/ line11 t0 e0 r0+0
+C 2 0
+ 0 Lua -/ line3 t1 e0 r4+2
+ 1 main -/ line6 t0 e0 r0+0
+ failed 7
+ 0 Lua -/ line3 t1 e0 r4+2
+ 1 main -/ line6 t0 e0 r0+0
+C 2 1
+ 0 Lua -/ line3 t1 e0 r4+2
+ 1 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 Lua -/ line3 t1 e0 r4+2
+ 2 main -/ line6 t0 e0 r0+0
+Lua 2
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 Lua -/ line2 t1 e0 r4+2
+ 3 main -/ line11 t0 e0 r0+0
+C 3 0
+ 0 Lua -/ line2 t1 e0 r1+1
+ 1 main -/ line6 t0 e0 r0+0
+ failed 7
+ 0 Lua -/ line2 t1 e0 r1+1
+ 1 main -/ line6 t0 e0 r0+0
+C 3 1
+ 0 Lua -/ line2 t1 e0 r1+1
+ 1 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 Lua -/ line2 t1 e0 r1+1
+ 2 main -/ line6 t0 e0 r0+0
+Lua 3
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 Lua -/ line2 t1 e0 r1+1
+ 3 main -/ line11 t0 e0 r0+0
+C 4 0
+ 0 Lua -/ line2 t1 e0 r0+0
+ 1 main -/ line6 t0 e0 r0+0
+ failed 7
+ 0 Lua -/ line2 t1 e0 r0+0
+ 1 main -/ line6 t0 e0 r0+0
+C 4 1
+ 0 Lua -/ line2 t1 e0 r0+0
+ 1 main -/ line6 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 Lua -/ line2 t1 e0 r0+0
+ 2 main -/ line6 t0 e0 r0+0
+Lua 4
+ 0 C error/global line-1 t0 e0 r0+0
+ 1 Lua ?/hook line7 t0 e0 r0+0
+ 2 Lua -/ line2 t1 e0 r0+0
+ 3 main -/ line11 t0 e0 r0+0
+C 5 0
+ 0 main -/ line4 t0 e0 r0+0
+ failed 8
+ 0 main -/ line4 t0 e0 r0+0
+C 5 1
+ 0 main -/ line4 t0 e0 r0+0
+ 0 C ?/hook line-1 t0 e0 r0+0
+ 1 main -/ line4 t0 e0 r0+0
+nested 0
+nested 1
+f ? 2 0
+1 ? 2 0
+co,f ? 2 0
+co,1 ? 2 0
+999 ? 0 0
+co,999 ? 0 0
+f L? 2 0
+1 L? 2 0
+co,f L? 2 1
+co,1 L? 2 1
+999 L? 0 0
+co,999 L? 0 0
+f ?f 2 0
+1 ?f 2 0
+co,f ?f 2 1
+co,1 ?f 2 1
+999 ?f 0 0
+co,999 ?f 0 0
+f f?L 2 0
+1 f?L 2 0
+co,f f?L 2 2
+co,1 f?L 2 2
+999 f?L 0 0
+co,999 f?L 0 0
+f Luf?frSLnr 2 0
+1 Luf?frSLnr 2 0
+co,f Luf?frSLnr 2 2
+co,1 Luf?frSLnr 2 2
+999 Luf?frSLnr 0 0
+co,999 Luf?frSLnr 0 0
+f SfLruntl???? 2 0
+1 SfLruntl???? 2 0
+co,f SfLruntl???? 2 2
+co,1 SfLruntl???? 2 2
+999 SfLruntl???? 0 0
+co,999 SfLruntl???? 0 0
+f >f 2 0
+1 >f 2 0
+co,f >f 2 0
+co,1 >f 2 0
+999 >f 2 0
+co,999 >f 2 0
+f x>y 2 0
+1 x>y 2 0
+co,f x>y 2 0
+co,1 x>y 2 0
+999 x>y 0 0
+co,999 x>y 0 0
+f fL 0 0
+1 fL 0 0
+co,f fL 0 0
+co,1 fL 0 0
+999 fL 0 0
+co,999 fL 0 0
+f  0 0
+1  0 0
+co,f  0 0
+co,1  0 0
+999  0 0
+co,999  0 0
+f ffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffLS 0 0
+f ffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffffLS 0 0
+f ? 2 0
+1 ? 2 0
+co,f ? 2 0
+co,1 ? 2 0
+999 ? 0 0
+co,999 ? 0 0
+f L? 2 0
+1 L? 2 0
+co,f L? 2 1
+co,1 L? 2 1
+999 L? 0 0
+co,999 L? 0 0
+f ?f 2 0
+1 ?f 2 0
+co,f ?f 2 1
+co,1 ?f 2 1
+999 ?f 0 0
+co,999 ?f 0 0
+f f?L 2 0
+1 f?L 2 0
+co,f f?L 2 2
+co,1 f?L 2 2
+999 f?L 0 0
+co,999 f?L 0 0
+f Luf?frSLnr 2 0
+1 Luf?frSLnr 2 0
+co,f Luf?frSLnr 2 2
+co,1 Luf?frSLnr 2 2
+999 Luf?frSLnr 0 0
+co,999 Luf?frSLnr 0 0
+f SfLruntl???? 2 0
+1 SfLruntl???? 2 0
+co,f SfLruntl???? 2 2
+co,1 SfLruntl???? 2 2
+999 SfLruntl???? 0 0
+co,999 SfLruntl???? 0 0
+f >f 2 0
+1 >f 2 0
+co,f >f 2 0
+co,1 >f 2 0
+999 >f 2 0
+co,999 >f 2 0
+f x>y 2 0
+1 x>y 2 0
+co,f x>y 2 0
+co,1 x>y 2 0
+999 x>y 0 0
+co,999 x>y 0 0
+f fL 0 0
+1 fL 0 0
+co,f fL 0 0
+co,1 fL 0 0
+999 fL 0 0
+co,999 fL 0 0
+f  0 0
+1  0 0
+co,f  0 0
+co,1  0 0
+999  0 0
+co,999  0 0
+f ffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffLS 0 0
+f ffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f ffffffffffffffffffffffffffffffffffffffL? 2 2
+f ffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f ffffffffffffffffffffffffffffffffffffffLS 0 0
+f fffffffffffffffffffffffffffffffffffffffL? 2 0
+co,f fffffffffffffffffffffffffffffffffffffffL? 2 2
+f fffffffffffffffffffffffffffffffffffffffLS 0 0
+co,f fffffffffffffffffffffffffffffffffffffffLS 0 0
+table.concat buffer ownership, allocation errors and proxy calls OK
+resumed prefix 0 released 0
+resumed prefix 1 released 0
+concat incremental 4 allocation retries and failures OK
+concat generational 4 allocation retries and failures OK
+suspended 0/0/0 calls 0 returns 0 tails 0
+suspended 0/0/1 calls 0 returns 0 tails 0
+suspended 0/1/0 calls 0 returns 0 tails 0
+suspended 0/1/1 calls 0 returns 0 tails 0
+suspended 1/0/0 calls 4 returns 4 tails 0
+suspended 1/0/1 calls 3 returns 3 tails 1
+suspended 1/1/0 calls 4 returns 4 tails 0
+suspended 1/1/1 calls 3 returns 3 tails 1
+lua_checkstack release limit, rejected growth and recovery OK
+source identity: locals, captures, literals, t/b/B and GC OK
+0/0/0 wanted 0 actual 70003 kept 0
+0/0/0 wanted 1 actual 70003 kept 1
+0/0/0 wanted 250 actual 70003 kept 250
+0/0/0 wanted -1 actual 70003 kept 70003
+0/0/1 wanted 0 actual 70003 kept 0
+0/0/1 wanted 1 actual 70003 kept 1
+0/0/1 wanted 250 actual 70003 kept 250
+0/0/1 wanted -1 actual 70003 kept 70003
+0/1/0 wanted 0 actual 70003 kept 0
+0/1/0 wanted 1 actual 70003 kept 1
+0/1/0 wanted 250 actual 70003 kept 250
+0/1/0 wanted -1 actual 70003 kept 70003
+0/1/1 wanted 0 actual 70003 kept 0
+0/1/1 wanted 1 actual 70003 kept 1
+0/1/1 wanted 250 actual 70003 kept 250
+0/1/1 wanted -1 actual 70003 kept 70003
+1/0/0 wanted 0 actual 70003 kept 0
+1/0/0 wanted 1 actual 70003 kept 1
+1/0/0 wanted 250 actual 70003 kept 250
+1/0/0 wanted -1 actual 70003 kept 70003
+1/0/1 wanted 0 actual 70003 kept 0
+1/0/1 wanted 1 actual 70003 kept 1
+1/0/1 wanted 250 actual 70003 kept 250
+1/0/1 wanted -1 actual 70003 kept 70003
+1/1/0 wanted 0 actual 70003 kept 0
+1/1/0 wanted 1 actual 70003 kept 1
+1/1/0 wanted 250 actual 70003 kept 250
+1/1/0 wanted -1 actual 70003 kept 70003
+1/1/1 wanted 0 actual 70003 kept 0
+1/1/1 wanted 1 actual 70003 kept 1
+1/1/1 wanted 250 actual 70003 kept 250
+1/1/1 wanted -1 actual 70003 kept 70003
+0 4 1 1 events 35 yields 35 digest c27555d4fd9856c4
+0 4 1 2 events 35 yields 35 digest c27555d4fd9856c4
+0 4 1 3 events 35 yields 35 digest c27555d4fd9856c4
+0 4 2 1 events 35 yields 17 digest f759b147dae9e82d
+0 4 2 2 events 35 yields 17 digest f759b147dae9e82d
+0 4 2 3 events 35 yields 17 digest f759b147dae9e82d
+0 8 1 1 events 131 yields 131 digest 621bcf70208563ba
+0 8 1 2 events 65 yields 65 digest 0c9948c6da02b068
+0 8 1 3 events 43 yields 43 digest b153f201e026f38c
+0 8 2 1 events 131 yields 65 digest 8c5c7c7dc80204b5
+0 8 2 2 events 65 yields 32 digest 663bda415c189283
+0 8 2 3 events 43 yields 21 digest f70638cf4f7483cb
+0 15 1 1 events 188 yields 131 digest 340e2ebcc0ca06fd
+0 15 1 2 events 112 yields 76 digest 245d97892abf125c
+0 15 1 3 events 102 yields 65 digest 2f4894b50b54579f
+0 15 2 1 events 188 yields 76 digest ceebba37339d430f
+0 15 2 2 events 117 yields 50 digest 006e09bbac01f771
+0 15 2 3 events 94 yields 35 digest 0fdc5887a2818e2d
+1 4 1 1 events 35 yields 35 digest a35e9f7eff16ce90
+1 4 1 2 events 35 yields 35 digest a35e9f7eff16ce90
+1 4 1 3 events 35 yields 35 digest a35e9f7eff16ce90
+1 4 2 1 events 35 yields 17 digest ddd88134834e98a4
+1 4 2 2 events 35 yields 17 digest ddd88134834e98a4
+1 4 2 3 events 35 yields 17 digest ddd88134834e98a4
+1 8 1 1 events 131 yields 131 digest f0fc85c7ed2b0bcc
+1 8 1 2 events 65 yields 65 digest 1553a9bcc7d1f490
+1 8 1 3 events 43 yields 43 digest 5e0843e1db4f2053
+1 8 2 1 events 131 yields 65 digest 52d8401005dd25d6
+1 8 2 2 events 65 yields 32 digest f780964be151813a
+1 8 2 3 events 43 yields 21 digest b9e9061348d2ab6c
+1 15 1 1 events 188 yields 131 digest 5ff7e7a6a87b760f
+1 15 1 2 events 112 yields 76 digest f259a092dc6fa31b
+1 15 1 3 events 102 yields 65 digest fe908831056a71ad
+1 15 2 1 events 188 yields 76 digest 9f05aeb6c43229d9
+1 15 2 2 events 117 yields 50 digest afa59d901a5c0f66
+1 15 2 3 events 94 yields 35 digest d081ec3d3554367a
+2 4 1 1 events 35 yields 35 digest fa4528366394e668
+2 4 1 2 events 35 yields 35 digest fa4528366394e668
+2 4 1 3 events 35 yields 35 digest fa4528366394e668
+2 4 2 1 events 35 yields 17 digest c4d5214757748262
+2 4 2 2 events 35 yields 17 digest c4d5214757748262
+2 4 2 3 events 35 yields 17 digest c4d5214757748262
+2 8 1 1 events 131 yields 131 digest 67b7fb6bca773704
+2 8 1 2 events 65 yields 65 digest 1b6fc762ee3c1e48
+2 8 1 3 events 43 yields 43 digest 89192d7319a51121
+2 8 2 1 events 131 yields 65 digest bf38d74ad48543fc
+2 8 2 2 events 65 yields 32 digest 408c2eb24dcc9fac
+2 8 2 3 events 43 yields 21 digest 11edc5ede0e1fc82
+2 15 1 1 events 188 yields 131 digest a7a7dbd7aadb1e23
+2 15 1 2 events 112 yields 76 digest f91bd7c7f6230035
+2 15 1 3 events 102 yields 65 digest 023c544742fef185
+2 15 2 1 events 188 yields 76 digest b8a66c6757d0ec5d
+2 15 2 2 events 117 yields 50 digest 7aa5645827370ef0
+2 15 2 3 events 94 yields 35 digest af141391ac00ad1c
+0 before 4 grant 0 actual 0 events 4
+1 before 4 grant 17 actual 17 events 4
+2 before 4 grant 22 actual 22 events 4
+3 before 4 grant 0 actual 0 events 4
+4 before 4 grant 1 actual 1 events 4
+5 before 4 grant 1 actual 1 events 4
+6 before 4 grant 0 actual 0 events 4
+7 before 4 grant 1 actual 1 events 4
+8 before 4 grant 1 actual 1 events 4
+9 before 4 grant 4 actual 4 events 4
+fixed 0
+mask 8 interval 1 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 2 0 0
+1 4 3 3 0 0
+1 5 3 4 0 0
+1 6 3 5 0 0
+1 7 3 6 0 0
+1 8 3 7 0 0
+mask 8 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 6 0 0
+mask 8 interval 5 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 15 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 2 2 0 0
+1 4 3 3 0 0
+1 5 2 3 0 0
+1 6 2 4 0 0
+1 7 2 5 0 0
+1 8 3 6 0 0
+1 9 2 6 0 0
+1 10 2 7 0 0
+1 11 1 7 1 1
+mask 3 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 1 7 1 1
+mask 0 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 8 interval 1 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 6 0 0
+1 4 3 6 0 0
+1 5 3 6 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 4 0 0
+1 9 3 7 0 0
+1 10 3 8 0 0
+1 11 3 9 0 0
+1 12 3 10 0 0
+mask 8 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 3 0 0
+1 4 3 8 0 0
+mask 8 interval 5 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 2 0 0
+mask 15 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 2 6 0 0
+1 4 3 6 0 0
+1 5 0 2 1 1
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 2 4 0 0
+1 10 1 4 1 1
+1 11 2 7 0 0
+1 12 3 8 0 0
+1 13 2 8 0 0
+1 14 2 9 0 0
+1 15 2 10 0 0
+1 16 1 10 2 1
+mask 3 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 0 2 1 1
+1 4 1 4 1 1
+1 5 1 10 2 1
+mask 0 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+mask 8 interval 1 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 8 0 0
+1 4 3 8 0 0
+1 5 3 8 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 3 0 0
+1 9 3 3 0 0
+1 10 3 3 0 0
+1 11 3 4 0 0
+1 12 3 4 0 0
+1 13 3 3 0 0
+1 14 3 4 0 0
+1 15 3 3 0 0
+1 16 3 4 0 0
+1 17 3 4 0 0
+1 18 3 3 0 0
+1 19 3 6 0 0
+mask 8 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 3 0 0
+1 4 3 3 0 0
+1 5 3 3 0 0
+1 6 3 4 0 0
+1 7 3 6 0 0
+mask 8 interval 5 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 4 0 0
+1 4 3 4 0 0
+mask 15 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 2 8 0 0
+1 4 3 8 0 0
+1 5 4 2 1 0
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 3 3 0 0
+1 10 2 4 0 0
+1 11 3 3 0 0
+1 12 2 3 0 0
+1 13 2 4 0 0
+1 14 2 3 0 0
+1 15 3 4 0 0
+1 16 2 4 0 0
+1 17 2 3 0 0
+1 18 3 6 0 0
+1 19 2 6 0 0
+1 20 1 6 2 1
+mask 3 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 4 2 1 0
+1 4 1 6 2 1
+mask 0 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+mask 8 interval 1 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 4 0 0
+1 4 3 5 0 0
+1 5 3 5 0 0
+1 6 3 5 0 0
+1 7 3 5 0 0
+1 8 3 5 0 0
+1 9 3 2 0 0
+1 10 3 2 0 0
+1 11 3 2 0 0
+1 12 3 5 0 0
+1 13 3 5 0 0
+1 14 3 2 0 0
+1 15 3 2 0 0
+1 16 3 2 0 0
+1 17 3 5 0 0
+1 18 3 5 0 0
+1 19 3 2 0 0
+1 20 3 2 0 0
+1 21 3 2 0 0
+1 22 3 5 0 0
+1 23 3 5 0 0
+1 24 3 2 0 0
+1 25 3 3 0 0
+1 26 3 5 0 0
+1 27 3 6 0 0
+mask 8 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 5 0 0
+1 4 3 2 0 0
+1 5 3 5 0 0
+1 6 3 2 0 0
+1 7 3 2 0 0
+1 8 3 5 0 0
+1 9 3 3 0 0
+mask 8 interval 5 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 2 0 0
+1 4 3 2 0 0
+1 5 3 2 0 0
+1 6 3 5 0 0
+mask 15 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 2 4 0 0
+1 4 3 5 0 0
+1 5 2 5 0 0
+1 6 3 5 0 0
+1 7 0 2 1 2
+1 8 2 2 0 0
+1 9 3 2 0 0
+1 10 1 2 3 1
+1 11 2 5 0 0
+1 12 3 5 0 0
+1 13 0 2 1 2
+1 14 2 2 0 0
+1 15 3 2 0 0
+1 16 1 2 3 1
+1 17 2 5 0 0
+1 18 0 2 1 2
+1 19 3 2 0 0
+1 20 2 2 0 0
+1 21 1 2 3 1
+1 22 3 5 0 0
+1 23 2 5 0 0
+1 24 0 2 1 2
+1 25 2 2 0 0
+1 26 3 3 0 0
+1 27 2 3 0 0
+1 28 1 3 3 0
+1 29 2 6 0 0
+1 30 1 6 2 1
+mask 3 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 0 2 1 2
+1 4 1 2 3 1
+1 5 0 2 1 2
+1 6 1 2 3 1
+1 7 0 2 1 2
+1 8 1 2 3 1
+1 9 0 2 1 2
+1 10 1 3 3 0
+1 11 1 6 2 1
+mask 0 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+fixed 1
+mask 8 interval 1 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 2 0 0
+1 4 3 3 0 0
+1 5 3 4 0 0
+1 6 3 5 0 0
+1 7 3 6 0 0
+1 8 3 7 0 0
+mask 8 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 3 6 0 0
+mask 8 interval 5 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 15 interval 3 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 2 2 0 0
+1 4 3 3 0 0
+1 5 2 3 0 0
+1 6 2 4 0 0
+1 7 2 5 0 0
+1 8 3 6 0 0
+1 9 2 6 0 0
+1 10 2 7 0 0
+1 11 1 7 1 1
+mask 3 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+1 3 1 7 1 1
+mask 0 interval 0 program 0
+0 1 0 1 1 0
+0 2 3 1 0 0
+mask 8 interval 1 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 6 0 0
+1 4 3 6 0 0
+1 5 3 6 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 4 0 0
+1 9 3 7 0 0
+1 10 3 8 0 0
+1 11 3 9 0 0
+1 12 3 10 0 0
+mask 8 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 3 0 0
+1 4 3 8 0 0
+mask 8 interval 5 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 3 2 0 0
+mask 15 interval 3 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 2 6 0 0
+1 4 3 6 0 0
+1 5 0 2 1 1
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 2 4 0 0
+1 10 1 4 1 1
+1 11 2 7 0 0
+1 12 3 8 0 0
+1 13 2 8 0 0
+1 14 2 9 0 0
+1 15 2 10 0 0
+1 16 1 10 2 1
+mask 3 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+1 3 0 2 1 1
+1 4 1 4 1 1
+1 5 1 10 2 1
+mask 0 interval 0 program 1
+0 1 0 5 1 0
+0 2 3 5 0 0
+mask 8 interval 1 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 8 0 0
+1 4 3 8 0 0
+1 5 3 8 0 0
+1 6 3 2 0 0
+1 7 3 3 0 0
+1 8 3 3 0 0
+1 9 3 3 0 0
+1 10 3 3 0 0
+1 11 3 4 0 0
+1 12 3 4 0 0
+1 13 3 3 0 0
+1 14 3 4 0 0
+1 15 3 3 0 0
+1 16 3 4 0 0
+1 17 3 4 0 0
+1 18 3 3 0 0
+1 19 3 6 0 0
+mask 8 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 3 0 0
+1 4 3 3 0 0
+1 5 3 3 0 0
+1 6 3 4 0 0
+1 7 3 6 0 0
+mask 8 interval 5 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 3 4 0 0
+1 4 3 4 0 0
+mask 15 interval 3 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 2 8 0 0
+1 4 3 8 0 0
+1 5 4 2 1 0
+1 6 2 2 0 0
+1 7 3 3 0 0
+1 8 2 3 0 0
+1 9 3 3 0 0
+1 10 2 4 0 0
+1 11 3 3 0 0
+1 12 2 3 0 0
+1 13 2 4 0 0
+1 14 2 3 0 0
+1 15 3 4 0 0
+1 16 2 4 0 0
+1 17 2 3 0 0
+1 18 3 6 0 0
+1 19 2 6 0 0
+1 20 1 6 2 1
+mask 3 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+1 3 4 2 1 0
+1 4 1 6 2 1
+mask 0 interval 0 program 2
+0 1 0 7 1 0
+0 2 3 7 0 0
+mask 8 interval 1 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 4 0 0
+1 4 3 5 0 0
+1 5 3 5 0 0
+1 6 3 5 0 0
+1 7 3 5 0 0
+1 8 3 5 0 0
+1 9 3 2 0 0
+1 10 3 2 0 0
+1 11 3 2 0 0
+1 12 3 5 0 0
+1 13 3 5 0 0
+1 14 3 2 0 0
+1 15 3 2 0 0
+1 16 3 2 0 0
+1 17 3 5 0 0
+1 18 3 5 0 0
+1 19 3 2 0 0
+1 20 3 2 0 0
+1 21 3 2 0 0
+1 22 3 5 0 0
+1 23 3 5 0 0
+1 24 3 2 0 0
+1 25 3 3 0 0
+1 26 3 5 0 0
+1 27 3 6 0 0
+mask 8 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 5 0 0
+1 4 3 2 0 0
+1 5 3 5 0 0
+1 6 3 2 0 0
+1 7 3 2 0 0
+1 8 3 5 0 0
+1 9 3 3 0 0
+mask 8 interval 5 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 3 2 0 0
+1 4 3 2 0 0
+1 5 3 2 0 0
+1 6 3 5 0 0
+mask 15 interval 3 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 2 4 0 0
+1 4 3 5 0 0
+1 5 2 5 0 0
+1 6 3 5 0 0
+1 7 0 2 1 2
+1 8 2 2 0 0
+1 9 3 2 0 0
+1 10 1 2 3 1
+1 11 2 5 0 0
+1 12 3 5 0 0
+1 13 0 2 1 2
+1 14 2 2 0 0
+1 15 3 2 0 0
+1 16 1 2 3 1
+1 17 2 5 0 0
+1 18 0 2 1 2
+1 19 3 2 0 0
+1 20 2 2 0 0
+1 21 1 2 3 1
+1 22 3 5 0 0
+1 23 2 5 0 0
+1 24 0 2 1 2
+1 25 2 2 0 0
+1 26 3 3 0 0
+1 27 2 3 0 0
+1 28 1 3 3 0
+1 29 2 6 0 0
+1 30 1 6 2 1
+mask 3 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+1 3 0 2 1 2
+1 4 1 2 3 1
+1 5 0 2 1 2
+1 6 1 2 3 1
+1 7 0 2 1 2
+1 8 1 2 3 1
+1 9 0 2 1 2
+1 10 1 3 3 0
+1 11 1 6 2 1
+mask 0 interval 0 program 3
+0 1 0 3 1 0
+0 2 3 3 0 0
+first frame, retry and state reuse OK
+wide Lua entry, stack before frame OK
+open list incremental 7 allocation retries and failures OK
+open list generational 7 allocation retries and failures OK
+ 5 7 not enough memory
+... 5 7 not enough memory
+ 1 1 not enough memory
+... 1 1 not enough memory
+ancestor ok
+mode 0: 8 sites
+mode 1: 8 sites
+mkdir -p target/bc
+cc -O2 -Wall -Werror -I"/lab/state/deps/lua-5.5.1/src" tests/c/trace.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/bc/trace
+cargo build --locked --example trace
+   Compiling rs-lua v0.2.0-dev.1 (/lab/rs-lua-opt)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.75s
+"/lab/state/deps/lua-5.5.1/src/luac" -s -o target/bc/b01.luac tests/lua/b01.lua
+cmp target/bc/b01.luac tests/fixtures/b01.luac
+target/bc/trace target/bc/b01.luac >target/bc/c.txt
+target/debug/examples/trace target/bc/b01.luac >target/bc/rs.txt
+diff -u target/bc/c.txt target/bc/rs.txt
+set -e; for src in tests/lua/b02*.lua; do \
+  base="target/bc/$(basename $src .lua)"; \
+  "/lab/state/deps/lua-5.5.1/src/luac" -s -o "$base.c" "$src"; \
+  target/bc/trace "$base.c" > "$base.ct"; \
+  target/debug/examples/trace "$base.c" "$base.rs" > "$base.rt"; \
+  cmp "$base.c" "$base.rs"; diff -u "$base.ct" "$base.rt"; \
+  target/bc/trace "$base.rs" | diff -u "$base.ct" -; done
+mkdir -p target/bc
+"/lab/state/deps/lua-5.5.1/src/luac" -o target/bc/b03.luac tests/lua/b03.lua
+"/lab/state/deps/lua-5.5.1/src/luac" -s -o target/bc/b03.strip tests/lua/b03.lua
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/b03.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/bc/b03-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/b03.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/bc/b03-rs
+target/bc/b03-c target/bc/b03.luac target/bc/b03.strip
+B03 streaming reader, writer errors, closure dump, OOM and retry OK
+target/bc/b03-rs target/bc/b03.luac target/bc/b03.strip
+B03 streaming reader, writer errors, closure dump, OOM and retry OK
+"/lab/state/deps/lua-5.5.1/src/luac" -o target/bc/m02.luac tests/lua/m02.lua
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/lua_call.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/bc/m02-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/lua_call.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/bc/m02-rs
+target/bc/m02-c target/bc/m02.luac target/bc/b03.luac
+M02-Lua two real closures, open stack move, callback unwind, join and GC OK
+target/bc/m02-rs target/bc/m02.luac target/bc/b03.luac
+M02-Lua two real closures, open stack move, callback unwind, join and GC OK
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/numbers.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/number-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/numbers.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/number-rs
+target/host/number-c >target/host/number-c.txt
+target/host/number-rs >target/host/number-rs.txt
+diff -u target/host/number-c.txt target/host/number-rs.txt
+python3 tests/mixed_chunks.py "/lab/state/deps/lua-5.5.1/src/lua" target/release/lua
+256 programs, 512 identical chunks, 1024 cross-runs OK
+cargo build --locked --example compile
+   Compiling rs-lua v0.2.0-dev.1 (/lab/rs-lua-opt)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.76s
+mkdir -p target/text
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/execute.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/text/execute-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/execute.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/text/execute-rs
+python3 tools/compiler.py "/lab/state/deps/lua-5.5.1/src/luac" host
+F01 374 programs, 748 exact binary outputs, 16 rejected programs, host results checked=True
+F02 18 invalid jumps or declarations rejected (diagnostics not compared)
+F02 7 excessive nesting cases rejected without aborting
+mkdir -p target/bc
+"/lab/state/deps/lua-5.5.1/src/luac" -s -o target/bc/chain.luac tests/lua/f02-chain.lua
+"/lab/state/deps/lua-5.5.1/src/luac" -s -o target/bc/results.luac tests/lua/f02-results.lua
+"/lab/state/deps/lua-5.5.1/src/luac" -s -o target/bc/tail.luac tests/lua/f02-tail.lua
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/frames.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/bc/frames-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/frames.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/bc/frames-rs
+target/bc/frames-c target/bc/chain.luac target/bc/results.luac target/bc/tail.luac
+F02 4096 Lua calls, C error unwind, open results, OOM retry, 100000 tail calls OK
+target/bc/frames-rs target/bc/chain.luac target/bc/results.luac target/bc/tail.luac
+F02 4096 Lua calls, C error unwind, open results, OOM retry, 100000 tail calls OK
+mkdir -p target/vm
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/execute.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/vm/execute-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/execute.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/vm/execute-rs
+python3 tools/vm.py "/lab/state/deps/lua-5.5.1/src/luac"
+F02 157 hidden arguments, named varargs, holes, large results and errors OK
+F02 274 comparisons, logical operands, branches and closed scopes OK
+F02 60 recursive, mutual, open and captured tail calls OK
+F02 22 numeric for limits, floats, conversions and errors OK
+F02 declaration checks reject four non-nil initial values
+F02 failed global initialization preserves right-to-left assignment order
+F02 146 register prefixes, upvalues and direct returns OK
+F02 126 overlapping, padded and open result lists OK
+F02 96 open and wide calls and iterator result lists OK
+F02 144 direct table accesses, aliases and checked fallbacks OK
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/hooks.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/hooks-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/hooks.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/hooks-rs
+target/host/hooks-c >target/host/hooks-c.txt
+target/host/hooks-rs >target/host/hooks-rs.txt
+diff -u target/host/hooks-c.txt target/host/hooks-rs.txt
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/y_hooks.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/y-hooks-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/y_hooks.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/y-hooks-rs
+target/host/y-hooks-c >target/host/y-hooks-c.txt
+target/host/y-hooks-rs >target/host/y-hooks-rs.txt
+diff -u target/host/y-hooks-c.txt target/host/y-hooks-rs.txt
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/hook_inherit.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/inherit-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/hook_inherit.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/inherit-rs
+target/host/inherit-c >target/host/inherit-c.txt
+target/host/inherit-rs >target/host/inherit-rs.txt
+cmp target/host/inherit-c.txt target/host/inherit-rs.txt
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/warning.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/warning-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/warning.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/warning-rs
+target/host/warning-c --dump >target/host/warning-c.txt 2>&1
+target/host/warning-rs --dump >target/host/warning-rs.txt 2>&1
+diff -u target/host/warning-c.txt target/host/warning-rs.txt
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/debuglib.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/debuglib-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/debuglib.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/debuglib-rs
+target/host/debuglib-c >target/host/debuglib-c.txt
+target/host/debuglib-rs >target/host/debuglib-rs.txt
+diff -u target/host/debuglib-c.txt target/host/debuglib-rs.txt
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/lua/debug_options.lua >target/host/options-c.txt
+target/release/lua -E tests/lua/debug_options.lua >target/host/options-rs.txt
+cmp target/host/options-c.txt target/host/options-rs.txt
+mkdir -p target/host
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/auxmeta.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/auxmeta-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/auxmeta.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/auxmeta-rs
+target/host/auxmeta-c >target/host/auxmeta-c.txt 2>target/host/auxmeta-c.err
+target/host/auxmeta-rs >target/host/auxmeta-rs.txt 2>target/host/auxmeta-rs.err
+diff -u target/host/auxmeta-c.txt target/host/auxmeta-rs.txt
+diff -u target/host/auxmeta-c.err target/host/auxmeta-rs.err
+mkdir -p target/host
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/lua/meta_access.lua >target/host/access-c.txt
+target/release/lua -E tests/lua/meta_access.lua >target/host/access-rs.txt
+cmp target/host/access-c.txt target/host/access-rs.txt
+mkdir -p target/host
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/search_edges.lua >target/host/search-c.out
+target/release/lua -E tests/search_edges.lua >target/host/search-rs.out
+cmp target/host/search-c.out target/host/search-rs.out
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/package_search.lua >target/host/package-search-c.out
+target/release/lua -E tests/package_search.lua >target/host/package-search-rs.out
+cmp target/host/package-search-c.out target/host/package-search-rs.out
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/reader_handler.lua
+reader handlers OK
+target/release/lua -E tests/reader_handler.lua
+target/release/lua: tests/reader_handler.lua:5: assertion failed!
+stack traceback:
+	[C]: in global 'assert'
+	tests/reader_handler.lua:5: in main chunk
+	[C]: in ?
+make: *** [Makefile:639: check-runtime-edges] Error 1

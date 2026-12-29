@@ -1,0 +1,1 @@
+Before any timing from the local probe run, the C reference failed in tests/package_search.lua at line 31 when launched in an empty temporary working directory. The script explicitly searches for Makefile and tests/dispatch_edges.lua in the current directory. All four roles passed after launching from the isolated project root. Original fixture unchanged.

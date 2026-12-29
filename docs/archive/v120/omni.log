@@ -1,0 +1,32 @@
+    Blocking waiting for file lock on package cache
+   Compiling lua-gc v0.7.6 (/lab/state/v120/omni/crates/lua-gc)
+   Compiling cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling bitflags v2.11.1
+   Compiling cfg_aliases v0.1.1
+   Compiling rustix v1.1.4
+   Compiling nix v0.28.0
+   Compiling smallvec v1.15.1
+   Compiling linux-raw-sys v0.12.1
+   Compiling lua-types v0.7.6 (/lab/state/v120/omni/crates/lua-types)
+   Compiling nibble_vec v0.1.0
+   Compiling lua-vm v0.7.6 (/lab/state/v120/omni/crates/lua-vm)
+   Compiling endian-type v0.1.2
+   Compiling radix_trie v0.2.1
+   Compiling filetime v0.2.29
+   Compiling memchr v2.8.0
+   Compiling fd-lock v4.0.4
+   Compiling unicode-segmentation v1.13.2
+   Compiling lua-code v0.7.6 (/lab/state/v120/omni/crates/lua-code)
+   Compiling lua-lex v0.7.6 (/lab/state/v120/omni/crates/lua-lex)
+   Compiling unicode-width v0.1.14
+   Compiling log v0.4.29
+   Compiling utf8parse v0.2.2
+   Compiling home v0.5.12
+   Compiling lua-parse v0.7.6 (/lab/state/v120/omni/crates/lua-parse)
+   Compiling lua-stdlib v0.7.6 (/lab/state/v120/omni/crates/lua-stdlib)
+   Compiling rustyline v14.0.0
+   Compiling lua-rs-lfs v0.7.6 (/lab/state/v120/omni/crates/lua-rs-lfs)
+   Compiling libloading v0.9.0
+   Compiling omnilua-cli v0.7.6 (/lab/state/v120/omni/crates/lua-cli)
+    Finished `release` profile [optimized] target(s) in 1m 51s

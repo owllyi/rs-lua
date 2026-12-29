@@ -1,0 +1,99 @@
+finalizer-name 0|inner/upvalue/__gc/metamethod|after
+resume-hook 0|call/-/1/0;line/-/0/0;line/-/0/0;line/-/0/0;call/pcall/1/1;call/-/1/0;line/-/0/0;call/yield/1/1;return/yield/1/2;return/-/1/2;return/pcall/1/3;line/-/0/0;return/-/1/3;
+native-close-hook 0|plain;suspend;hookerror;
+base-transfer 0|sethook/4/0;setmetatable/1/1;rawset/1/1;rawget/2/1;next/2/2;next/2/1;pcall/3/2;xpcall/5/2;
+close-retry 0|45|4,4,2,2,2,2,2,2,4,5,5,2,2,2,2,2,2,5,5,2,2,2,2,5,6,6,2,2,2,2,2,2,6,7,7,2,2,2,2,7,2,2,2,2,7,
+unwind-frame 0|false|43
+uservalues 0|nil|true|true|kept|true|42|true|nil|nil|nil|nil|nil|nil|nil|true|nil|true
+bad-user 2|dbg:1: bad argument #1 to 'setuservalue' (userdata expected, got light userdata)
+missing-user 2|dbg:1: bad argument #2 to 'setuservalue' (value expected)
+bad-slot 2|dbg:1: bad argument #2 to 'getuservalue' (number has no integer representation)
+metatables 0|true|true|nil|nil|true|true
+getinfo 0|true|Lua|=dbg|dbg|1|4|2|2|2|true|local|f|0|0|false|0|true|true|true|true
+function 0|Lua|nil||-1|2|false|true|true|C|=[C]|1|0|true|true|nil|nil|nil|nil|nil
+locals 0|a|b|nil|nil|a|11|(vararg)|55|a|(vararg)|33|22|nil|nil|44|66
+c-frame 0|C|getinfo|field|true|-1|(C temporary)|0
+upvalues 0|a|11||77|false|true|nil|a||88|88|11|88|99
+trace 0|here
+stack traceback:
+	dbg:2: in function <dbg:1>
+	(...tail calls...)|55
+stack traceback:
+	[C]: in field 'traceback'
+	dbg:2: in function <dbg:1>
+	(...tail calls...)|true|false|stack traceback:|stack traceback:
+native-trace 0|true|hello
+stack traceback:
+	[C]: in global 'trace'
+	dbg:1: in method 'method'
+	dbg:2: in main chunk
+deep 0|true|deep
+stack traceback:
+	dbg:2: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	...	(skipping 19 levels)
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in upvalue 'recurse'
+	dbg:3: in local 'recurse'
+	dbg:4: in main chunk
+module 0|stack traceback:
+	dbg:1: in function 'sample.some'
+	(...tail calls...)
+global 0|stack traceback:
+	dbg:1: in function 'some'
+	(...tail calls...)
+prefixed-global 0|stack traceback:
+	dbg:1: in function 'inner.some'
+	(...tail calls...)
+foreign|cross
+stack traceback:
+	[C]: in global 'inspect'
+	dbg:2: in global 'worker'
+	dbg:4: in main chunk
+active-thread 0|Lua|worker|2|true|true|x|52|x|nil|stack traceback:
+	[C]: in global 'inspect'
+	dbg:2: in global 'worker'
+	dbg:4: in main chunk
+foreign-update 0|true|94
+external 0|external hook|cl|31
+hook-thread 0|true|crl|17|true|k|nil|nil|nil
+hook-events 0|30|30|true|crl|0|return/-/C/sethook/4/0/-1;line/9/main/-/0/0/9;call/-/Lua/g/1/1/7;line/7/Lua/g/0/0/7;tail call/-/Lua/-/1/2/6;line/6/Lua/-/0/0/6;return/-/Lua/-/4/2/6;line/10/main/-/0/0/10;call/-/C/gethook/1/1/-1;return/-/C/gethook/2/3/-1;line/11/main/-/0/0/11;call/-/C/sethook/1/1/-1;
+hook-slots 0|sethook/4/0;getinfo/2/1;getinfo/4/1;getinfo/5/1;getmetatable/2/1;setmetatable/1/1;getregistry/1/1;getlocal/4/1;getlocal/3/2;setlocal/3/1;getupvalue/3/2;setupvalue/3/1;upvalueid/3/1;gethook/1/3;traceback/1/1;
+hook-count 0|210|5|nil
+hook-error 2|marker
+recovery 0|7|nil
+bad-option 2|dbg:1: bad argument #2 to 'getinfo' (invalid option)
+bad-prefix 2|dbg:1: bad argument #2 to 'getinfo' (invalid option '>')
+bad-level 2|dbg:1: bad argument #2 to 'getlocal' (level out of range)
+bad-type 2|dbg:1: bad argument #1 to 'getinfo' (number expected, got Node)
+bad-self 2|dbg:1: calling 'getinfo' on bad self (number expected, got table)
+bad-fraction 2|dbg:1: bad argument #2 to 'getlocal' (number has no integer representation)
+bad-index 2|dbg:1: bad argument #2 to 'upvaluejoin' (invalid upvalue index)
+bad-closure 2|dbg:1: bad argument #1 to 'upvaluejoin' (Lua function expected)
+bad-hook 2|dbg:1: bad argument #1 to 'sethook' (function expected, got number)
+missing 2|dbg:1: bad argument #3 to 'setlocal' (value expected)
+bad-meta 2|dbg:1: bad argument #2 to 'setmetatable' (nil or table expected, got boolean)
+attach 0
+suspended 0|f|Lua|3|true|a|8|a|5-;6-;2-;3-;|stack traceback:
+	[C]: in global 'pause'
+	thread:3: in local 'f'
+	thread:6: in main chunk
+resumed 0|5-;6-;2-;3-;4-;|nil|stack traceback:
+forbid-yield 0
+blocked|attempt to yield across a C-call boundary
+debuglib: allocation failure, recovery, teardown OK

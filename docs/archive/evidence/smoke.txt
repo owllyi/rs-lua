@@ -1,0 +1,13 @@
+Lua 5.5.1  Copyright (C) 1994-2026 Lua.org, PUC-Rio
+Lua 5.5.1  Copyright (C) 1994-2026 Lua.org, PUC-Rio
+rs-lua direct => 42
+rs-lua luac -> rs-lua lua => 42
+official luac -> rs-lua lua => 42
+rs-lua luac -> official lua => 42
+Cargo.lock: OK
+a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe  target/release/lua
+d8b5c25b44edbf80d26745b3052bcae9c1145cd717a5fc81a655b6dd682b7dd9  target/release/luac
+10c838b8e8b6e0538e0bcafa28911ad682cb903ae24f1d326dbf80a1d5b465bc  target/release/librs_lua.a
+6cea113d984dc8e8ac178db18a461b7a2abc1c4894eb3f202c2cf466bffec281  target/handoff-example.lua
+216036c87d0c24698ddb4c89def1e6a61292059466b10cfb9a66e9b072811da1  target/handoff-example.luac
+216036c87d0c24698ddb4c89def1e6a61292059466b10cfb9a66e9b072811da1  target/handoff-official.luac

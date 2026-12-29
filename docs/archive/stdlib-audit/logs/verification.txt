@@ -1,0 +1,25 @@
+/lab/state/deps/lua-5.5.1/src/lua: OK
+/lab/rs-lua/target/release/lua: OK
+bin/lua-static: OK
+bin/lua-switch: OK
+bin/lua-off: OK
+bin/lua-all: OK
+bin/lua-local: OK
+bin/lua-iter: OK
+bin/lua-switch: OK
+official harness main 29
+official harness switch 29
+official harness static 29
+official harness local 29
+official harness iter 29
+hosts 75 matched
+lua-checks 96 matched
+local checks 24 matched
+exports 127 + 7 matched
+differential 16692 8e70071be3609453ee1e23aed328cedc71716ffadbc6254304d53636833ed128
+suite 36 cases 4320 timings
+recheck 13 cases 3120 timings
+confirm 24 cases 3840 timings
+micro 82 cases 5984 timings
+local 12 cases 1440 timings
+Total 18704 timings. All grids and checksums match.

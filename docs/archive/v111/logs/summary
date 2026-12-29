@@ -1,0 +1,20 @@
+one
+key core:+1.93 extended:+1.73 template:-3.10 middleclass:+1.25 orders:+10.98 matrix:+4.37 key_target:-4.84 pool:+3.06 combat:-4.73 objects:-12.23
+call core:+0.27 extended:+0.02 template:-8.28 middleclass:+0.80 orders:+3.06 matrix:-5.33 call_target:-2.30 routing:-1.40 objects:-7.87 closure:-2.92 ast:+3.33
+meta core:+2.67 extended:+2.45 template:-2.95 middleclass:-0.93 orders:+7.78 matrix:+3.13 meta_target:-3.83 objects:-6.65 middleclass:-0.93
+mem core:+3.23 extended:+2.98 template:+9.26 middleclass:-11.59 orders:+13.46 matrix:+10.30 mem_target:-2.97 combat:-3.02 churn:-2.92
+repeat core:+0.13 extended:-0.04 template:+5.13 middleclass:+0.81 orders:-0.69 matrix:-4.58
+key target repeat -5.7
+call target repeat -2.61
+meta target repeat -2.55
+mem target repeat 4.42
+two
+key core:-0.37 extended:-0.26 template:-0.10 middleclass:+4.52 orders:+25.19 matrix:+13.70 key_target:-1.15 pool:-6.50 combat:-0.11 objects:+3.40
+call core:-1.00 extended:-1.07 template:+4.04 middleclass:+3.37 orders:+5.02 matrix:-1.45 call_target:-1.38 routing:+5.16 objects:+5.38 closure:-12.38 ast:-2.57
+meta core:+1.52 extended:+1.51 template:+10.80 middleclass:+9.57 orders:+20.72 matrix:+3.75 meta_target:+2.83 objects:-3.49 middleclass:+9.57
+mem core:+2.81 extended:+2.82 template:+28.63 middleclass:+1.24 orders:+15.52 matrix:+12.82 mem_target:-0.97 combat:+3.01 churn:-4.80
+repeat core:-0.43 extended:-0.42 template:+3.37 middleclass:-0.99 orders:+4.56 matrix:+7.97
+key target repeat -2.28
+call target repeat 0.05
+meta target repeat 0.42
+mem target repeat -0.81

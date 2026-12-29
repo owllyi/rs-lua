@@ -1,0 +1,6 @@
+#!/bin/bash
+set -e
+/usr/bin/cc "$@"
+for layout in anchor;do
+ /usr/bin/cc "$@" -Wl,-T,"$D/$layout.ld" -o "$D/bin/$role-$layout"
+done

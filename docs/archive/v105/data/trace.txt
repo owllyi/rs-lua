@@ -1,0 +1,20 @@
+base motion	0	0	1
+combat	4128	0	0
+path	4815	0	0
+hot	0	6	0
+
+ia motion	0	0	1
+combat	4128	0	0
+path	4815	0	0
+hot	0	6	0
+
+switch-std motion	0	0	1
+combat	4128	0	0
+path	4815	0	0
+hot	0	6	0
+
+switch-move motion	0	0	1
+combat	4128	0	0
+path	4815	0	0
+hot	0	6	0
+

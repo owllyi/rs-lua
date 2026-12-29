@@ -1,0 +1,30 @@
+fixtures/inventory.lua checked
+fixtures/edge.lua checked
+tests/library_calls.lua checked
+tests/type_calls.lua checked
+tests/stdlib_formats.lua checked
+tests/stdlib_records.lua checked
+tests/os_format.lua checked
+tests/os_diagnostics.lua checked
+tests/package_search.lua checked
+tests/pattern_sets.lua checked
+tests/string_buffers.lua checked
+tests/scan_compare.lua checked
+tests/byte_ranges.lua checked
+tests/table_borders.lua checked
+tests/table_reserve.lua checked
+tests/vm_iteration.lua checked
+tests/vm_string_boundaries.lua checked
+tests/vm_reentry.lua checked
+tests/vm_nested_debug.lua checked
+tests/numeric_calls.lua checked
+tests/resume_arity.lua checked
+tests/call_switch.lua checked
+tests/lua/debug_options.lua checked
+tests/lua/debug_frames.lua checked
+tests/lua/hook_lookup.lua C FAIL 1 b"/lab/state/deps/lua-5.5.1/src/lua: tests/lua/hook_lookup.lua:29: attempt to call a nil value (upvalue 'call')\nstack traceback:\n\ttests/lua/hook_lookup.lua:29: in upvalue 'append'\n\ttests/lua/hook_lookup.lua:34: in hook '?'\n\t[C]: in local 'call'\n\ttests/lua/hook_lookup.lua:62: in main chunk\n\t[C]: in ?\n" b'' b''
+tests/lua/hook_lookup.lua main FAIL 1 b"/lab/rs-lua/target/release/lua: tests/lua/hook_lookup.lua:29: attempt to call a nil value (upvalue 'call')\nstack traceback:\n\ttests/lua/hook_lookup.lua:29: in upvalue 'append'\n\ttests/lua/hook_lookup.lua:34: in hook '?'\n\t[C]: in local 'call'\n\ttests/lua/hook_lookup.lua:62: in main chunk\n\t[C]: in ?\n" b'' b''
+tests/lua/hook_lookup.lua switch FAIL 1 b"/lab/state/stdlib-audit/bin/lua-switch: tests/lua/hook_lookup.lua:29: attempt to call a nil value (upvalue 'call')\nstack traceback:\n\ttests/lua/hook_lookup.lua:29: in upvalue 'append'\n\ttests/lua/hook_lookup.lua:34: in hook '?'\n\t[C]: in local 'call'\n\ttests/lua/hook_lookup.lua:62: in main chunk\n\t[C]: in ?\n" b'' b''
+tests/lua/hook_lookup.lua static FAIL 1 b"/lab/state/stdlib-audit/bin/lua-static: tests/lua/hook_lookup.lua:29: attempt to call a nil value (upvalue 'call')\nstack traceback:\n\ttests/lua/hook_lookup.lua:29: in upvalue 'append'\n\ttests/lua/hook_lookup.lua:34: in hook '?'\n\t[C]: in local 'call'\n\ttests/lua/hook_lookup.lua:62: in main chunk\n\t[C]: in ?\n" b'' b''
+tests/lua/hook_lookup.lua checked
+failures 4

@@ -1,0 +1,38 @@
+{
+  "runner": "c47376ede0157b9d89ebd6f8958609fd04484b4790a93a4af0d02664fb1572c9",
+  "hosts": {
+    "C": "4585f069a766733b7f2f07e629bc81b6afb640f2499e11e240ecf07bdddaae27",
+    "main": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "repeat": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "off": "a1913706634c3eb25f14477ba55124670c34b392ed4b15d82b3d948596dec117",
+    "on": "8babb431b04f2bb4c320275e4db0bc6f998a8949edefb315c2ef0f131e9d7e50",
+    "static": "c81f99aa32f353b961d0991dc4d3c5e8ea2d9871a0c99b285036402e80366435"
+  },
+  "cpus": [
+    "2",
+    "3"
+  ],
+  "rounds": 20,
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source": "d597ff0df9e5a7086e853fac84cb9128c3d839863a184a7071664bd22680aa84",
+  "fixtures": {
+    "semver": "aa3bcf29c89fa23bfc33a79d3df4e094d6935cd1164a8cd44c0bf804150c3bb8",
+    "base64": "ad6975e7866822a5b30654d09c8033867c6d83d5c0d4bb136d52b98e330ef4e4"
+  },
+  "cases": {
+    "combat": "game",
+    "spatial": "game",
+    "path": "ai",
+    "behavior": "ai",
+    "ast": "language",
+    "compile": "language",
+    "packet": "network",
+    "churn": "memory",
+    "template": "text",
+    "motion": "numeric",
+    "events": "async_jobs",
+    "semver": "libraries",
+    "base64": "libraries"
+  },
+  "target_ms": 50.0
+}

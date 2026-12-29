@@ -1,0 +1,15 @@
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 177e53a..7305831 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -877,8 +877,8 @@ pub(super) unsafe extern "C" fn rs_base_open(l: *mut lua_State) -> c_int {
+ // Only synchronous bodies. pairs itself can suspend via __pairs.
+ #[cfg(all(feature = "rust-api", feature = "c-api"))]
+ pub(super) const BODIES: &[super::builtin::Entry] = &[
+-    (IPairsAux, |l| unsafe { evaluate(l, Op::IPairsAux) }),
+-    (Next, |l| unsafe { evaluate(l, Op::Next) }),
++    (IPairsAux, |l| unsafe { ipairsaux(l) }),
++    (Next, |l| unsafe { next(&mut *l) }),
+     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+     (Type, |l| unsafe { evaluate(l, Op::Type) }),
+     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),

@@ -1,0 +1,180 @@
+From 17998d22387d5d2a78cd1b984eb6593f287065a7 Mon Sep 17 00:00:00 2001
+From: rs-lua <archive@example.invalid>
+Date: Mon, 28 Dec 2026 17:39:21 +0000
+Subject: [PATCH] V11.4: add opt-in balanced suite order and measure layout
+ sensitivity
+
+---
+ benchmarks/lua-suite/README.md     |  2 ++
+ benchmarks/lua-suite/run.py        | 38 +++++++++++++++++++++++++++---
+ benchmarks/lua-suite/test_order.py | 32 +++++++++++++++++++++++++
+ docs/v11/STABILITY.md              | 26 ++++++++++++++++++++
+ 4 files changed, 95 insertions(+), 3 deletions(-)
+ create mode 100644 benchmarks/lua-suite/test_order.py
+ create mode 100644 docs/v11/STABILITY.md
+
+diff --git a/benchmarks/lua-suite/README.md b/benchmarks/lua-suite/README.md
+index 64a2db3..9f77355 100644
+--- a/benchmarks/lua-suite/README.md
++++ b/benchmarks/lua-suite/README.md
+@@ -13,6 +13,8 @@ python3 report.py trial > trial/summary.csv
+ 
+ 可加 repeat=/opt/test/lua 作为同程序噪声对照。默认两批各 10 轮，自动调度。Linux 可加 --cpus 2,3 固定批次核心，须在进程允许的集合内。长测可加 --rounds 30 --ms 50。跨平台复测须记录系统、编译参数和 CPU 型号，分别汇报。不要同时运行编译或其他基准。
+ 
++可选 --balanced 在每个用例、每个 CPU 批次内平衡运行位置和相邻程序的先后顺序。N 个程序角色（含重复对照）需要完整区组，偶数 N 用 N 的倍数轮，奇数 N 用 2N 的倍数轮。例如四个角色可以用 --balanced --rounds 12 --seed 6501。--seed 控制套件顺序，不固定解释器内部哈希种子。默认保持随机排列。time.csv 的行序记录实际执行顺序，meta.json 保存种子与是否平衡。平衡顺序不能消除系统噪声，仍应核对相同程序间的偏差。
++
+ ## 场景
+ 
+ |分类|两个独立工作单元|
+diff --git a/benchmarks/lua-suite/run.py b/benchmarks/lua-suite/run.py
+index f298f2d..4aeebf3 100644
+--- a/benchmarks/lua-suite/run.py
++++ b/benchmarks/lua-suite/run.py
+@@ -30,6 +30,24 @@ def invoke(exe, case, reps, lib=None):
+     warm,value,sec=p.stdout.split()
+     return (warm,value),float(sec)*1000,p.stderr
+ 
++def balanced_orders(hosts, rounds, rng):
++    """Randomized Williams squares. Odd sizes need reversed rows as well."""
++    n = len(hosts)
++    block = n if n % 2 == 0 else 2*n
++    if n < 2 or rounds % block:
++        raise ValueError(f"balanced order requires a multiple of {block} rounds")
++    offsets = [0] + [(i+1)//2 if i%2 else -(i//2) for i in range(1,n)]
++    schedule = []
++    for _ in range(rounds//block):
++        labels = rng.sample(list(hosts), n)
++        rows = [[labels[(start+i) % n] for i in offsets] for start in range(n)]
++        if n % 2:
++            rows += [row[::-1] for row in rows]
++        rng.shuffle(rows)
++        schedule.extend(rows)
++    return schedule
++
++
+ def main():
+     ap=argparse.ArgumentParser(description=__doc__)
+     ap.add_argument("out",type=Path)
+@@ -40,6 +58,9 @@ def main():
+     ap.add_argument("--cpus",default="auto,auto")
+     ap.add_argument("--rounds",type=int,default=10)
+     ap.add_argument("--ms",type=float,default=12)
++    ap.add_argument("--balanced", action="store_true",
++                    help="balance host position and predecessor per case and CPU")
++    ap.add_argument("--seed", type=int, default=6501)
+     args=ap.parse_args()
+     hosts={k:Path(v).resolve(strict=True) for k,v in (x.split("=",1) for x in args.hosts)}
+     if len(hosts)!=len(args.hosts) or len(hosts)<2 or args.rounds<1 or not (0<args.ms<10000):
+@@ -54,9 +75,14 @@ def main():
+             libs[name]=lib.resolve()
+         groups["libraries"]=" ".join(libs)
+     cases={c:g for g,s in groups.items() for c in s.split()}
++    if args.balanced:
++        try:
++            balanced_orders(hosts, args.rounds, random.Random(args.seed))
++        except ValueError as error:
++            ap.error(str(error))
+     args.out.mkdir(parents=True,exist_ok=False)
+     cpus=args.cpus.split(",")
+-    meta=dict(runner=digest(Path(__file__)),hosts={k:digest(v) for k,v in hosts.items()},cpus=cpus,rounds=args.rounds,
++    meta=dict(balanced=args.balanced,seed=args.seed,runner=digest(Path(__file__)),hosts={k:digest(v) for k,v in hosts.items()},cpus=cpus,rounds=args.rounds,
+               platform=platform.platform(),source=hashlib.sha256(SOURCE.encode()).hexdigest(),
+               fixtures={k:digest(v) for k,v in libs.items()},cases=cases,target_ms=args.ms)
+     (args.out/"meta.json").write_text(json.dumps(meta,indent=2)+"\n")
+@@ -67,7 +93,10 @@ def main():
+         w.writerow("batch round case host reps warm checksum ms".split())
+         for batch,cpu in enumerate(cpus):
+             if cpu!="auto": os.sched_setaffinity(0,{int(cpu)})
+-            rng=random.Random(6501+batch)
++            rng=random.Random(args.seed+batch)
++            order_rng=random.Random(f"order/{args.seed}/{batch}")
++            schedules = {c: balanced_orders(hosts, args.rounds, order_rng)
++                         for c in cases} if args.balanced else {}
+             for n in range(args.rounds):
+                 for case in rng.sample(list(cases),len(cases)):
+                     lib=libs.get(case)
+@@ -76,7 +105,10 @@ def main():
+                         if err: raise RuntimeError(err)
+                         counts[case]=max(1,min(10000,round(args.ms*8/max(ms,0.01))))
+                     reps=counts[case]
+-                    for h in rng.sample(list(hosts),len(hosts)):
++                    order = rng.sample(list(hosts),len(hosts))
++                    if args.balanced:
++                        order = schedules[case][n]
++                    for h in order:
+                         check,ms,err=invoke(hosts[h],case,reps,lib)
+                         if err or ms<=0 or expected.setdefault(case,check)!=check:
+                             raise RuntimeError((case,h,err,check,expected.get(case)))
+diff --git a/benchmarks/lua-suite/test_order.py b/benchmarks/lua-suite/test_order.py
+new file mode 100644
+index 0000000..a48bae8
+--- /dev/null
++++ b/benchmarks/lua-suite/test_order.py
+@@ -0,0 +1,32 @@
++"""Verify position and directed adjacency balance for every complete block."""
++import random
++import unittest
++from collections import Counter
++from itertools import permutations
++
++from run import balanced_orders
++
++
++class ScheduleTests(unittest.TestCase):
++    def test_balanced_blocks(self):
++        for n in range(2, 10):
++            hosts = list(range(n))
++            copies = 1 + n % 2
++            block = copies * n
++            rows = balanced_orders(hosts, block * 2, random.Random(17))
++            self.assertEqual(len(rows), block * 2)
++            for part in (rows[:block], rows[block:]):
++                for row in part:
++                    self.assertCountEqual(row, hosts)
++                for column in zip(*part):
++                    self.assertCountEqual(column, hosts * copies)
++                pairs = Counter(pair for row in part for pair in zip(row, row[1:]))
++                self.assertEqual(pairs, Counter(list(permutations(hosts, 2)) * copies))
++
++    def test_incomplete_block(self):
++        with self.assertRaises(ValueError):
++            balanced_orders(["a", "b", "c"], 3, random.Random(1))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/docs/v11/STABILITY.md b/docs/v11/STABILITY.md
+new file mode 100644
+index 0000000..b0e5df4
+--- /dev/null
++++ b/docs/v11/STABILITY.md
+@@ -0,0 +1,26 @@
++# V11.4 测量稳定性与链接布局
++
++基于 12ca63c，Rust 1.100.1，Linux x86-64，普通 Full Release，无 JIT 和 PGO。没有修改 VM。链接器包装脚本把同一组目标文件交给 LLD，生成默认程序和两种 .text.* 输入节重排，固定种子 17、83。默认程序与 V11.0 基线整文件 SHA256 一致。luaV_execute 长度均为 0x68cf，三者相对地址依次为 0xbeab0、0xff970、0xff540。整个程序的函数顺序和填充都可能变化，不能将差异归因于某个地址、缓存或预测器。重排仅供敏感性分析。
++
++## 实验设计
++
++随机 1、平衡 1、平衡 2、随机 2。各次 36 项、两核各 4 轮，目标 14 ms，合计 4608 次。前两次按 CPU 2、3 和种子 6501，后两次反向并改为 7701。同种子两次的用例顺序相同，分别校准重复次数。四角色为默认程序两份及两种布局。平衡运行按每个用例、每个 CPU 分别使用随机化 Williams 方阵。核对真实行序，各位置每个角色一次，组内不同角色的有向相邻对各一次。默认随机模式不变。
++
++每项取同轮对数耗时比中位数再还原。两份相同程序直接相除，布局版对照同轮双基线几何平均。组内等权几何平均，负值表示耗时减少。噪声指标取 36 项重复基线偏差绝对值的中位数和第 90 百分位。仅两次配对，结果用于选择下一轮方法，不能保证跨主机重现。
++
++## 结果和决策
++
++| 重复基线 | 核心差异 | 单项绝对偏差中位数 | P90 |
++|---|---:|---:|---:|
++| 随机 1 | +1.39% | 5.85% | 16.16% |
++| 平衡 1 | +1.58% | 4.53% | 7.74% |
++| 随机 2 | +0.97% | 4.65% | 10.04% |
++| 平衡 2 | −0.23% | 4.06% | 9.38% |
++| 随机合并 | +0.57% | 3.24% | 7.62% |
++| 平衡合并 | +0.64% | 2.87% | 5.24% |
++
++两次配对的单项偏差均缩小，核心差异未稳定缩小。四次合并，重复程序 middleclass 差 −7.02%，template 差 +3.85%。平衡合并时这两项分别为 −3.86%、+3.77%。小幅业务差异仍需独立复测。
++
++布局 17 的核心在随机合并为 −2.50%，平衡合并为 +0.05%，未复现收益。布局 83 的核心四次均变慢，合并 +0.67%，压力 +4.04%，orders 四次分别 +14.54%、+10.73%、+3.19%、+4.60%。orders 的重复对照在个别批次偏差也很大，不能据此解释先前候选的全部回退。
++
++保留可选平衡顺序，默认不变。后续候选应与自身对应布局的基线配对，首先复核短键版本的 combat 和 orders，观察候选效应是否随布局反转。无生产布局更改。
+-- 
+2.56.1
+

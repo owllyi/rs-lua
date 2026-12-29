@@ -1,0 +1,11 @@
+_G	24	assert,collectgarbage,dofile,error,getmetatable,ipairs,load,loadfile,next,pairs,pcall,print,rawequal,rawget,rawlen,rawset,require,select,setmetatable,tonumber,tostring,type,warn,xpcall
+package	2	loadlib,searchpath
+coroutine	8	close,create,isyieldable,resume,running,status,wrap,yield
+debug	16	debug,gethook,getinfo,getlocal,getmetatable,getregistry,getupvalue,getuservalue,sethook,setlocal,setmetatable,setupvalue,setuservalue,traceback,upvalueid,upvaluejoin
+io	11	close,flush,input,lines,open,output,popen,read,tmpfile,type,write
+os	11	clock,date,difftime,execute,exit,getenv,remove,rename,setlocale,time,tmpname
+math	25	abs,acos,asin,atan,ceil,cos,deg,exp,floor,fmod,frexp,ldexp,log,max,min,modf,rad,random,randomseed,sin,sqrt,tan,tointeger,type,ult
+string	17	byte,char,dump,find,format,gmatch,gsub,len,lower,match,pack,packsize,rep,reverse,sub,unpack,upper
+table	8	concat,create,insert,move,pack,remove,sort,unpack
+utf8	5	char,codepoint,codes,len,offset
+file	7	close,flush,lines,read,seek,setvbuf,write

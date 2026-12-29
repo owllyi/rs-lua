@@ -1,0 +1,17 @@
+   bf0cb:	83 fb 02             	cmp    $0x2,%ebx
+   bf0ce:	0f 85 12 1d 00 00    	jne    c0de6 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x1f96>
+   bf0d4:	83 f8 02             	cmp    $0x2,%eax
+   bf0d7:	0f 85 09 1d 00 00    	jne    c0de6 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x1f96>
+   bf0dd:	45 84 c9             	test   %r9b,%r9b
+   bf0e0:	0f 85 00 1d 00 00    	jne    c0de6 <rs_lua::core::lvm::runtime::execute::luaV_execute+0x1f96>
+   bf0e6:	45 31 c9             	xor    %r9d,%r9d
+   bf0e9:	41 80 7b 08 16       	cmpb   $0x16,0x8(%r11)
+   bf0ee:	0f 85 f6 1c 00 00    	jne    c0dea <rs_lua::core::lvm::runtime::execute::luaV_execute+0x1f9a>
+   bf0f4:	48 89 2c 24          	mov    %rbp,(%rsp)
+   bf0f8:	4c 89 fd             	mov    %r15,%rbp
+   bf0fb:	4c 89 ef             	mov    %r13,%rdi
+   bf0fe:	4d 89 c5             	mov    %r8,%r13
+   bf101:	49 89 ff             	mov    %rdi,%r15
+   bf104:	4d 89 dc             	mov    %r11,%r12
+   bf107:	4c 89 de             	mov    %r11,%rsi
+   bf10a:	e8 81 b8 fd ff       	call   9a990 <rs_lua::core::lresume::leaf>

@@ -1,0 +1,75 @@
+bin/a-line
+0000000000040d80 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000040d80 040d80 0068cf 00  AX  0   0 16
+bin/a-orig
+00000000000beab0 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/a-page
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+bin/a-split
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+  [16] .vmhot            PROGBITS        0000000000047900 047900 007092 00  AX  0   0 16
+  [18] .vmcold           PROGBITS        00000000000eb000 0eb000 021b2d 00  AX  0   0 16
+bin/ad-line
+0000000000040d80 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000040d80 040d80 0068cf 00  AX  0   0 16
+bin/ad-orig
+00000000000bf000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/ad-page
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+bin/ad-split
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+  [16] .vmhot            PROGBITS        0000000000047900 047900 007092 00  AX  0   0 16
+  [18] .vmcold           PROGBITS        00000000000ec000 0ec000 021b2d 00  AX  0   0 16
+bin/base-line
+0000000000040d80 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000040d80 040d80 0068cf 00  AX  0   0 16
+bin/base-orig
+00000000000be9f0 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/base-page
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+bin/base-split
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+  [16] .vmhot            PROGBITS        0000000000047900 047900 007092 00  AX  0   0 16
+  [18] .vmcold           PROGBITS        00000000000eb000 0eb000 021b2d 00  AX  0   0 16
+bin/d-line
+0000000000040d80 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000040d80 040d80 0068cf 00  AX  0   0 16
+bin/d-orig
+00000000000bef40 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/d-page
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+bin/d-split
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+  [16] .vmhot            PROGBITS        0000000000047900 047900 007092 00  AX  0   0 16
+  [18] .vmcold           PROGBITS        00000000000ec000 0ec000 021b2d 00  AX  0   0 16
+bin/ia-line
+0000000000040e00 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000040e00 040e00 0068cf 00  AX  0   0 16
+bin/ia-orig
+00000000000bec40 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/ia-page
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+bin/ia-split
+0000000000041000 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+  [15] .vmloop           PROGBITS        0000000000041000 041000 0068cf 00  AX  0   0 16
+  [16] .vmhot            PROGBITS        0000000000047900 047900 007092 00  AX  0   0 16
+  [18] .vmcold           PROGBITS        00000000000eb000 0eb000 021b2d 00  AX  0   0 16
+bin/a-anchor
+00000000000419f0 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/ad-anchor
+00000000000419f0 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/base-anchor
+00000000000419f0 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/d-anchor
+00000000000419f0 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute
+bin/ia-anchor
+00000000000419f0 00000000000068cf t _RNvNtNtNtNtCs1zwOxCCF5UF_6rs_lua4core3lvm7runtime7execute12luaV_execute

@@ -1,0 +1,7 @@
+Lua 5.5.1  Copyright (C) 1994-2026 Lua.org, PUC-Rio
+Lua 5.5.1  Copyright (C) 1994-2026 Lua.org, PUC-Rio
+4585f069a766733b7f2f07e629bc81b6afb640f2499e11e240ecf07bdddaae27  /lab/state/deps/lua-5.5.1/src/lua
+9a163c958bdfe2de62dcd677ddb33c2b0d4e182b67a3f9822c597158224783cb  /lab/state/deps/lua-5.5.1/src/luac
+2db1f5909faa11cca60d4b39ae46ed7079667f16b891c2292b29a04fb0d7adb4  /lab/state/deps/lua-5.5.1/src/liblua.a
+f1b8b8075a71e7abc40260f6b9112e8d2a1057772f26374df4bc800d10296309  /lab/state/deps/lua-5.5.1-tests/all.lua
+Official Lua archive members (32)

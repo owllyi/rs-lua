@@ -1,0 +1,91 @@
+diff --git a/src/core/ldo.rs b/src/core/ldo.rs
+index 8cc145f..b77150d 100644
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -307,6 +307,41 @@ pub(super) unsafe fn prepare_tailcall(
+     unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
+ }
+ 
++// The caller has already saved the PC, checked depth, reserved the
++// stack and acquired the successor. Only rooted non-allocating hits qualify.
++#[cfg(all(feature = "rust-api", feature = "c-api"))]
++#[inline(never)]
++unsafe fn try_leaf(l: *mut lua_State, func: StkId) -> bool {
++    unsafe {
++        let caller = (*l).ci;
++        if (*l).top.ptr.offset_from(func) != 1 + 1
++            || (*l).hookmask != 0
++            || !(*caller).is_lua()
++            || (*caller).state.lua.trap != 0
++            || (*func).get().tt != crate::ffi::lua::LUA_VLCF
++            || !can_replace(l, func)
++        {
++            return false;
++        }
++        let Some(cl) = (*(*caller).func.ptr).get().lua_closure() else {
++            return false;
++        };
++        if (*(*cl).prototype).publication.events() != 0 {
++            return false;
++        }
++        if (*l).gc_due() {
++            return false;
++        }
++        let name = crate::core::lapi::type_name(((*func.add(1)).get().tt & 15).into()).to_bytes();
++        let Some(v) = (*l).type_hit(name) else {
++            return false;
++        };
++        (*func).set(v);
++        (*l).top.ptr = func.add(1);
++        true
++    }
++}
++
+ // Reentry and argument expansion must not leave a stack pointer live in
+ // the caller. A retry starts from the expanded slot, retaining call status.
+ enum Resolution {
+@@ -322,6 +357,16 @@ unsafe fn resolve_other(l: *mut lua_State, func: StkId, status: &mut u32) -> VmR
+             let index = slot.offset_from_unsigned((*l).stack.ptr);
+             let ci = successor(l)?;
+             let slot = (*l).stack.ptr.add(index);
++            #[cfg(all(feature = "rust-api", feature = "c-api"))]
++            if *status == 1 + 1
++                && std::ptr::fn_addr_eq(
++                    callback,
++                    crate::libs::lbaselib::Type as crate::ffi::lua::lua_CFunction,
++                )
++                && try_leaf(l, slot)
++            {
++                return Ok(Resolution::Returned(1));
++            }
+             return lresume::invoke(l, ci, slot, callback, *status).map(Resolution::Returned);
+         }
+         expand_call(l, func, status).map(Resolution::Retry)
+diff --git a/src/core/lstring.rs b/src/core/lstring.rs
+index e3d445d..ca8b6d7 100644
+--- a/src/core/lstring.rs
++++ b/src/core/lstring.rs
+@@ -458,6 +458,10 @@ impl lua_State {
+     fn strings(&mut self) -> &mut StringTable {
+         unsafe { &mut (*self.global).strings }
+     }
++    #[cfg(all(feature="rust-api",feature="c-api"))]
++ pub(crate) fn type_hit(&mut self, bytes:&[u8])->Option<TValue>{
++ self.lookup_short(luaS_hash(bytes,self.seed()),bytes)
++ }
+     fn lookup_short(&mut self, hash: u32, bytes: &[u8]) -> Option<TValue> {
+         let found = self.strings().find(hash, bytes);
+         #[cfg(feature = "vm-profile")]
+diff --git a/src/core/lvm/validate.rs b/src/core/lvm/validate.rs
+index 85292c7..34b3147 100644
+--- a/src/core/lvm/validate.rs
++++ b/src/core/lvm/validate.rs
+@@ -25,7 +25,7 @@ enum Fetch {
+ pub(super) const CHECKED: u8 = Fetch::Checked as u8;
+ 
+ impl Publication {
+-    pub(super) fn events(&self) -> u8 {
++    pub(in crate::core) fn events(&self) -> u8 {
+         self.0.get() as u8
+     }
+ 

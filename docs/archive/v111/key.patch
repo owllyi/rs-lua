@@ -1,0 +1,20 @@
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index 6d7a1e6..9fce018 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -776,7 +776,14 @@ impl Table {
+             count_vm!(WriteHashProbe);
+             let node = self.node(pos);
+             if node.live() {
+-                if node.key().raw_equal(key) {
++                let stored = node.key();
++                let same = if key.tt == (LUA_VSHRSTR | 64) && stored.tt == key.tt {
++                    // Interned short strings have unique identity within a state.
++                    stored.gc_object() == key.gc_object()
++                } else {
++                    stored.raw_equal(key)
++                };
++                if same {
+                     return WriteSlot::Occupied(pos);
+                 }
+             } else if let Some(old) = node.pending_key()

@@ -1,0 +1,13 @@
+diff --git a/src/core/ltm.rs b/src/core/ltm.rs
+index fd8ee4b..78762e0 100644
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -206,7 +206,7 @@ pub(super) unsafe fn luaV_finishget(
+                 }
+             }
+             obj = tm;
+-            match luaV_fastget(obj, key) {
++            match field(obj, key) {
+                 Ok(v) => return Ok(v),
+                 Err(next) => miss = next,
+             }

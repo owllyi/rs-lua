@@ -1,0 +1,3 @@
+fixtures/local.lua matches 1 b'OK\t25831\n'
+fixtures/diff.lua matches 16692 b'string.sub\t1\ttrue\ts\nstr'
+fixtures/edge.lua matches 3 b'incremental\t1408\t960\nge'

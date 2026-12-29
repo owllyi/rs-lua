@@ -1,0 +1,3 @@
+lua-5.5.1.tar.gz: OK
+lua-5.5.1-tests.tar.gz: OK
+./rustup-init: OK

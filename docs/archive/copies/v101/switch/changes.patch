@@ -1,0 +1,30 @@
+diff --git a/src/libs/builtin.rs b/src/libs/builtin.rs
+index 9602da7..4604a87 100644
+--- a/src/libs/builtin.rs
++++ b/src/libs/builtin.rs
+@@ -32,7 +32,7 @@ pub(crate) fn resolve(f: lua_CFunction) -> Option<Body> {
+             .chain(&utf8)
+             .chain(lstrlib::BODIES)
+             .chain(&table)
+-            .chain(lbaselib::BODIES);
++            .chain(&lbaselib::BODIES[..match std::env::var("ROUTES").as_deref(){Ok("off")=>5, Ok("hot")=>7, _=>13}]);
+         let mut rows = [None; SIZE];
+         for &entry in entries {
+             let mut i = index(entry.0);
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 599da41..2bcd4d3 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -882,4 +882,12 @@ pub(super) const BODIES: &[super::builtin::Entry] = &[
+     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+     (Type, |l| unsafe { evaluate(l, Op::Type) }),
+     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
++    (ToNumber, |l| unsafe { evaluate(l, Op::ToNumber) }),
++    (SetMetatable, |l| unsafe { evaluate(l, Op::SetMetatable) }),
++    (GetMetatable, |l| unsafe { evaluate(l, Op::GetMetatable) }),
++    (RawGet, |l| unsafe { evaluate(l, Op::RawGet) }),
++    (RawSet, |l| unsafe { evaluate(l, Op::RawSet) }),
++    (RawEqual, |l| unsafe { evaluate(l, Op::RawEqual) }),
++    (RawLen, |l| unsafe { evaluate(l, Op::RawLen) }),
++    (Select, |l| unsafe { evaluate(l, Op::Select) }),
+ ];

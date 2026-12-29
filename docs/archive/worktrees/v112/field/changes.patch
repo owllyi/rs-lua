@@ -1,0 +1,105 @@
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index 6d7a1e6..4c0a28a 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -571,9 +571,14 @@ impl Table {
+     // ltable.c luaH_pset and ltable.h luaH_fastseti. This operation
+     // cannot allocate, call Lua or retain a slot past a failed probe.
+     #[inline(always)]
+-    pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
++    pub(super) fn luaH_pset<const SHORT: bool>(
++        &mut self,
++        alloc: Allocator,
++        key: TValue,
++        value: TValue,
++    ) -> SetResult {
+         let key = key.normalize_key();
+-        let slot = self.write_slot(key);
++        let slot = self.write_slot::<SHORT>(key);
+         match slot {
+             WriteSlot::Array(i) if self.array_get(i).tt != LUA_TNIL || self.no_newindex() => {
+                 self.write_array(alloc, i, value);
+@@ -759,7 +764,7 @@ impl Table {
+         }
+     }
+ 
+-    fn write_slot(&self, key: TValue) -> WriteSlot {
++    fn write_slot<const SHORT: bool>(&self, key: TValue) -> WriteSlot {
+         if let Some(i) = key.array_index()
+             && i < self.asize()
+         {
+@@ -776,7 +781,14 @@ impl Table {
+             count_vm!(WriteHashProbe);
+             let node = self.node(pos);
+             if node.live() {
+-                if node.key().raw_equal(key) {
++                let stored = node.key();
++                // Only the guarded SETFIELD path supplies an interned short key.
++                let same = if SHORT && stored.tt == (LUA_VSHRSTR | 64) {
++                    stored.gc_object() == key.gc_object()
++                } else {
++                    stored.raw_equal(key)
++                };
++                if same {
+                     return WriteSlot::Occupied(pos);
+                 }
+             } else if let Some(old) = node.pending_key()
+@@ -882,7 +894,7 @@ impl Table {
+     // Resolve the destination afresh on raw writes and after a miss. No
+     // speculative position survives an insertion, allocation or callback.
+     fn assign(&mut self, alloc: Allocator, k: TValue, v: TValue) -> Option<Growth> {
+-        match self.write_slot(k) {
++        match self.write_slot::<false>(k) {
+             WriteSlot::Array(i) => self.write_array(alloc, i, v),
+             WriteSlot::Occupied(i) => self.write_node(alloc, i, v),
+             WriteSlot::Deleted(i, old) if v.tt != LUA_TNIL => {
+diff --git a/src/core/ltm.rs b/src/core/ltm.rs
+index fd8ee4b..ab5ef47 100644
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -225,7 +225,26 @@ pub(super) unsafe fn probe_set(l: *mut lua_State, obj: TValue, key: TValue, valu
+     unsafe {
+         if let Some(t) = obj.table() {
+             let alloc = (*(*l).global).alloc;
+-            return !matches!((*t).luaH_pset(alloc, key, value), SetResult::Miss);
++            return !matches!((*t).luaH_pset::<false>(alloc, key, value), SetResult::Miss);
++        }
++        false
++    }
++}
++
++#[inline(never)]
++pub(super) unsafe fn probe_field(
++    l: *mut lua_State,
++    obj: TValue,
++    key: TValue,
++    value: TValue,
++) -> bool {
++    if key.tt != (LUA_VSHRSTR | 64) {
++        return unsafe { probe_set(l, obj, key, value) };
++    }
++    unsafe {
++        if let Some(t) = obj.table() {
++            let alloc = (*(*l).global).alloc;
++            return !matches!((*t).luaH_pset::<true>(alloc, key, value), SetResult::Miss);
+         }
+         false
+     }
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index e015cf8..c056ff3 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -346,7 +346,12 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             _ => constant!(b),
+                         };
+                         let value = if k { constant!(c) } else { read!(c) };
+-                        if !ltm::probe_set(l, object, key, value) {
++                        let done = if op == OP_SETFIELD {
++                            ltm::probe_field(l, object, key, value)
++                        } else {
++                            ltm::probe_set(l, object, key, value)
++                        };
++                        if !done {
+                             count_vm!(SetMiss);
+                             protect!(ltm::finish_set(l, object, key, value));
+                         } else {

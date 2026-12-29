@@ -1,0 +1,3 @@
+    Blocking waiting for file lock on build directory
+   Compiling rs-lua v0.2.0-dev.1 (/lab/state/v120/i)
+    Finished `release` profile [optimized] target(s) in 38.13s

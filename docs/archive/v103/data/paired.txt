@@ -1,0 +1,12 @@
+compact core -2.54% -4.20% -0.13%
+compact motion +13.63% +7.41% +21.00%
+compact combat -10.06% -19.13% +6.69%
+compact join -16.82% -23.99% -10.40%
+compact template -12.84% -21.66% -9.19%
+compact small +9.49% +1.40% +19.46%
+confirm core -3.18% -4.24% -1.59%
+confirm motion +15.30% +7.93% +19.94%
+confirm combat -8.51% -19.30% -2.94%
+confirm join -15.36% -26.07% -9.80%
+confirm template -15.45% -17.26% -9.30%
+confirm small +4.85% +1.40% +12.99%

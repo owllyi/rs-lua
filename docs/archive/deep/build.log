@@ -1,0 +1,31 @@
+   Compiling lua-gc v0.7.6 (/lab/state/deep/engine/crates/lua-gc)
+   Compiling libc v0.2.186
+   Compiling cfg-if v1.0.4
+   Compiling rustix v1.1.4
+   Compiling cfg_aliases v0.1.1
+   Compiling bitflags v2.11.1
+   Compiling lua-types v0.7.6 (/lab/state/deep/engine/crates/lua-types)
+   Compiling nix v0.28.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling smallvec v1.15.1
+   Compiling nibble_vec v0.1.0
+   Compiling endian-type v0.1.2
+   Compiling radix_trie v0.2.1
+   Compiling lua-vm v0.7.6 (/lab/state/deep/engine/crates/lua-vm)
+   Compiling home v0.5.12
+   Compiling log v0.4.29
+   Compiling unicode-segmentation v1.13.2
+   Compiling filetime v0.2.29
+   Compiling unicode-width v0.1.14
+   Compiling utf8parse v0.2.2
+   Compiling memchr v2.8.0
+   Compiling fd-lock v4.0.4
+   Compiling libloading v0.9.0
+   Compiling rustyline v14.0.0
+   Compiling lua-code v0.7.6 (/lab/state/deep/engine/crates/lua-code)
+   Compiling lua-lex v0.7.6 (/lab/state/deep/engine/crates/lua-lex)
+   Compiling lua-parse v0.7.6 (/lab/state/deep/engine/crates/lua-parse)
+   Compiling lua-rs-lfs v0.7.6 (/lab/state/deep/engine/crates/lua-rs-lfs)
+   Compiling lua-stdlib v0.7.6 (/lab/state/deep/engine/crates/lua-stdlib)
+   Compiling omnilua-cli v0.7.6 (/lab/state/deep/engine/crates/lua-cli)
+    Finished `release` profile [optimized] target(s) in 57.75s

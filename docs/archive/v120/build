@@ -1,0 +1,8 @@
+set -e
+i=$1
+cd "$D/$i"
+python3 ../gen.py "$i"
+rustfmt --edition 2024 --config skip_children=true $(git diff --name-only)
+git diff >../$i.patch
+cargo build --release --locked --no-default-features --features full --bin lua >../$i.log 2>&1
+cp target/release/lua ../bin/$i

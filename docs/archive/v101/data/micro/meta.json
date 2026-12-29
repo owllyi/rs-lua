@@ -1,0 +1,161 @@
+{
+  "programs": {
+    "C": "4585f069a766733b7f2f07e629bc81b6afb640f2499e11e240ecf07bdddaae27",
+    "main": "91699c06e83dd3c7f2a31f1e131e3a91e95211d484ee8461a88b74c0b4ec5770",
+    "repeat": "91699c06e83dd3c7f2a31f1e131e3a91e95211d484ee8461a88b74c0b4ec5770",
+    "base": "edf073da57b4d414aad32d7e21f6a3104072a2697933244d966ec198a3e53b53",
+    "combo": "87f5bdf56f26858a25ae4e766a4defcfa64c39a05ea2b751155bd6e8fe030fb9",
+    "off": "8bcc5c7d9c9de2e836c83eb61e4463018065661f019fb2c62751cca9ac90d18f",
+    "on": "8bcc5c7d9c9de2e836c83eb61e4463018065661f019fb2c62751cca9ac90d18f"
+  },
+  "cpus": [
+    2,
+    3
+  ],
+  "rounds": 8,
+  "counts": {
+    "control.lua_call": 409091,
+    "base.tonumber": 122449,
+    "base.toint": 376963,
+    "base.setmetatable": 132841,
+    "base.getmetatable": 245734,
+    "base.rawlen": 476821,
+    "base.rawget": 313043,
+    "base.rawset": 79823,
+    "base.rawequal": 289157,
+    "base.select": 120401,
+    "math.abs": 476821,
+    "math.max": 38075,
+    "math.min": 330275,
+    "math.maxfloat": 260870,
+    "math.maxmixed": 431138,
+    "math.maxthree": 179551,
+    "math.floor": 269663,
+    "math.type": 380952,
+    "string.byte": 264706,
+    "string.sub": 182278
+  },
+  "cases": {
+    "control.lua_call": [
+      "local function f(v) return v end",
+      "x=x+f(i)",
+      1,
+      3000000
+    ],
+    "base.tonumber": [
+      "local f=tonumber ",
+      "x=x+f(\"12345.25\")",
+      1,
+      3000000
+    ],
+    "base.toint": [
+      "local f=tonumber ",
+      "x=x+f(\"1234\")",
+      1,
+      3000000
+    ],
+    "base.setmetatable": [
+      "local f=setmetatable local t,m={},{}",
+      "x=x+(f(t,m)==t and 1 or 0)",
+      1,
+      3000000
+    ],
+    "base.getmetatable": [
+      "local f=getmetatable local t={}",
+      "x=x+(f(t)==nil and 1 or 0)",
+      1,
+      3000000
+    ],
+    "base.rawlen": [
+      "local f=rawlen local t={} for j=1,64 do t[j]=j end ",
+      "x=x+f(t)",
+      1,
+      3000000
+    ],
+    "base.rawget": [
+      "local f=rawget local t={} for j=1,64 do t[j]=j end ",
+      "x=x+f(t,(i&63)+1)",
+      1,
+      3000000
+    ],
+    "base.rawset": [
+      "local f=rawset local t={1}",
+      "x=x+f(t,1,i)[1]",
+      1,
+      3000000
+    ],
+    "base.rawequal": [
+      "local f=rawequal ",
+      "x=x+(f(i,i) and 1 or 0)",
+      1,
+      3000000
+    ],
+    "base.select": [
+      "local f=select ",
+      "x=x+f('#',i,nil,3)",
+      1,
+      3000000
+    ],
+    "math.abs": [
+      "local f=math.abs ",
+      "x=x+f(-i)",
+      1,
+      3000000
+    ],
+    "math.max": [
+      "local f=math.max ",
+      "x=x+f(i,7)",
+      1,
+      3000000
+    ],
+    "math.min": [
+      "local f=math.min ",
+      "x=x+f(i,7)",
+      1,
+      3000000
+    ],
+    "math.maxfloat": [
+      "local f=math.max ",
+      "x=x+f(i+0.25,7.0)",
+      1,
+      3000000
+    ],
+    "math.maxmixed": [
+      "local f=math.max ",
+      "x=x+f(i+0.25,7)",
+      1,
+      3000000
+    ],
+    "math.maxthree": [
+      "local f=math.max ",
+      "x=x+f(i,7,8)",
+      1,
+      3000000
+    ],
+    "math.floor": [
+      "local f=math.floor ",
+      "x=x+f(i+0.25)",
+      1,
+      3000000
+    ],
+    "math.type": [
+      "local f=math.type ",
+      "x=x+#f(i)",
+      1,
+      3000000
+    ],
+    "string.byte": [
+      "local f=string.byte local s='abcdefgh87654321'",
+      "x=x+f(s,1+(i&15))",
+      1,
+      3000000
+    ],
+    "string.sub": [
+      "local f=string.sub local s='abcdefgh87654321'",
+      "x=x+#f(s,1+(i&7),16)",
+      1,
+      3000000
+    ]
+  },
+  "seed": 8701
+}

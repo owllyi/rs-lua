@@ -1,0 +1,6 @@
+   text	   data	    bss	    dec	    hex	filename
+1099008	  33136	    635	1132779	 1148eb	bin/base
+1099072	  33136	    571	1132779	 1148eb	bin/call
+1099160	  33136	    475	1132771	 1148e3	bin/combo
+1099232	  33136	    411	1132779	 1148eb	bin/frame
+1099072	  33136	    571	1132779	 1148eb	bin/resume

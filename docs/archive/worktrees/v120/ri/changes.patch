@@ -1,0 +1,83 @@
+diff --git a/src/core/ldo.rs b/src/core/ldo.rs
+index 8cc145f..a813fc3 100644
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -307,6 +307,48 @@ pub(super) unsafe fn prepare_tailcall(
+     unsafe { prepare::<true>(l, func, LUA_MULTRET, delta) }
+ }
+ 
++// The caller has already saved the PC, checked depth, reserved the
++// stack and acquired the successor. Only rooted non-allocating hits qualify.
++#[cfg(all(feature = "rust-api", feature = "c-api"))]
++#[inline(never)]
++unsafe fn try_leaf(l: *mut lua_State, func: StkId) -> bool {
++    unsafe {
++        let caller = (*l).ci;
++        if (*l).top.ptr.offset_from(func) != 1 + 2
++            || (*l).hookmask != 0
++            || !(*caller).is_lua()
++            || (*caller).state.lua.trap != 0
++            || (*func).get().tt != crate::ffi::lua::LUA_VLCF
++            || !can_replace(l, func)
++        {
++            return false;
++        }
++        let Some(cl) = (*(*caller).func.ptr).get().lua_closure() else {
++            return false;
++        };
++        if (*(*cl).prototype).publication.events() != 0 {
++            return false;
++        }
++        let Some(t) = (*func.add(1)).get().table() else {
++            return false;
++        };
++        let Some(i) = (*func.add(2)).get().as_integer() else {
++            return false;
++        };
++        let i = i.wrapping_add(1);
++        let Some(v) = (*t).array_value(i) else {
++            return false;
++        };
++        if v.tt == crate::ffi::lua::LUA_TNIL {
++            return false;
++        }
++        (*func).set(crate::defs::lobject::TValue::integer(i));
++        (*func.add(1)).set(v);
++        (*l).top.ptr = func.add(2);
++        true
++    }
++}
++
+ // Reentry and argument expansion must not leave a stack pointer live in
+ // the caller. A retry starts from the expanded slot, retaining call status.
+ enum Resolution {
+@@ -322,6 +364,16 @@ unsafe fn resolve_other(l: *mut lua_State, func: StkId, status: &mut u32) -> VmR
+             let index = slot.offset_from_unsigned((*l).stack.ptr);
+             let ci = successor(l)?;
+             let slot = (*l).stack.ptr.add(index);
++            #[cfg(all(feature = "rust-api", feature = "c-api"))]
++            if *status == 1 + 2
++                && std::ptr::fn_addr_eq(
++                    callback,
++                    crate::libs::lbaselib::IPairsAux as crate::ffi::lua::lua_CFunction,
++                )
++                && try_leaf(l, slot)
++            {
++                return Ok(Resolution::Returned(2));
++            }
+             return lresume::invoke(l, ci, slot, callback, *status).map(Resolution::Returned);
+         }
+         expand_call(l, func, status).map(Resolution::Retry)
+diff --git a/src/core/lvm/validate.rs b/src/core/lvm/validate.rs
+index 85292c7..34b3147 100644
+--- a/src/core/lvm/validate.rs
++++ b/src/core/lvm/validate.rs
+@@ -25,7 +25,7 @@ enum Fetch {
+ pub(super) const CHECKED: u8 = Fetch::Checked as u8;
+ 
+ impl Publication {
+-    pub(super) fn events(&self) -> u8 {
++    pub(in crate::core) fn events(&self) -> u8 {
+         self.0.get() as u8
+     }
+ 

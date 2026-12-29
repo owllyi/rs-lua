@@ -1,0 +1,3 @@
+hook_lookup C host C PASS
+hook_lookup C host main PASS
+hook_lookup C host static PASS

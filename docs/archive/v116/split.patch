@@ -1,0 +1,48 @@
+diff --git a/src/core/ltm.rs b/src/core/ltm.rs
+index fd8ee4b..4360802 100644
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -231,6 +231,25 @@ pub(super) unsafe fn probe_set(l: *mut lua_State, obj: TValue, key: TValue, valu
+     }
+ }
+ 
++#[inline(never)]
++pub(super) unsafe fn probe_field(
++    l: *mut lua_State,
++    obj: TValue,
++    key: TValue,
++    value: TValue,
++) -> bool {
++    if key.tt != (LUA_VSHRSTR | 64) {
++        return unsafe { probe_set(l, obj, key, value) };
++    }
++    unsafe {
++        if let Some(t) = obj.table() {
++            let alloc = (*(*l).global).alloc;
++            return !matches!((*t).luaH_pset(alloc, key, value), SetResult::Miss);
++        }
++        false
++    }
++}
++
+ pub(crate) unsafe fn luaV_set(
+     l: *mut lua_State,
+     obj: TValue,
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index e015cf8..c056ff3 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -346,7 +346,12 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             _ => constant!(b),
+                         };
+                         let value = if k { constant!(c) } else { read!(c) };
+-                        if !ltm::probe_set(l, object, key, value) {
++                        let done = if op == OP_SETFIELD {
++                            ltm::probe_field(l, object, key, value)
++                        } else {
++                            ltm::probe_set(l, object, key, value)
++                        };
++                        if !done {
+                             count_vm!(SetMiss);
+                             protect!(ltm::finish_set(l, object, key, value));
+                         } else {

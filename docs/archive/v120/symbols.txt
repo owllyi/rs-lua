@@ -1,0 +1,6 @@
+base 00000000000beab0 00000000000068cf t rs_lua::core::lvm::runtime::execute::luaV_execute
+i 00000000000beb90 0000000000006b8d t rs_lua::core::lvm::runtime::execute::luaV_execute
+t 00000000000bee50 00000000000065e8 t rs_lua::core::lvm::runtime::execute::luaV_execute
+f 00000000000bed10 0000000000006a01 t rs_lua::core::lvm::runtime::execute::luaV_execute
+ri 00000000000bebe0 00000000000068cf t rs_lua::core::lvm::runtime::execute::luaV_execute
+rt 00000000000beec0 00000000000068cf t rs_lua::core::lvm::runtime::execute::luaV_execute

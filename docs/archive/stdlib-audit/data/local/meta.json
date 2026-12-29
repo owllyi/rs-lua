@@ -1,0 +1,103 @@
+{
+  "cpus": [
+    2,
+    3
+  ],
+  "seed": 53521,
+  "rounds": 12,
+  "counts": {
+    "table.move64": 10276,
+    "table.move512": 1113,
+    "table.sort64": 1900,
+    "table.self64": 19234,
+    "table.meta64": 10120,
+    "table.refs64": 11912,
+    "package.require_hit": 109603,
+    "package.preload": 36985,
+    "package.long": 74153,
+    "debug.gethook": 105316,
+    "debug.thread": 79970,
+    "control.lua_call": 929204
+  },
+  "cases": {
+    "table.move64": [
+      "local t={} for j=1,64 do t[j]=j end local u=table.create(64) local f=table.move",
+      "f(t,1,64,1,u);x=x+u[i%64+1]",
+      64,
+      3000000
+    ],
+    "table.move512": [
+      "local t,u={},table.create(512) for j=1,512 do t[j]=j end local f=table.move",
+      "f(t,1,512,1,u);x=x+u[i%512+1]",
+      512,
+      3000000
+    ],
+    "table.sort64": [
+      "local t={} for j=1,64 do t[j]=j end local a,b=table.sort,table.move local u={} for j=1,64 do t[j]=(j*47)%67 end",
+      "b(t,1,64,1,u) a(u) x=x+u[32]",
+      1,
+      50000
+    ],
+    "table.self64": [
+      "local f=table.move local t,u=table.create(64),table.create(64) for k=1,64 do t[k]=k end ",
+      "f(t,1,64,1,t); x=x+t[i%64+1]",
+      64,
+      3000000
+    ],
+    "table.meta64": [
+      "local f=table.move local t,u=table.create(64),table.create(64) for k=1,64 do t[k]=k end setmetatable(u,{})",
+      "f(t,1,64,1,u);x=x+u[i%64+1]",
+      64,
+      3000000
+    ],
+    "table.refs64": [
+      "local f=table.move local t,u=table.create(64),table.create(64) for k=1,64 do t[k]={k} end",
+      "f(t,1,64,1,u);x=x+u[i%64+1][1]",
+      64,
+      3000000
+    ],
+    "package.require_hit": [
+      "local f=require package.loaded.audit_unit=17",
+      "x=x+f('audit_unit')",
+      1,
+      3000000
+    ],
+    "package.preload": [
+      "local f=require local cache=package.loaded; package.preload.audit_init=function() return 11 end",
+      "cache.audit_init=nil x=x+f('audit_init')",
+      1,
+      3000000
+    ],
+    "package.long": [
+      "local f=require local k=(\"name\"):rep(24) package.loaded[k]=17",
+      "x=x+f(k)",
+      1,
+      3000000
+    ],
+    "debug.gethook": [
+      "local f=debug.gethook ",
+      "x=x+(f()==nil and 1 or 0)",
+      1,
+      3000000
+    ],
+    "debug.thread": [
+      "local f=debug.gethook local co=coroutine.running()",
+      "x=x+(f(co)==nil and 1 or 0)",
+      1,
+      3000000
+    ],
+    "control.lua_call": [
+      "local function f(v) return v end",
+      "x=x+f(i)",
+      1,
+      3000000
+    ]
+  },
+  "hashes": {
+    "C": "4585f069a766733b7f2f07e629bc81b6afb640f2499e11e240ecf07bdddaae27",
+    "main": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "off": "4512bc1dc307721134634887467de2a8ae330d2476ff48946ebbc8e68699d740",
+    "repeat": "4512bc1dc307721134634887467de2a8ae330d2476ff48946ebbc8e68699d740",
+    "on": "4512bc1dc307721134634887467de2a8ae330d2476ff48946ebbc8e68699d740"
+  }
+}

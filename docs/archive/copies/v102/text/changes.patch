@@ -1,0 +1,145 @@
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 599da41..177e53a 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -882,4 +882,6 @@ pub(super) const BODIES: &[super::builtin::Entry] = &[
+     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+     (Type, |l| unsafe { evaluate(l, Op::Type) }),
+     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
++    (ToNumber, |l| unsafe { evaluate(l, Op::ToNumber) }),
++    (SetMetatable, |l| unsafe { evaluate(l, Op::SetMetatable) }),
+ ];
+diff --git a/src/libs/lmathlib.rs b/src/libs/lmathlib.rs
+index e098cb4..36bffd0 100644
+--- a/src/libs/lmathlib.rs
++++ b/src/libs/lmathlib.rs
+@@ -103,6 +103,30 @@ unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
+     if best == top {
+         return Err(op.arg_error(unsafe { &mut *l }, 1, "value expected"));
+     }
++    // Integers through 2^53 are exact in binary64. Larger mixed pairs
++    // need the VM's full comparison. Strict order keeps the first tie.
++    if top - best == 2 {
++        let s = unsafe { &mut *l };
++        let x = s.slot(best);
++        let y = s.slot(best + 1);
++        let (a, b) = if op == Op::Min { (y, x) } else { (x, y) };
++        let take = match (a.as_integer(), b.as_integer()) {
++            (Some(i), Some(j)) => Some(i < j),
++            (Some(i), None) if i.unsigned_abs() <= 1 << 53 => b.as_float().map(|n| (i as f64) < n),
++            (None, Some(j)) if j.unsigned_abs() <= 1 << 53 => a.as_float().map(|n| n < j as f64),
++            (None, None) => a.as_float().zip(b.as_float()).map(|(i, j)| i < j),
++            _ => None,
++        };
++        if let Some(second) = take {
++            s.push(if second { y } else { x });
++            return Ok(1);
++        }
++        // Reacquire the winning slot after a possible __lt callback.
++        let second = unsafe { luaV_order(l, a, b, false) }?;
++        let s = unsafe { &mut *l };
++        s.push(s.slot(best + usize::from(second)));
++        return Ok(1);
++    }
+     for index in best + 1..top {
+         // __lt can re-enter the VM, collect garbage and relocate the stack.
+         // Keep both arguments rooted and reacquire values via their indices.
+diff --git a/src/libs/lstrlib.rs b/src/libs/lstrlib.rs
+index efa2323..2c70261 100644
+--- a/src/libs/lstrlib.rs
++++ b/src/libs/lstrlib.rs
+@@ -110,6 +110,9 @@ impl Op {
+ 
+     fn text(self, s: &mut lua_State, idx: c_int) -> Result<Text, c_int> {
+         let mut v = s.stack_value(idx).unwrap_or(TValue::NIL);
++        if v.string().is_some() {
++            return Ok(Text(v));
++        }
+         let mut buf = [0; 64];
+         if let Some(n) = v.luaO_tostringbuff(&mut buf) {
+             v = s.api_string(&buf[..n]).ok_or_else(|| memory(s))?;
+@@ -817,6 +820,20 @@ mod pattern {
+         None
+     }
+ 
++    fn required_byte(p: &[u8]) -> Option<u8> {
++        // Only skip starts that must fail on the first literal byte.
++        // Keep anchors, captures, classes, and nullable atoms on the
++        // matcher path so that empty matches and deferred errors survive.
++        match p {
++            [first, ..]
++                if !b"^$()%.[".contains(first) && !matches!(p.get(1), Some(b'*' | b'-' | b'?')) =>
++            {
++                Some(*first)
++            }
++            _ => None,
++        }
++    }
++
+     fn literal_pattern(p: &[u8]) -> bool {
+         !p.iter().any(|c| b"^$*+?.([%-".contains(c))
+     }
+@@ -837,8 +854,17 @@ mod pattern {
+         } else {
+             let anchor = p.strip_prefix(b"^");
+             let mut matcher = Matcher::new(src, anchor.unwrap_or(p));
++            let required = required_byte(p);
+             let mut start = init;
+             while start <= src.len() {
++                if let Some(byte) = required
++                    && src.get(start) != Some(&byte)
++                {
++                    let Some(delta) = locate(&src[start..], byte) else {
++                        break;
++                    };
++                    start += delta;
++                }
+                 if let Some(end) = matcher.at(s, start)? {
+                     if finding {
+                         s.push(TValue::integer(start as i64 + 1));
+@@ -891,7 +917,17 @@ mod pattern {
+         // end. Suppress a second match ending at exactly that position.
+         let cursor = cursor.unwrap();
+         let init = if cursor < 0 { !cursor } else { cursor } as usize;
+-        for start in init..=matcher.src.len() {
++        let required = required_byte(p.bytes());
++        let mut start = init;
++        while start <= matcher.src.len() {
++            if let Some(byte) = required
++                && matcher.src.get(start) != Some(&byte)
++            {
++                let Some(delta) = locate(&matcher.src[start..], byte) else {
++                    break;
++                };
++                start += delta;
++            }
+             if let Some(end) = matcher.at(s, start)?
+                 && (cursor >= 0 || end != init)
+             {
+@@ -901,6 +937,7 @@ mod pattern {
+                 unsafe { slot.write(TValue::integer(!(end as i64))) };
+                 return matcher.push(s, start, end, matcher.used.max(1));
+             }
++            start += 1;
+         }
+         Ok(0)
+     }
+@@ -994,17 +1031,7 @@ mod pattern {
+         let (mut pos, mut copied, mut count) = (0, 0, 0);
+         let mut last = None;
+         let mut changed = false;
+-        // Only skip starts that must fail on the first literal byte.
+-        // Keep anchors, captures, classes, and nullable atoms on the
+-        // matcher path so that empty matches and deferred errors survive.
+-        let required = match p {
+-            [first, ..]
+-                if !b"^$()%.[".contains(first) && !matches!(p.get(1), Some(b'*' | b'-' | b'?')) =>
+-            {
+-                Some(*first)
+-            }
+-            _ => None,
+-        };
++        let required = required_byte(p);
+         while count < limit {
+             if let Some(byte) = required
+                 && src.get(pos) != Some(&byte)

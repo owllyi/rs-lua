@@ -1,0 +1,96 @@
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 599da41..177e53a 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -882,4 +882,6 @@ pub(super) const BODIES: &[super::builtin::Entry] = &[
+     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+     (Type, |l| unsafe { evaluate(l, Op::Type) }),
+     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
++    (ToNumber, |l| unsafe { evaluate(l, Op::ToNumber) }),
++    (SetMetatable, |l| unsafe { evaluate(l, Op::SetMetatable) }),
+ ];
+diff --git a/src/libs/lmathlib.rs b/src/libs/lmathlib.rs
+index e098cb4..36bffd0 100644
+--- a/src/libs/lmathlib.rs
++++ b/src/libs/lmathlib.rs
+@@ -103,6 +103,30 @@ unsafe fn extreme(l: *mut lua_State, op: Op) -> Result<c_int, c_int> {
+     if best == top {
+         return Err(op.arg_error(unsafe { &mut *l }, 1, "value expected"));
+     }
++    // Integers through 2^53 are exact in binary64. Larger mixed pairs
++    // need the VM's full comparison. Strict order keeps the first tie.
++    if top - best == 2 {
++        let s = unsafe { &mut *l };
++        let x = s.slot(best);
++        let y = s.slot(best + 1);
++        let (a, b) = if op == Op::Min { (y, x) } else { (x, y) };
++        let take = match (a.as_integer(), b.as_integer()) {
++            (Some(i), Some(j)) => Some(i < j),
++            (Some(i), None) if i.unsigned_abs() <= 1 << 53 => b.as_float().map(|n| (i as f64) < n),
++            (None, Some(j)) if j.unsigned_abs() <= 1 << 53 => a.as_float().map(|n| n < j as f64),
++            (None, None) => a.as_float().zip(b.as_float()).map(|(i, j)| i < j),
++            _ => None,
++        };
++        if let Some(second) = take {
++            s.push(if second { y } else { x });
++            return Ok(1);
++        }
++        // Reacquire the winning slot after a possible __lt callback.
++        let second = unsafe { luaV_order(l, a, b, false) }?;
++        let s = unsafe { &mut *l };
++        s.push(s.slot(best + usize::from(second)));
++        return Ok(1);
++    }
+     for index in best + 1..top {
+         // __lt can re-enter the VM, collect garbage and relocate the stack.
+         // Keep both arguments rooted and reacquire values via their indices.
+diff --git a/src/libs/lstrlib.rs b/src/libs/lstrlib.rs
+index efa2323..9a5e3d6 100644
+--- a/src/libs/lstrlib.rs
++++ b/src/libs/lstrlib.rs
+@@ -1631,6 +1631,15 @@ mod binary {
+     }
+ 
+     fn write(dst: &mut [u8], n: i64, signed: bool, little: bool) {
++        if dst.len() <= 8 {
++            let width = dst.len();
++            if little {
++                dst.copy_from_slice(&n.to_le_bytes()[..width]);
++            } else {
++                dst.copy_from_slice(&n.to_be_bytes()[8 - width..]);
++            }
++            return;
++        }
+         // Sign-extend signed values and zero-extend unsigned values to
+         // the largest supported width before truncating to the field.
+         let word = if signed {
+@@ -1646,6 +1655,18 @@ mod binary {
+ 
+     fn read(s: &mut lua_State, src: &[u8], signed: bool, little: bool) -> Result<i64, c_int> {
+         let n = src.len();
++        if n <= 8 {
++            let mut word = [0u8; 8];
++            let raw = if little {
++                word[..n].copy_from_slice(src);
++                u64::from_le_bytes(word)
++            } else {
++                word[8 - n..].copy_from_slice(src);
++                u64::from_be_bytes(word)
++            };
++            let shift = if signed { 8 * (8 - n) } else { 0 };
++            return Ok(((raw << shift) as i64) >> shift);
++        }
+         let mut bytes = [0; 16];
+         bytes[..n].copy_from_slice(src);
+         if !little {
+@@ -1687,7 +1708,9 @@ mod binary {
+             if size + pad > MAX - pos {
+                 return Err(op.arg_error(s, arg, "result too long"));
+             }
+-            out.extend(s, pad)?.fill(0);
++            if pad != 0 {
++                out.extend(s, pad)?.fill(0);
++            }
+             if !matches!(kind, Kind::Padding | Kind::Align | Kind::Config) {
+                 arg += 1;
+             }

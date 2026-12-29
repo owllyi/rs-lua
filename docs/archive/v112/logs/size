@@ -1,0 +1,5 @@
+   text	   data	    bss	    dec	    hex	filename
+1099008	  33136	    635	1132779	 1148eb	bin/base
+1101792	  33136	   1947	1136875	 1158eb	bin/field
+1099216	  33136	    427	1132779	 1148eb	bin/key
+1101368	  33136	   2363	1136867	 1158e3	bin/split

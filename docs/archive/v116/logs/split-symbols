@@ -1,0 +1,3 @@
+0000000000067bf0 0000000000000175 t <rs_lua::core::ltable::Table>::write_slot
+0000000000096200 00000000000003c9 t rs_lua::core::ltm::probe_field
+00000000000bf120 0000000000006b92 t rs_lua::core::lvm::runtime::execute::luaV_execute

@@ -1,0 +1,12 @@
+   Compiling rs-lua v0.2.0-dev.1 (/lab/rs-lua-11)
+error: linking with `/lab/state/v114/link.sh` failed: exit status: 1
+  |
+  = note:  "/lab/state/v114/link.sh" "<21 object files omitted>" "--as-needed" "-Bdynamic" "-ldl" "-Bstatic" "/lab/state/v114/build/release/build/rs-lua/b8e4d43bb84c6e15/out/rustceSKY7p/librs_lua-b8ab21f2c5ac5dd2.rlib" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcompiler_builtins-*.rlib" "-Bdynamic" "-ldl" "-lgcc_s" "-lutil" "-lrt" "-lpthread" "-lm" "-ldl" "-lc" "-L" "/lab/state/v114/build/release/build/rs-lua/b8e4d43bb84c6e15/out/rustceSKY7p/raw-dylibs" "--eh-frame-hdr" "-z" "noexecstack" "-L" "/lab/state/v114/build/release/build/rs-lua/d28349d47edd1593/out" "-L" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib" "-o" "/lab/state/v114/build/release/build/rs-lua/b8e4d43bb84c6e15/out/lua" "--gc-sections" "-pie" "-z" "relro" "-z" "now" "-O1" "--strip-debug" "-Wl,--export-dynamic"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: cc: error: unrecognized command-line option '--as-needed'; did you mean '-mno-needed'?
+          cc: error: unrecognized command-line option '--eh-frame-hdr'
+          cc: error: unrecognized command-line option '--gc-sections'; did you mean '--data-sections'?
+          cc: error: unrecognized command-line option '--strip-debug'; did you mean '--vtv-debug'?
+          
+
+error: could not compile `rs-lua` (bin "lua") due to 1 previous error

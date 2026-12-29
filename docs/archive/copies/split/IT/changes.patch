@@ -1,0 +1,182 @@
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index 46077f7..a6292c2 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -795,6 +795,58 @@ impl Table {
+         self.array_put(i, value);
+     }
+ 
++    // Only shift within allocated storage. No callbacks or growth can
++    // invalidate the range. Retain the normal barrier on each store.
++    pub(crate) fn shift_plain(
++        &mut self,
++        alloc: Allocator,
++        pos: i64,
++        end: i64,
++        right: bool,
++    ) -> bool {
++        if !self.metatable.is_null() || pos < 1 || pos >= end || end as u64 > self.asize() as u64 {
++            return false;
++        }
++        let range = (pos - 1) as usize..(end - 1) as usize;
++        if right {
++            for i in range.rev() {
++                self.write_array(alloc, i + 1, self.array_get(i));
++            }
++        } else {
++            for i in range {
++                self.write_array(alloc, i, self.array_get(i + 1));
++            }
++        }
++        true
++    }
++    // Distinct rooted tables, with the same restrictions as shift_plain.
++    pub(crate) fn copy_plain_range(
++        &mut self,
++        alloc: Allocator,
++        src: &Self,
++        first: i64,
++        last: i64,
++        to: i64,
++    ) -> bool {
++        if !self.metatable.is_null()
++            || !src.metatable.is_null()
++            || first < 1
++            || to < 1
++            || last < first
++            || last as u64 > src.asize() as u64
++            || (to as u64) + (last - first) as u64 > self.asize() as u64
++        {
++            return false;
++        }
++        let start = (first - 1) as usize;
++        let dst = (to - 1) as usize;
++        for i in 0..=(last - first) as usize {
++            let value = src.array_get(start + i);
++            self.write_array(alloc, dst + i, value);
++        }
++        true
++    }
++
+     fn write_node(&mut self, alloc: Allocator, i: usize, value: TValue) {
+         // SAFETY: i is the occupied node found on this table. Marking the
+         // owner does not move its nodes or invalidate the traversal link.
+diff --git a/src/libs/builtin.rs b/src/libs/builtin.rs
+index 5855c8f..9602da7 100644
+--- a/src/libs/builtin.rs
++++ b/src/libs/builtin.rs
+@@ -9,9 +9,12 @@ pub(super) type Entry = (lua_CFunction, Body);
+ // Fixed storage avoids allocating during a callback or under memory pressure.
+ // Addresses are lookup keys only. Never reconstruct a pointer from a key.
+ pub(crate) fn resolve(f: lua_CFunction) -> Option<Body> {
+-    use super::{lmathlib, lstrlib, ltablib, lutf8lib};
+-    const N: usize =
+-        lmathlib::BODIES.len() + lutf8lib::COUNT + lstrlib::BODIES.len() + ltablib::COUNT;
++    use super::{lbaselib, lmathlib, lstrlib, ltablib, lutf8lib};
++    const N: usize = lmathlib::BODIES.len()
++        + lutf8lib::COUNT
++        + lstrlib::BODIES.len()
++        + ltablib::COUNT
++        + lbaselib::BODIES.len();
+     // Keep at least half the slots empty, including one terminating slot
+     // for unknown foreign functions. Ignore low alignment bits for indexing
+     // only. Compare the full address before selecting any Rust body.
+@@ -23,11 +26,13 @@ pub(crate) fn resolve(f: lua_CFunction) -> Option<Body> {
+     let rows = TABLE.get_or_init(|| {
+         let utf8 = lutf8lib::bodies();
+         let table = ltablib::bodies();
++
+         let entries = lmathlib::BODIES
+             .iter()
+             .chain(&utf8)
+             .chain(lstrlib::BODIES)
+-            .chain(&table);
++            .chain(&table)
++            .chain(lbaselib::BODIES);
+         let mut rows = [None; SIZE];
+         for &entry in entries {
+             let mut i = index(entry.0);
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index e7f2598..1a7abdf 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -873,3 +873,11 @@ unsafe fn register(l: *mut lua_State) -> Results {
+ pub(super) unsafe extern "C" fn rs_base_open(l: *mut lua_State) -> c_int {
+     unsafe { register(l) }.unwrap_or_else(|rc| -rc)
+ }
++
++// Only synchronous iterators. pairs itself can suspend via __pairs.
++#[cfg(all(feature = "rust-api", feature = "c-api"))]
++pub(super) const BODIES: &[super::builtin::Entry] = &[
++    (IPairsAux, |l| unsafe { evaluate(l, Op::IPairsAux) }),
++    (Next, |l| unsafe { evaluate(l, Op::Next) }),
++    (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
++];
+diff --git a/src/libs/ltablib.rs b/src/libs/ltablib.rs
+index b81816a..e288ee9 100644
+--- a/src/libs/ltablib.rs
++++ b/src/libs/ltablib.rs
+@@ -119,6 +119,16 @@ impl Call {
+         Ok(1)
+     }
+ 
++    fn shift(&mut self, pos: i64, end: i64, right: bool) -> bool {
++        let Some(t) = self.arg(1).table() else {
++            return false;
++        };
++        let alloc = self.state().allocator();
++        // SAFETY: argument 1 roots the table. No allocation or callback
++        // is possible while the table is borrowed.
++        unsafe { (*t).shift_plain(alloc, pos, end, right) }
++    }
++
+     fn insert(&mut self) -> Lua<c_int> {
+         let end = self.length(READ | WRITE)?.wrapping_add(1);
+         let s = self.state();
+@@ -129,11 +139,13 @@ impl Call {
+                 if (pos as u64).wrapping_sub(1) >= end as u64 {
+                     return Err(self.arg_error(2, "position out of bounds"));
+                 }
+-                let mut i = end;
+-                while i > pos {
+-                    self.get(i - 1)?;
+-                    self.put(1, i)?;
+-                    i -= 1;
++                if pos < end && !self.shift(pos, end, true) {
++                    let mut i = end;
++                    while i > pos {
++                        self.get(i - 1)?;
++                        self.put(1, i)?;
++                        i -= 1;
++                    }
+                 }
+                 pos
+             }
+@@ -150,6 +162,9 @@ impl Call {
+             return Err(self.arg_error(2, "position out of bounds"));
+         }
+         self.get(pos)?; // keep the removed value rooted while shifting
++        if pos < size && self.shift(pos, size, false) {
++            pos = size;
++        }
+         while pos < size {
+             self.get(pos + 1)?;
+             self.put(1, pos)?;
+@@ -175,6 +190,17 @@ impl Call {
+             if to.checked_add(n - 1).is_none() {
+                 return Err(self.arg_error(4, "destination wrap around"));
+             }
++            if let (Some(a), Some(b)) = (src.table(), dst.table())
++                && a != b
++            {
++                let alloc = self.state().allocator();
++                // SAFETY: both are distinct rooted table arguments. The guarded
++                // array loop never resizes, allocates, or calls Lua or the host.
++                if unsafe { (*b).copy_plain_range(alloc, &*a, first, last, to) } {
++                    self.state().push(dst);
++                    return Ok(1);
++                }
++            }
+             // Explicit destinations can compare equal through __eq. Lua
+             // asks only if the intervals would otherwise overlap.
+             let backwards = to > first

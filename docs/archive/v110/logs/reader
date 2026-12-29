@@ -1,0 +1,17 @@
+/lab/state/deps/lua-5.5.1/src/lua
+reader handlers OK
+PASS
+/lab/state/v103-final/bin/a
+/lab/state/v103-final/bin/a: tests/reader_handler.lua:5: assertion failed!
+stack traceback:
+	[C]: in global 'assert'
+	tests/reader_handler.lua:5: in main chunk
+	[C]: in ?
+FAIL
+target/release/lua
+target/release/lua: tests/reader_handler.lua:5: assertion failed!
+stack traceback:
+	[C]: in global 'assert'
+	tests/reader_handler.lua:5: in main chunk
+	[C]: in ?
+FAIL

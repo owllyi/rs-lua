@@ -1,0 +1,7 @@
+/lab/state/stdlib-audit/bin/lua-static: tests/lua/hook_lookup.lua:29: attempt to call a nil value (upvalue 'call')
+stack traceback:
+	tests/lua/hook_lookup.lua:29: in upvalue 'append'
+	tests/lua/hook_lookup.lua:34: in hook '?'
+	[C]: in local 'call'
+	tests/lua/hook_lookup.lua:62: in main chunk
+	[C]: in ?

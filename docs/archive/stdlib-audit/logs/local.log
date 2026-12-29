@@ -1,0 +1,8 @@
+fixtures/local.lua matches 1 b'OK\t25831\n'
+fixtures/diff.lua matches 16692 b'string.sub\t1\ttrue\ts\nstr'
+fixtures/edge.lua matches 3 b'incremental\t1408\t960\nge'
+lab/tests/package_search.lua matches 545 b'return\t1\t4\t2\n1\t(C tempo'
+lab/tests/table_borders.lua matches 12 b' 2 2 2 2 4 4 3\n 5 5 5 5'
+lab/tests/vm_nested_debug.lua matches 0 b''
+batch 0 ok
+batch 1 ok

@@ -1,0 +1,25 @@
+{
+  "runner": "c47376ede0157b9d89ebd6f8958609fd04484b4790a93a4af0d02664fb1572c9",
+  "hosts": {
+    "C": "4585f069a766733b7f2f07e629bc81b6afb640f2499e11e240ecf07bdddaae27",
+    "base": "b6940b30c2e34356eab21cdf2d7cb076e86163f9c0a6a0bf0f16e15a226a15a4",
+    "repeat": "b6940b30c2e34356eab21cdf2d7cb076e86163f9c0a6a0bf0f16e15a226a15a4"
+  },
+  "cpus": [
+    "2",
+    "3"
+  ],
+  "rounds": 10,
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source": "76f47a8a603430d51e0a317c298361b4c8b05d32c8cab265ceaae996cb567633",
+  "fixtures": {},
+  "cases": {
+    "objects": "factors",
+    "method": "factors",
+    "direct": "factors",
+    "cached": "factors",
+    "fields": "factors",
+    "scalar": "factors"
+  },
+  "target_ms": 15.0
+}

@@ -1,0 +1,15 @@
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.055s
+
+OK
+all,total,core,C,main,0.68669
+all,total,extended,C,main,0.68194
+all,total,core,repeat,main,0.99754
+all,total,extended,repeat,main,0.99866
+all,total,core,off,main,0.99482
+all,total,extended,off,main,0.99497
+all,total,core,on,main,0.99228
+all,total,extended,on,main,0.99314
+all,total,core,static,main,0.96207
+all,total,extended,static,main,0.96512

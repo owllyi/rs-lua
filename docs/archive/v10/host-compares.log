@@ -1,0 +1,141 @@
+target/host/debug_options-c >target/host/debug_options-c.txt
+target/host/debug_options-rs >target/host/debug_options-rs.txt
+cmp target/host/debug_options-c.txt target/host/debug_options-rs.txt
+target/host/hook_error-c >target/host/hook_error-c.txt
+target/host/hook_error-rs >target/host/hook_error-rs.txt
+cmp target/host/hook_error-c.txt target/host/hook_error-rs.txt
+target/host/error_slots-c >target/host/error_slots-c.txt
+target/host/error_slots-rs >target/host/error_slots-rs.txt
+cmp target/host/error_slots-c.txt target/host/error_slots-rs.txt
+target/host/hook_returns-c >target/host/hook_returns-c.txt
+target/host/hook_returns-rs >target/host/hook_returns-rs.txt
+cmp target/host/hook_returns-c.txt target/host/hook_returns-rs.txt
+target/host/hook_many-c >target/host/hook_many-c.txt
+target/host/hook_many-rs >target/host/hook_many-rs.txt
+cmp target/host/hook_many-c.txt target/host/hook_many-rs.txt
+target/host/hook_reserve-c >target/host/hook_reserve-c.txt
+target/host/hook_reserve-rs >target/host/hook_reserve-rs.txt
+cmp target/host/hook_reserve-c.txt target/host/hook_reserve-rs.txt
+target/host/hook_grants-c >target/host/hook_grants-c.txt
+target/host/hook_grants-rs >target/host/hook_grants-rs.txt
+cmp target/host/hook_grants-c.txt target/host/hook_grants-rs.txt
+target/host/emergency-c --dump >target/host/emergency-c.txt
+target/host/emergency-rs --dump >target/host/emergency-rs.txt
+cmp target/host/emergency-c.txt target/host/emergency-rs.txt
+target/host/emergency_intern-c --dump >target/host/intern-c.txt
+target/host/emergency_intern-rs --dump >target/host/intern-rs.txt
+grep -v "^threshold=" target/host/intern-c.txt >target/host/intern-c.trace
+grep -v "^threshold=" target/host/intern-rs.txt >target/host/intern-rs.trace
+cmp target/host/intern-c.trace target/host/intern-rs.trace
+target/host/fixed-c --dump >target/host/fixed-c.txt
+target/host/fixed-rs --dump >target/host/fixed-rs.txt
+cmp target/host/fixed-c.txt target/host/fixed-rs.txt
+target/host/package_dl-rs --deferred
+retired library references and native loader OOM OK
+target/release/lua -E -e "package.path=''; package.cpath='./target/host/?.so'; local m,d=require('pkgprobe.sub'); assert(m[1]=='sub' and m[2]=='pkgprobe.sub' and m[3]==d)"
+target/host/mathlib-c --dump >target/host/math-c.txt
+target/host/mathlib-rs --dump >target/host/math-rs.txt
+cmp target/host/math-c.txt target/host/math-rs.txt
+target/host/hook_lookup-c >target/host/hook-lookup-c.txt
+target/host/hook_lookup-rs >target/host/hook-lookup-rs.txt
+cmp target/host/hook-lookup-c.txt target/host/hook-lookup-rs.txt
+target/host/baselib-c --dump >target/host/base-c.txt
+target/host/baselib-rs --dump >target/host/base-rs.txt
+cmp target/host/base-c.txt target/host/base-rs.txt
+target/host/oslib-c --dump >target/host/os-c.txt
+target/host/oslib-rs --dump >target/host/os-rs.txt
+cmp target/host/os-c.txt target/host/os-rs.txt
+target/host/iolib-c --dump >target/host/io-c.txt
+target/host/iolib-rs --dump >target/host/io-rs.txt
+cmp target/host/io-c.txt target/host/io-rs.txt
+cargo fmt --check
+Diff in /lab/rs-lua-opt/src/core/lfunc.rs:392:
+         }
+     }
+ 
+-
+     #[inline]
+     pub(super) fn data(&mut self) -> &mut RuntimeProto {
+         // Created only for a newly linked prototype, and the handle never
+Diff in /lab/rs-lua-opt/src/core/lgc/finalizer.rs:83:
+ #[cfg(feature = "c-api")]
+ unsafe fn warn(l: *mut lua_State) {
+     unsafe extern "C" {
+-        #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++        #[expect(
++            improper_ctypes,
++            reason = "C sees lua_State only through opaque pointers, never by value"
++        )]
+         fn rs_gc_warn(l: *mut lua_State) -> i32;
+     }
+     unsafe {
+Diff in /lab/rs-lua-opt/src/core/lhooks.rs:19:
+ pub(crate) type Hook = unsafe extern "C" fn(*mut lua_State, *const lua_Debug) -> c_int;
+ #[cfg(feature = "c-api")]
+ unsafe extern "C" {
+-    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++    #[expect(
++        improper_ctypes,
++        reason = "C sees lua_State only through opaque pointers, never by value"
++    )]
+     fn rs_invoke_hook(l: *mut lua_State, hook: Hook, ar: *mut lua_Debug) -> c_int;
+ }
+ 
+Diff in /lab/rs-lua-opt/src/core/lresume.rs:142:
+ 
+ #[cfg(feature = "c-api")]
+ unsafe extern "C" {
+-    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++    #[expect(
++        improper_ctypes,
++        reason = "C sees lua_State only through opaque pointers, never by value"
++    )]
+     fn rs_invoke_k(l: *mut lua_State, k: lua_KFunction, status: i32, ctx: isize) -> i32;
+ }
+ unsafe fn continuation(l: *mut lua_State, ci: *mut CallInfo, status: i32) -> VmResult<usize> {
+Diff in /lab/rs-lua-opt/src/core/lstate.rs:199:
+ pub(super) const EXTRA_STACK: usize = 5;
+ // ltests.h uses a smaller stack for the private API suite. Only its
+ // dedicated probe build opts in. Public ABI indices stay unchanged.
+-pub(crate) const LUAI_MAXSTACK: usize = if cfg!(feature = "api-probe")
+-    && option_env!("RS_LUA_LTESTS_STACK").is_some()
+-{
+-    68_000
+-} else {
+-    1_000_000
+-};
++pub(crate) const LUAI_MAXSTACK: usize =
++    if cfg!(feature = "api-probe") && option_env!("RS_LUA_LTESTS_STACK").is_some() {
++        68_000
++    } else {
++        1_000_000
++    };
+ pub(super) const ERRORSTACKSIZE: usize = LUAI_MAXSTACK + 200;
+ 
+ // Prefix follows lstate.h. All embedded links are constructed in place.
+Diff in /lab/rs-lua-opt/src/core/lstring.rs:453:
+ 
+     pub(super) fn existing_short_key(&self, bytes: &[u8]) -> Option<TValue> {
+         // Lookup only. The caller uses the identity as a key without allocating.
+-        unsafe { (*self.global).strings.find(luaS_hash(bytes, self.seed()), bytes) }
++        unsafe {
++            (*self.global)
++                .strings
++                .find(luaS_hash(bytes, self.seed()), bytes)
++        }
+     }
+     fn strings(&mut self) -> &mut StringTable {
+         unsafe { &mut (*self.global).strings }
+Diff in /lab/rs-lua-opt/src/lib.rs:20:
+ mod c_api;
+ #[cfg_attr(
+     not(any(feature = "rust-api", feature = "c-api")),
+-    expect(dead_code, reason = "standalone luac shares the VM core without either host API")
++    expect(
++        dead_code,
++        reason = "standalone luac shares the VM core without either host API"
++    )
+ )]
+ mod core;
+ mod defs;
+make: *** [Makefile:83: check] Error 1

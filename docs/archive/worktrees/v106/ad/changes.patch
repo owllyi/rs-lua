@@ -1,0 +1,56 @@
+diff --git a/src/core/lobject.rs b/src/core/lobject.rs
+index c3ab96f..fd790ad 100644
+--- a/src/core/lobject.rs
++++ b/src/core/lobject.rs
+@@ -156,7 +156,28 @@ impl TValue {
+         let ptr = buf.as_mut_ptr().cast();
+         unsafe {
+             if self.tt == LUA_TNUMBER {
+-                return Some(snprintf(ptr, 64, c"%lld".as_ptr(), self.value.i) as usize);
++                // Fill backwards so even i64::MIN needs no digit count
++                // or signed negation. Keep a trailing NUL for C callers.
++                let i = self.value.i;
++                let mut n = i.unsigned_abs();
++                let mut digits = [0u8; 20];
++                let mut start = digits.len();
++                loop {
++                    start -= 1;
++                    digits[start] = b'0' + (n % 10) as u8;
++                    n /= 10;
++                    if n == 0 {
++                        break;
++                    }
++                }
++                if i < 0 {
++                    start -= 1;
++                    digits[start] = b'-';
++                }
++                let len = digits.len() - start;
++                buf[..len].copy_from_slice(&digits[start..]);
++                buf[len] = 0;
++                return Some(len);
+             }
+             if self.tt != LUA_VNUMFLT {
+                 return None;
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 177e53a..3360c2d 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -387,6 +387,17 @@ unsafe fn pairs(l: *mut lua_State) -> Results {
+ 
+ unsafe fn ipairsaux(l: *mut lua_State) -> Results {
+     let s = unsafe { &mut *l };
++    // A present array element cannot invoke __index. Leave holes, hash
++    // keys, conversions and errors to the ordinary VM lookup.
++    if let Some(i) = s.stack_value(2).and_then(TValue::as_integer)
++        && let Some(t) = s.stack_value(1).and_then(TValue::table)
++        && let Some(v) = unsafe { (*t).array_value(i.wrapping_add(1)) }
++        && v.tt != LUA_TNIL
++    {
++        s.push(TValue::integer(i.wrapping_add(1)));
++        s.push(v);
++        return Ok(2);
++    }
+     let index = TValue::integer(integer(s, 2)?.wrapping_add(1));
+     let obj = any(s, 1)?;
+     let value = unsafe { luaV_get(l, obj, index) }?;

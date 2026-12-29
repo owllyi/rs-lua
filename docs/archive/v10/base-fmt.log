@@ -1,0 +1,89 @@
+Diff in /lab/rs-lua/src/core/lfunc.rs:392:
+         }
+     }
+ 
+-
+     #[inline]
+     pub(super) fn data(&mut self) -> &mut RuntimeProto {
+         // Created only for a newly linked prototype, and the handle never
+Diff in /lab/rs-lua/src/core/lgc/finalizer.rs:83:
+ #[cfg(feature = "c-api")]
+ unsafe fn warn(l: *mut lua_State) {
+     unsafe extern "C" {
+-        #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++        #[expect(
++            improper_ctypes,
++            reason = "C sees lua_State only through opaque pointers, never by value"
++        )]
+         fn rs_gc_warn(l: *mut lua_State) -> i32;
+     }
+     unsafe {
+Diff in /lab/rs-lua/src/core/lhooks.rs:19:
+ pub(crate) type Hook = unsafe extern "C" fn(*mut lua_State, *const lua_Debug) -> c_int;
+ #[cfg(feature = "c-api")]
+ unsafe extern "C" {
+-    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++    #[expect(
++        improper_ctypes,
++        reason = "C sees lua_State only through opaque pointers, never by value"
++    )]
+     fn rs_invoke_hook(l: *mut lua_State, hook: Hook, ar: *mut lua_Debug) -> c_int;
+ }
+ 
+Diff in /lab/rs-lua/src/core/lresume.rs:142:
+ 
+ #[cfg(feature = "c-api")]
+ unsafe extern "C" {
+-    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++    #[expect(
++        improper_ctypes,
++        reason = "C sees lua_State only through opaque pointers, never by value"
++    )]
+     fn rs_invoke_k(l: *mut lua_State, k: lua_KFunction, status: i32, ctx: isize) -> i32;
+ }
+ unsafe fn continuation(l: *mut lua_State, ci: *mut CallInfo, status: i32) -> VmResult<usize> {
+Diff in /lab/rs-lua/src/core/lstate.rs:199:
+ pub(super) const EXTRA_STACK: usize = 5;
+ // ltests.h uses a smaller stack for the private API suite. Only its
+ // dedicated probe build opts in. Public ABI indices stay unchanged.
+-pub(crate) const LUAI_MAXSTACK: usize = if cfg!(feature = "api-probe")
+-    && option_env!("RS_LUA_LTESTS_STACK").is_some()
+-{
+-    68_000
+-} else {
+-    1_000_000
+-};
++pub(crate) const LUAI_MAXSTACK: usize =
++    if cfg!(feature = "api-probe") && option_env!("RS_LUA_LTESTS_STACK").is_some() {
++        68_000
++    } else {
++        1_000_000
++    };
+ pub(super) const ERRORSTACKSIZE: usize = LUAI_MAXSTACK + 200;
+ 
+ // Prefix follows lstate.h. All embedded links are constructed in place.
+Diff in /lab/rs-lua/src/core/lstring.rs:453:
+ 
+     pub(super) fn existing_short_key(&self, bytes: &[u8]) -> Option<TValue> {
+         // Lookup only. The caller uses the identity as a key without allocating.
+-        unsafe { (*self.global).strings.find(luaS_hash(bytes, self.seed()), bytes) }
++        unsafe {
++            (*self.global)
++                .strings
++                .find(luaS_hash(bytes, self.seed()), bytes)
++        }
+     }
+     fn strings(&mut self) -> &mut StringTable {
+         unsafe { &mut (*self.global).strings }
+Diff in /lab/rs-lua/src/lib.rs:20:
+ mod c_api;
+ #[cfg_attr(
+     not(any(feature = "rust-api", feature = "c-api")),
+-    expect(dead_code, reason = "standalone luac shares the VM core without either host API")
++    expect(
++        dead_code,
++        reason = "standalone luac shares the VM core without either host API"
++    )
+ )]
+ mod core;
+ mod defs;

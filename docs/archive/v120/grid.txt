@@ -1,0 +1,14 @@
+isw 864 6
+tsw 720 5
+suite 4608 36
+suite17 2592 36
+suite83 2592 36
+field 1152 36
+field17 1152 36
+field83 1152 36
+float 512 2
+rev 2592 36
+rev17 2592 36
+rev83 2592 36
+confirm 768 8
+holdout 384 4

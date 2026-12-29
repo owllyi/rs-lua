@@ -1,0 +1,2 @@
+0000000000067a10 0000000000000247 t <rs_lua::core::ltable::Table>::write_slot
+00000000000beb80 00000000000068cf t rs_lua::core::lvm::runtime::execute::luaV_execute

@@ -1,0 +1,30 @@
+{
+  "balanced": true,
+  "seed": 11703,
+  "runner": "c71b49c2fa9354409fa1fa4d09ff85e158da417a4a73887a6f398fb1ee4eec9a",
+  "hosts": {
+    "base": "d7c838b27a97d12aaff22c4b9eed95b2377e9e373774fcac3226374258ada1df",
+    "repeat": "d7c838b27a97d12aaff22c4b9eed95b2377e9e373774fcac3226374258ada1df",
+    "both": "ea7242789caf16698e76c2540eb99978e4fee617b3cfb1e02ea37a4bf0661c71",
+    "check": "ea7242789caf16698e76c2540eb99978e4fee617b3cfb1e02ea37a4bf0661c71"
+  },
+  "cpus": [
+    "2",
+    "3"
+  ],
+  "rounds": 12,
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source": "58b8c013201a07974e1f92b2bf64461ed7f1f21df34110edf715954d34d13771",
+  "fixtures": {},
+  "cases": {
+    "orders": "focus",
+    "group": "focus",
+    "write": "focus",
+    "combat": "focus",
+    "pool": "focus",
+    "objects": "focus",
+    "template": "focus",
+    "matrix": "focus"
+  },
+  "target_ms": 35.0
+}

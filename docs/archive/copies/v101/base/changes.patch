@@ -1,0 +1,17 @@
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 599da41..2bcd4d3 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -882,4 +882,12 @@ pub(super) const BODIES: &[super::builtin::Entry] = &[
+     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+     (Type, |l| unsafe { evaluate(l, Op::Type) }),
+     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
++    (ToNumber, |l| unsafe { evaluate(l, Op::ToNumber) }),
++    (SetMetatable, |l| unsafe { evaluate(l, Op::SetMetatable) }),
++    (GetMetatable, |l| unsafe { evaluate(l, Op::GetMetatable) }),
++    (RawGet, |l| unsafe { evaluate(l, Op::RawGet) }),
++    (RawSet, |l| unsafe { evaluate(l, Op::RawSet) }),
++    (RawEqual, |l| unsafe { evaluate(l, Op::RawEqual) }),
++    (RawLen, |l| unsafe { evaluate(l, Op::RawLen) }),
++    (Select, |l| unsafe { evaluate(l, Op::Select) }),
+ ];

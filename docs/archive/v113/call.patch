@@ -1,0 +1,15 @@
+diff --git a/src/core/ldo.rs b/src/core/ldo.rs
+index 70b3dec..06b97e0 100644
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -447,6 +447,10 @@ pub(super) unsafe fn return_fixed(
+             return Err(LUA_ERRRUN);
+         }
+         let wanted = (*ci).wanted();
++        if wanted == 1 && let Some(src) = source {
++            StackValue::move_value(dest, src);
++            return Ok(Returned::commit(l, ci, dest.add(1)));
++        }
+         let copy = source.is_some() && wanted != 0;
+         let mut top = dest;
+         if wanted > 1 && wanted as usize > (*l).stack_last.ptr.offset_from_unsigned(dest) {

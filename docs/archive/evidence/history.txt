@@ -1,0 +1,15 @@
+HEAD 85cc6f916eeac8daf33bb8f387c82a0d3f5e0ef2
+docs/VM-HISTORY.md verified byte-for-byte against Git blob 733cb5329cec743c047ebe1521e525dd823d46a9
+Bytes 56033 UTF-8 lines 388 sha256 751590f67a57baa4d8771af2688e6ebcba35de3668e1ce82d747522e5ee7277c
+Sections: 版本总表 / 重复研究 / 复盘 / V6 证据 / V7 至 V9 证据 / 逐提交索引
+Validated link targets with local Git objects and checkout: {'anchor': 6, 'relative file': 42, 'snapshot file': 72, 'commit': 189}
+Archive entries: 112 unique and readable
+Indexed commit rows: 194 distinct published objects verified: 189 marked local: 5
+a314da5 object prefix matches in this non-shallow clone: 0
+ce1c9c0 object prefix matches in this non-shallow clone: 0
+66dd1df object prefix matches in this non-shallow clone: 0
+53a4476 object prefix matches in this non-shallow clone: 0
+a49b778 object prefix matches in this non-shallow clone: 0
+Published index last entry d013f51c6ad243e8dae244f2de659de4be45b8f2
+Index update diff vs last indexed entry: docs/VM-HISTORY.md | 388 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 388 insertions(+)

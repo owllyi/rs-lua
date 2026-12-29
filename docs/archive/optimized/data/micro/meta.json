@@ -1,0 +1,123 @@
+{
+  "programs": {
+    "C": "4585f069a766733b7f2f07e629bc81b6afb640f2499e11e240ecf07bdddaae27",
+    "main": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "repeat": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "static": "962e9d011060735022a326e232e19979a797bb8c950a545d72dae9ee1f38ba79"
+  },
+  "cpus": [
+    2,
+    3
+  ],
+  "rounds": 8,
+  "counts": {
+    "control.lua_call": 292683,
+    "base.ipairs64": 6429,
+    "base.pairs64": 3315,
+    "base.next64": 6186,
+    "base.type": 385027,
+    "math.abs": 338028,
+    "math.max": 480000,
+    "string.byte": 309013,
+    "string.len": 521739,
+    "table.move64": 20648,
+    "table.move512": 2121,
+    "table.shift64": 9651,
+    "table.pushpop": 141454,
+    "table.sort64": 1654,
+    "debug.gethook": 413793
+  },
+  "cases": {
+    "control.lua_call": [
+      "local function f(v) return v end",
+      "x=x+f(i)",
+      1,
+      3000000
+    ],
+    "base.ipairs64": [
+      "local t={} for j=1,64 do t[j]=j end ",
+      "for k,v in ipairs(t) do x=x+v end",
+      64,
+      3000000
+    ],
+    "base.pairs64": [
+      "local t={} for j=1,64 do t[j]=j end ",
+      "for k,v in pairs(t) do x=x+v end",
+      64,
+      3000000
+    ],
+    "base.next64": [
+      "local t={} for j=1,64 do t[j]=j end ",
+      "for k,v in next,t do x=x+v end",
+      64,
+      3000000
+    ],
+    "base.type": [
+      "local f=type ",
+      "x=x+#f(i)",
+      1,
+      3000000
+    ],
+    "math.abs": [
+      "local f=math.abs ",
+      "x=x+f(-i)",
+      1,
+      3000000
+    ],
+    "math.max": [
+      "local f=math.max ",
+      "x=x+f(i,7)",
+      1,
+      3000000
+    ],
+    "string.byte": [
+      "local f=string.byte local s='abcdefgh87654321'",
+      "x=x+f(s,1+(i&15))",
+      1,
+      3000000
+    ],
+    "string.len": [
+      "local f=string.len local s='abc123'",
+      "x=x+f(s)",
+      1,
+      3000000
+    ],
+    "table.move64": [
+      "local t={} for j=1,64 do t[j]=j end local u=table.create(64) local f=table.move",
+      "f(t,1,64,1,u);x=x+u[i%64+1]",
+      64,
+      3000000
+    ],
+    "table.move512": [
+      "local t,u={},table.create(512) for j=1,512 do t[j]=j end local f=table.move",
+      "f(t,1,512,1,u);x=x+u[i%512+1]",
+      512,
+      3000000
+    ],
+    "table.shift64": [
+      "local t={} for j=1,64 do t[j]=j end local a,b=table.insert,table.remove",
+      "a(t,1,i); x=x+b(t,1)",
+      128,
+      3000000
+    ],
+    "table.pushpop": [
+      "local a,b=table.insert,table.remove local t={}",
+      "a(t,i); x=x+b(t)",
+      1,
+      3000000
+    ],
+    "table.sort64": [
+      "local t={} for j=1,64 do t[j]=j end local a,b=table.sort,table.move local u={} for j=1,64 do t[j]=(j*47)%67 end",
+      "b(t,1,64,1,u) a(u) x=x+u[32]",
+      1,
+      50000
+    ],
+    "debug.gethook": [
+      "local f=debug.gethook ",
+      "x=x+(f()==nil and 1 or 0)",
+      1,
+      3000000
+    ]
+  },
+  "seed": 8701
+}

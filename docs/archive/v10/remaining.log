@@ -1,0 +1,62 @@
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/binary_reader.lua
+binary reader OK
+target/release/lua -E tests/binary_reader.lua
+binary reader OK
+mkdir -p target/host
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/runtime_edges.lua >target/host/runtime-edges-c.out
+target/release/lua -E tests/runtime_edges.lua >target/host/runtime-edges-rs.out
+cmp target/host/runtime-edges-c.out target/host/runtime-edges-rs.out
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/sum_copies.lua >target/host/sum-copies-c.out
+target/release/lua -E tests/sum_copies.lua >target/host/sum-copies-rs.out
+cmp target/host/sum-copies-c.out target/host/sum-copies-rs.out
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/numeric_paths.lua >target/host/numeric-paths-c.out
+target/release/lua -E tests/numeric_paths.lua >target/host/numeric-paths-rs.out
+cmp target/host/numeric-paths-c.out target/host/numeric-paths-rs.out
+LC_ALL=C "/lab/state/deps/lua-5.5.1/src/lua" -E tests/string_buffers.lua >target/host/string-buffers-c.out
+LC_ALL=C target/release/lua -E tests/string_buffers.lua >target/host/string-buffers-rs.out
+cmp target/host/string-buffers-c.out target/host/string-buffers-rs.out
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/register_edges.lua >target/host/register-edges-c.out
+target/release/lua -E tests/register_edges.lua >target/host/register-edges-rs.out
+cmp target/host/register-edges-c.out target/host/register-edges-rs.out
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_storage.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-storage-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_storage.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-storage-rs
+target/host/table-storage-c >target/host/table-storage-c.out
+target/host/table-storage-rs >target/host/table-storage-rs.out
+cmp target/host/table-storage-c.out target/host/table-storage-rs.out
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_borders.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-borders-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_borders.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-borders-rs
+target/host/table-borders-c >target/host/table-borders-c.out
+target/host/table-borders-rs >target/host/table-borders-rs.out
+cmp target/host/table-borders-c.out target/host/table-borders-rs.out
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/table_borders.lua >target/host/table-borders-lua-c.out
+target/release/lua -E tests/table_borders.lua >target/host/table-borders-lua-rs.out
+cmp target/host/table-borders-lua-c.out target/host/table-borders-lua-rs.out
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_order.c "/lab/state/deps/lua-5.5.1/src/liblua.a" -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-order-c
+cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc/c_api/include tests/c/table_order.c target/release/librs_lua.a -Wl,--export-dynamic -ldl -lm -lpthread -o target/host/table-order-rs
+target/host/table-order-c >target/host/table-order-c.out
+target/host/table-order-rs >target/host/table-order-rs.out
+cmp target/host/table-order-c.out target/host/table-order-rs.out
+TZ=UTC LC_ALL=C "/lab/state/deps/lua-5.5.1/src/lua" -E tests/os_diagnostics.lua >target/host/os-diag-c.out
+TZ=UTC LC_ALL=C target/release/lua -E tests/os_diagnostics.lua >target/host/os-diag-rs.out
+cmp target/host/os-diag-c.out target/host/os-diag-rs.out
+TZ=UTC LC_ALL=C "/lab/state/deps/lua-5.5.1/src/lua" -E tests/os_format.lua >target/host/os-format-c.out
+TZ=UTC LC_ALL=C target/release/lua -E tests/os_format.lua >target/host/os-format-rs.out
+cmp target/host/os-format-c.out target/host/os-format-rs.out
+mkdir -p target/host
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/dispatch_edges.lua >target/host/dispatch-c.out
+target/release/lua -E tests/dispatch_edges.lua >target/host/dispatch-rs.out
+cmp target/host/dispatch-c.out target/host/dispatch-rs.out
+mkdir -p target/host
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/architecture_edges.lua >target/host/architecture-c.out
+target/release/lua -E tests/architecture_edges.lua >target/host/architecture-rs.out
+cmp target/host/architecture-c.out target/host/architecture-rs.out
+mkdir -p target/host
+set -e; export TZ=UTC0 LC_ALL=C; \
+for t in stdlib_records stdlib_formats stdlib_ranges; do \
+  for mode in incremental generational; do \
+    out=target/host/$t-$mode; \
+    "/lab/state/deps/lua-5.5.1/src/lua" -E -e "collectgarbage('$mode')" "tests/$t.lua" >"$out-c.out"; \
+    target/release/lua -E -e "collectgarbage('$mode')" "tests/$t.lua" >"$out-rs.out"; \
+    cmp "$out-c.out" "$out-rs.out"; \
+  done; \
+done

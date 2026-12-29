@@ -1,0 +1,5 @@
+set -e
+until grep -q 'float 3' progress2;do sleep 2;done
+export A=$PWD/../stdlib-audit
+bash final.sh
+python3 -B checkall.py

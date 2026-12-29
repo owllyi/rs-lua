@@ -1,0 +1,18 @@
+/lab/state/stdlib-audit/fixtures/diff.lua OK
+/lab/state/stdlib-audit/fixtures/edge.lua OK
+/lab/state/stdlib-audit/fixtures/inventory.lua OK
+/lab/state/stdlib-audit/fixtures/local.lua OK
+/lab/state/stdlib-audit/fixtures/move_ranges.lua OK
+/lab/state/split/patterns.lua OK
+/lab/state/split/../optimized/random.lua OK
+tests/library_calls.lua OK
+tests/type_calls.lua OK
+tests/table_borders.lua OK
+tests/vm_iteration.lua OK
+tests/vm_reentry.lua OK
+tests/vm_nested_debug.lua OK
+tests/pattern_sets.lua OK
+tests/string_buffers.lua OK
+
+test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

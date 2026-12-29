@@ -1,0 +1,14 @@
+   Compiling rs-lua v0.2.0-dev.1 (/lab/state/v113/resume)
+warning: associated function `enter` is never used
+  --> src/core/lvm/runtime/code.rs:61:12
+   |
+38 | impl<'a> Code<'a> {
+   | ----------------- associated function in this implementation
+...
+61 |     pub fn enter(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
+   |            ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rs-lua` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 32.32s

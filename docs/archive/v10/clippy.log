@@ -1,0 +1,256 @@
+   Compiling rs-lua v0.2.0-dev.1 (/lab/rs-lua-opt)
+   Compiling rs-lua-rust-macros v0.2.0-dev.1 (/lab/rs-lua-opt/rust-macros)
+error: multiple variants are never constructed
+  --> src/profile.rs:12:5
+   |
+ 7 |         pub(crate) enum Event { $($name),* }
+   |                         ----- variants in this enum
+...
+12 |     GetHit,
+   |     ^^^^^^
+13 |     GetMiss,
+   |     ^^^^^^^
+14 |     SetHit,
+   |     ^^^^^^
+15 |     SetMiss,
+   |     ^^^^^^^
+16 |     StringIndex,
+   |     ^^^^^^^^^^^
+17 |     TableIndex,
+   |     ^^^^^^^^^^
+18 |     FunctionIndex,
+   |     ^^^^^^^^^^^^^
+19 |     StackGrow,
+   |     ^^^^^^^^^
+20 |     StackShrink,
+   |     ^^^^^^^^^^^
+21 |     NilSlots,
+   |     ^^^^^^^^
+22 |     GcStep,
+   |     ^^^^^^
+   |
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+   = note: this error originates in the macro `events` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lstate.rs:379:13
+    |
+379 |             (&(*g).alloc).universe.set(g);
+    |             ^^^^^^^^^^^^^ help: change this to: `(*g).alloc`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+    = note: `-D clippy::needless-borrow` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_borrow)]`
+
+error: this expression borrows a value the compiler would automatically borrow
+  --> src/core/lfunc/closure.rs:87:38
+   |
+87 |             let count = u8::try_from((&(*p).up).len()).map_err(|_| LUA_ERRRUN)?;
+   |                                      ^^^^^^^^^^ help: change this to: `(*p).up`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lfunc/closure.rs:182:21
+    |
+182 |             if n != (&(*(*cl).prototype).up).len() {
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `(*(*cl).prototype).up`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lvm/runtime/boundary.rs:108:21
+    |
+108 |         let child = (&(*p).children)
+    |                     ^^^^^^^^^^^^^^^^ help: change this to: `(*p).children`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: variables in the condition are not mutated in the loop body
+  --> src/core/lgc/control.rs:88:15
+   |
+88 |         while (*(*l).global).gcstate != state {
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this may lead to an infinite or to a never running loop
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#while_immutable_condition
+   = note: `#[deny(clippy::while_immutable_condition)]` on by default
+
+error: variables in the condition are not mutated in the loop body
+   --> src/core/lgc/control.rs:262:19
+    |
+262 |             while (*g).gcstate != target {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this may lead to an infinite or to a never running loop
+    = note: this loop contains `return`s or `break`s
+    = help: rewrite it as `if cond { loop { } }`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#while_immutable_condition
+
+error: this `if` can be collapsed into the outer `match`
+   --> src/core/ltable.rs:897:17
+    |
+897 | /                 if !self.insert_key(alloc, k, v) {
+898 | |                     return Some(self.partition(k));
+899 | |                 }
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#collapsible_match
+    = note: `-D clippy::collapsible-match` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::collapsible_match)]`
+help: collapse nested if block
+    |
+896 ~             WriteSlot::Absent if v.tt != LUA_TNIL
+897 ~                 && !self.insert_key(alloc, k, v) => {
+898 |                     return Some(self.partition(k));
+899 ~                 }
+    |
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/ldebug.rs:306:27
+    |
+306 |             .and_then(|i| (&(*p).constants).get(i))
+    |                           ^^^^^^^^^^^^^^^^^ help: change this to: `(*p).constants`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lhooks.rs:194:32
+    |
+194 |         if position(p, pc)? >= (&(*p).code).len() {
+    |                                ^^^^^^^^^^^^ help: change this to: `(*p).code`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lhooks.rs:269:18
+    |
+269 |         let i = *(&(*p).code).get(pos).ok_or(LUA_ERRRUN)?;
+    |                  ^^^^^^^^^^^^ help: change this to: `(*p).code`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lhooks.rs:299:32
+    |
+299 |             let old = if old < (&(*p).code).len() { old } else { 0 };
+    |                                ^^^^^^^^^^^^ help: change this to: `(*p).code`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lhooks/inspect.rs:208:41
+    |
+208 | ...                   self.nups = (&(*p).up).len() as u8;
+    |                                   ^^^^^^^^^^ help: change this to: `(*p).up`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lhooks/inspect.rs:264:60
+    |
+264 |     let range = unsafe { usize::from((*p).flags & 3 != 0)..(&(*p).lines).len() };
+    |                                                            ^^^^^^^^^^^^^ help: change this to: `(*p).lines`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lhooks/inspect.rs:454:20
+    |
+454 |         let name = (&(*s.global).tm_names).get(event)?.string_view()?;
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^ help: change this to: `(*s.global).tm_names`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: unnecessary closure used with `bool::then`
+  --> src/defs/lobject.rs:40:9
+   |
+40 |         (self.tt == LUA_TNUMBER).then(|| unsafe { self.value.i })
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_lazy_evaluations
+   = note: `-D clippy::unnecessary-lazy-evaluations` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::unnecessary_lazy_evaluations)]`
+help: use `then_some` instead
+   |
+40 -         (self.tt == LUA_TNUMBER).then(|| unsafe { self.value.i })
+40 +         (self.tt == LUA_TNUMBER).then_some(unsafe { self.value.i })
+   |
+
+error: unnecessary closure used with `bool::then`
+  --> src/defs/lobject.rs:46:9
+   |
+46 |         (self.tt == LUA_VNUMFLT).then(|| unsafe { self.value.n })
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_lazy_evaluations
+help: use `then_some` instead
+   |
+46 -         (self.tt == LUA_VNUMFLT).then(|| unsafe { self.value.n })
+46 +         (self.tt == LUA_VNUMFLT).then_some(unsafe { self.value.n })
+   |
+
+error: unnecessary closure used with `bool::then`
+   --> src/defs/lobject.rs:169:9
+    |
+169 |         (self.tt & 64 != 0).then(|| unsafe { self.value.gc })
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_lazy_evaluations
+help: use `then_some` instead
+    |
+169 -         (self.tt & 64 != 0).then(|| unsafe { self.value.gc })
+169 +         (self.tt & 64 != 0).then_some(unsafe { self.value.gc })
+    |
+
+error: could not compile `rs-lua` (lib) due to 18 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: items after a test module
+    --> src/core/lfunc.rs:512:1
+     |
+ 512 |   mod captures {
+     |   ^^^^^^^^^^^^
+...
+1077 |   pub(crate) enum CloseMode {
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1080 | / pub(crate) unsafe fn luaF_close(
+1081 | |     l: *mut lua_State,
+1082 | |     index: usize,
+1083 | |     _mode: CloseMode,
+1084 | | ) -> super::ldo::VmResult<()> {
+     | |_____________________________^
+...
+1092 |   impl lua_State {
+     |   ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#items_after_test_module
+     = note: `-D clippy::items-after-test-module` implied by `-D warnings`
+     = help: to override `-D warnings` add `#[allow(clippy::items_after_test_module)]`
+     = help: move the items to before the test module was defined
+
+error: this expression borrows a value the compiler would automatically borrow
+   --> src/core/lfunc.rs:523:34
+    |
+523 |                 let n = unsafe { (&(*p.proto()?).up).len() };
+    |                                  ^^^^^^^^^^^^^^^^^^^ help: change this to: `(*p.proto()?).up`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+error: items after a test module
+   --> src/defs/lobject.rs:109:1
+    |
+109 | mod tests {
+    | ^^^^^^^^^
+...
+149 | impl GCObject {
+    | ^^^^^^^^^^^^^
+...
+159 | impl TValue {
+    | ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#items_after_test_module
+    = help: move the items to before the test module was defined
+
+error: could not compile `rs-lua` (lib test) due to 21 previous errors

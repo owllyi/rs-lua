@@ -1,0 +1,44 @@
+    --> src/core/lfunc.rs
+   --> src/core/ldebug.rs
+   --> src/core/lfunc.rs
+   --> src/core/lfunc/closure.rs
+   --> src/core/lgc/control.rs
+   --> src/core/lhooks.rs
+   --> src/core/lhooks.rs
+   --> src/core/lhooks.rs
+   --> src/core/lhooks/inspect.rs
+   --> src/core/lhooks/inspect.rs
+   --> src/core/lhooks/inspect.rs
+   --> src/core/lstate.rs
+   --> src/core/ltable.rs
+   --> src/core/lvm/runtime/boundary.rs
+   --> src/defs/lobject.rs
+   --> src/defs/lobject.rs
+  --> src/core/lfunc/closure.rs
+  --> src/core/lgc/control.rs
+  --> src/defs/lobject.rs
+  --> src/defs/lobject.rs
+  --> src/profile.rs
+error: could not compile `rs-lua` (lib test) due to 21 previous errors
+error: could not compile `rs-lua` (lib) due to 18 previous errors
+error: items after a test module
+error: items after a test module
+error: multiple variants are never constructed
+error: this `if` can be collapsed into the outer `match`
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: this expression borrows a value the compiler would automatically borrow
+error: unnecessary closure used with `bool::then`
+error: unnecessary closure used with `bool::then`
+error: unnecessary closure used with `bool::then`
+error: variables in the condition are not mutated in the loop body
+error: variables in the condition are not mutated in the loop body

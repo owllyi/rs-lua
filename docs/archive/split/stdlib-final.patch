@@ -1,0 +1,325 @@
+diff --git a/Makefile b/Makefile
+index 3265443..5edd947 100644
+--- a/Makefile
++++ b/Makefile
+@@ -691,7 +691,7 @@ check-dispatch-edges: build
+ check-stdlib-records: build
+ 	mkdir -p target/host
+ 	set -e; export TZ=UTC0 LC_ALL=C; \
+-	for t in stdlib_records stdlib_formats; do \
++	for t in stdlib_records stdlib_formats stdlib_ranges; do \
+ 	  for mode in incremental generational; do \
+ 	    out=target/host/$$t-$$mode; \
+ 	    "$(LUA_SRC)/lua" -E -e "collectgarbage('$$mode')" "tests/$$t.lua" >"$$out-c.out"; \
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index 46077f7..a6292c2 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -795,6 +795,58 @@ impl Table {
+         self.array_put(i, value);
+     }
+ 
++    // Only shift within allocated storage. No callbacks or growth can
++    // invalidate the range. Retain the normal barrier on each store.
++    pub(crate) fn shift_plain(
++        &mut self,
++        alloc: Allocator,
++        pos: i64,
++        end: i64,
++        right: bool,
++    ) -> bool {
++        if !self.metatable.is_null() || pos < 1 || pos >= end || end as u64 > self.asize() as u64 {
++            return false;
++        }
++        let range = (pos - 1) as usize..(end - 1) as usize;
++        if right {
++            for i in range.rev() {
++                self.write_array(alloc, i + 1, self.array_get(i));
++            }
++        } else {
++            for i in range {
++                self.write_array(alloc, i, self.array_get(i + 1));
++            }
++        }
++        true
++    }
++    // Distinct rooted tables, with the same restrictions as shift_plain.
++    pub(crate) fn copy_plain_range(
++        &mut self,
++        alloc: Allocator,
++        src: &Self,
++        first: i64,
++        last: i64,
++        to: i64,
++    ) -> bool {
++        if !self.metatable.is_null()
++            || !src.metatable.is_null()
++            || first < 1
++            || to < 1
++            || last < first
++            || last as u64 > src.asize() as u64
++            || (to as u64) + (last - first) as u64 > self.asize() as u64
++        {
++            return false;
++        }
++        let start = (first - 1) as usize;
++        let dst = (to - 1) as usize;
++        for i in 0..=(last - first) as usize {
++            let value = src.array_get(start + i);
++            self.write_array(alloc, dst + i, value);
++        }
++        true
++    }
++
+     fn write_node(&mut self, alloc: Allocator, i: usize, value: TValue) {
+         // SAFETY: i is the occupied node found on this table. Marking the
+         // owner does not move its nodes or invalidate the traversal link.
+diff --git a/src/libs/builtin.rs b/src/libs/builtin.rs
+index 5855c8f..9602da7 100644
+--- a/src/libs/builtin.rs
++++ b/src/libs/builtin.rs
+@@ -9,9 +9,12 @@ pub(super) type Entry = (lua_CFunction, Body);
+ // Fixed storage avoids allocating during a callback or under memory pressure.
+ // Addresses are lookup keys only. Never reconstruct a pointer from a key.
+ pub(crate) fn resolve(f: lua_CFunction) -> Option<Body> {
+-    use super::{lmathlib, lstrlib, ltablib, lutf8lib};
+-    const N: usize =
+-        lmathlib::BODIES.len() + lutf8lib::COUNT + lstrlib::BODIES.len() + ltablib::COUNT;
++    use super::{lbaselib, lmathlib, lstrlib, ltablib, lutf8lib};
++    const N: usize = lmathlib::BODIES.len()
++        + lutf8lib::COUNT
++        + lstrlib::BODIES.len()
++        + ltablib::COUNT
++        + lbaselib::BODIES.len();
+     // Keep at least half the slots empty, including one terminating slot
+     // for unknown foreign functions. Ignore low alignment bits for indexing
+     // only. Compare the full address before selecting any Rust body.
+@@ -23,11 +26,13 @@ pub(crate) fn resolve(f: lua_CFunction) -> Option<Body> {
+     let rows = TABLE.get_or_init(|| {
+         let utf8 = lutf8lib::bodies();
+         let table = ltablib::bodies();
++
+         let entries = lmathlib::BODIES
+             .iter()
+             .chain(&utf8)
+             .chain(lstrlib::BODIES)
+-            .chain(&table);
++            .chain(&table)
++            .chain(lbaselib::BODIES);
+         let mut rows = [None; SIZE];
+         for &entry in entries {
+             let mut i = index(entry.0);
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index e7f2598..599da41 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -873,3 +873,13 @@ unsafe fn register(l: *mut lua_State) -> Results {
+ pub(super) unsafe extern "C" fn rs_base_open(l: *mut lua_State) -> c_int {
+     unsafe { register(l) }.unwrap_or_else(|rc| -rc)
+ }
++
++// Only synchronous bodies. pairs itself can suspend via __pairs.
++#[cfg(all(feature = "rust-api", feature = "c-api"))]
++pub(super) const BODIES: &[super::builtin::Entry] = &[
++    (IPairsAux, |l| unsafe { evaluate(l, Op::IPairsAux) }),
++    (Next, |l| unsafe { evaluate(l, Op::Next) }),
++    (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
++    (Type, |l| unsafe { evaluate(l, Op::Type) }),
++    (Assert, |l| unsafe { evaluate(l, Op::Assert) }),
++];
+diff --git a/src/libs/ldblib.rs b/src/libs/ldblib.rs
+index 5e24f80..5c4e97f 100644
+--- a/src/libs/ldblib.rs
++++ b/src/libs/ldblib.rs
+@@ -729,6 +729,10 @@ fn sethook_inner(s: &mut lua_State) -> Results {
+ }
+ 
+ fn gethook(s: &mut lua_State) -> Results {
++    if s.top_index() == s.base_index() && current_hook(s).is_none() {
++        s.push(TValue::NIL);
++        return Ok(1);
++    }
+     rooted_debug(s, gethook_inner)
+ }
+ 
+diff --git a/src/libs/lstrlib.rs b/src/libs/lstrlib.rs
+index 4684e49..ec51014 100644
+--- a/src/libs/lstrlib.rs
++++ b/src/libs/lstrlib.rs
+@@ -994,7 +994,27 @@ mod pattern {
+         let (mut pos, mut copied, mut count) = (0, 0, 0);
+         let mut last = None;
+         let mut changed = false;
++        // Only skip starts that must fail on the first literal byte.
++        // Keep anchors, captures, classes, and nullable atoms on the
++        // matcher path so that empty matches and deferred errors survive.
++        let required = match p {
++            [first, ..]
++                if !b"^$()%.[".contains(first)
++                    && !matches!(p.get(1), Some(b'*' | b'-' | b'?')) =>
++            {
++                Some(*first)
++            }
++            _ => None,
++        };
+         while count < limit {
++            if let Some(byte) = required
++                && src.get(pos) != Some(&byte)
++            {
++                let Some(delta) = locate(&src[pos..], byte) else {
++                    break;
++                };
++                pos += delta;
++            }
+             let found = matcher.at(unsafe { &mut *l }, pos)?;
+             if let Some(end) = found
+                 && Some(end) != last
+diff --git a/src/libs/ltablib.rs b/src/libs/ltablib.rs
+index b81816a..e288ee9 100644
+--- a/src/libs/ltablib.rs
++++ b/src/libs/ltablib.rs
+@@ -119,6 +119,16 @@ impl Call {
+         Ok(1)
+     }
+ 
++    fn shift(&mut self, pos: i64, end: i64, right: bool) -> bool {
++        let Some(t) = self.arg(1).table() else {
++            return false;
++        };
++        let alloc = self.state().allocator();
++        // SAFETY: argument 1 roots the table. No allocation or callback
++        // is possible while the table is borrowed.
++        unsafe { (*t).shift_plain(alloc, pos, end, right) }
++    }
++
+     fn insert(&mut self) -> Lua<c_int> {
+         let end = self.length(READ | WRITE)?.wrapping_add(1);
+         let s = self.state();
+@@ -129,11 +139,13 @@ impl Call {
+                 if (pos as u64).wrapping_sub(1) >= end as u64 {
+                     return Err(self.arg_error(2, "position out of bounds"));
+                 }
+-                let mut i = end;
+-                while i > pos {
+-                    self.get(i - 1)?;
+-                    self.put(1, i)?;
+-                    i -= 1;
++                if pos < end && !self.shift(pos, end, true) {
++                    let mut i = end;
++                    while i > pos {
++                        self.get(i - 1)?;
++                        self.put(1, i)?;
++                        i -= 1;
++                    }
+                 }
+                 pos
+             }
+@@ -150,6 +162,9 @@ impl Call {
+             return Err(self.arg_error(2, "position out of bounds"));
+         }
+         self.get(pos)?; // keep the removed value rooted while shifting
++        if pos < size && self.shift(pos, size, false) {
++            pos = size;
++        }
+         while pos < size {
+             self.get(pos + 1)?;
+             self.put(1, pos)?;
+@@ -175,6 +190,17 @@ impl Call {
+             if to.checked_add(n - 1).is_none() {
+                 return Err(self.arg_error(4, "destination wrap around"));
+             }
++            if let (Some(a), Some(b)) = (src.table(), dst.table())
++                && a != b
++            {
++                let alloc = self.state().allocator();
++                // SAFETY: both are distinct rooted table arguments. The guarded
++                // array loop never resizes, allocates, or calls Lua or the host.
++                if unsafe { (*b).copy_plain_range(alloc, &*a, first, last, to) } {
++                    self.state().push(dst);
++                    return Ok(1);
++                }
++            }
+             // Explicit destinations can compare equal through __eq. Lua
+             // asks only if the intervals would otherwise overlap.
+             let backwards = to > first
+diff --git a/tests/stdlib_ranges.lua b/tests/stdlib_ranges.lua
+new file mode 100644
+index 0000000..7e9e5b6
+--- /dev/null
++++ b/tests/stdlib_ranges.lua
+@@ -0,0 +1,75 @@
++-- Keep an old destination alive while moving young references into it.
++local dst = table.create(66)
++collectgarbage("collect")
++for pos = 1, 65 do
++  local src = table.create(64)
++  for i = 1, 64 do src[i] = {i} end
++  assert(table.move(src, 1, 64, 1, dst) == dst)
++  src = nil
++  local marker = {}
++  table.insert(dst, pos, marker)
++  collectgarbage("step", 128)
++  assert(#dst == 65 and dst[pos] == marker)
++  for i = 1, 65 do
++    if i ~= pos then assert(dst[i][1] == (i < pos and i or i - 1)) end
++  end
++  assert(table.remove(dst, pos) == marker and dst[65] == nil)
++  for i, v in ipairs(dst) do assert(v[1] == i) end
++  assert(#dst == 64 and next(dst) ~= nil)
++end
++
++-- Holes, overlap and an unallocated destination.
++local t = table.create(6)
++t[1], t[3] = 1, 3
++table.move(t, 1, 3, 2, dst)
++assert(dst[2] == 1 and dst[3] == nil and dst[4] == 3)
++table.move(t, 1, 3, 2)
++assert(t[2] == 1 and t[3] == nil and t[4] == 3)
++assert(table.move(t, 1, 4, 1, {})[4] == 3)
++
++-- Even with preallocated storage, proxies must observe every access.
++local data, log = {1, 2, 3}, {}
++local proxy = setmetatable(table.create(8), {
++  __len = function() return #data end,
++  __index = function(_, k) log[#log+1] = "r"..k; return data[k] end,
++  __newindex = function(_, k, v) log[#log+1] = "w"..k; data[k] = v end,
++})
++table.insert(proxy, 2, 7)
++assert(table.remove(proxy, 2) == 7)
++assert(table.concat(log) == "r3w4r2w3w2r2r3w2r4w3w4")
++assert(select("#", debug.gethook()) == 1 and debug.gethook() == nil)
++local function hook() end
++debug.sethook(hook, "c")
++assert(debug.gethook() == hook)
++debug.sethook()
++local aux = ipairs({})
++local err = {}
++local obj = setmetatable({}, {__index=function() error(err) end})
++local ok, value = pcall(aux, obj, 0)
++assert(not ok and value == err and not pcall(next, {}, "absent"))
++print("library ranges OK")
++
++-- Skipping failed starts must preserve the pending prefix, match count,
++-- the replacement limit, and late syntax errors.
++local function subst(subject, pattern, replacement, limit, expected, count)
++  local text, n = string.gsub(subject, pattern, replacement, limit)
++  assert(text == expected and n == count)
++end
++subst("xaaaZaa", "a+", "!", 1, "x!Zaa", 1)
++subst("ab", "x?", "!", nil, "!a!b!", 3)
++subst("ab", "x*", "!", nil, "!a!b!", 3)
++subst("ab", "x-", "!", nil, "!a!b!", 3)
++subst("ab", "^b", "!", nil, "ab", 0)
++subst("ab\0cd\0", "\0", "!", nil, "ab!cd!", 2)
++subst("abcd", "z[", "!", nil, "abcd", 0)
++assert(not pcall(string.gsub, "abcz", "z[", "!"))
++subst("x@one y@two z@three", "@(%w+)", {one=false,two=2}, nil,
++      "x@one y2 z@three", 3)
++subst("00ab11ab", "a(b)", function(s)
++  collectgarbage("step", 1)
++  return (s:gsub("b", "B"))
++end, nil, "00B11B", 2)
++local token = {}
++local ok, err = pcall(assert, false, token)
++assert(not ok and err == token and select("#", assert(true, nil, 3)) == 3)
++assert(not pcall(type) and type(token) == "table")

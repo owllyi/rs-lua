@@ -1,0 +1,117 @@
+diff --git a/crates/lua-vm/src/state.rs b/crates/lua-vm/src/state.rs
+index 6c934db..261bf78 100644
+--- a/crates/lua-vm/src/state.rs
++++ b/crates/lua-vm/src/state.rs
+@@ -3604,6 +3604,7 @@ impl LuaState {
+     pub fn set_ipairs_aux_ids(&mut self, id: LuaCFnPtr, raw_id: LuaCFnPtr) {
+         {
+             let mut g = self.global_mut();
++            if std::env::var_os("NO_IP").is_some(){ return; }
+             g.ipairs_aux_id = Some(id);
+             g.ipairs_aux_raw_id = Some(raw_id);
+         }
+diff --git a/crates/lua-vm/src/verify.rs b/crates/lua-vm/src/verify.rs
+index 6154e5e..5e22ca2 100644
+--- a/crates/lua-vm/src/verify.rs
++++ b/crates/lua-vm/src/verify.rs
+@@ -928,6 +928,10 @@ fn build_exec_code(proto: &GcRef<LuaProto>, mode_bit: u8, legacy_for: bool) {
+         }
+     }
+ 
++    static MASK: std::sync::LazyLock<u128> = std::sync::LazyLock::new(||std::env::var("DROP_OP").unwrap_or_default().parse().unwrap_or(0));
++    for (i,ins) in exec.iter_mut().enumerate(){
++        if (*MASK >> (ins.raw() & 127)) & 1 != 0 { *ins=code[i]; }
++    }
+     LuaProto::set_exec_code(proto, mode_bit, exec.into_boxed_slice());
+ }
+ 
+diff --git a/crates/lua-vm/src/vm.rs b/crates/lua-vm/src/vm.rs
+index 01c9654..7475bf6 100644
+--- a/crates/lua-vm/src/vm.rs
++++ b/crates/lua-vm/src/vm.rs
+@@ -2832,6 +2832,7 @@ fn execute_inner<const HOOKED: bool>(
+     state: &mut LuaState,
+     mut ci: CallInfoIdx,
+ ) -> Result<(), LuaError> {
++    let exp:u32=std::env::var("LAB").unwrap_or_default().parse().unwrap_or_default();
+     let vm_flags = vm_flags_for_version(state.global().lua_version);
+     state.vm_flags = vm_flags;
+     let mode_bit = crate::verify::verified_mode_bit(vm_flags);
+@@ -3081,7 +3082,7 @@ fn execute_inner<const HOOKED: bool>(
+                         {
+                             let tbl = *tbl;
+                             let n = *n;
+-                            tbl.try_get_int_into(n, reg_mut(base_ptr, a))
++                            if exp&64!=0 {let v=tbl.get_int(n);if matches!(v,LuaValue::Nil){false}else{*reg_mut(base_ptr,a)=v;true}} else {tbl.try_get_int_into(n, reg_mut(base_ptr, a))}
+                         } else {
+                             get_table_non_int(
+                                 reg_ref(base_ptr, b),
+@@ -3112,7 +3113,7 @@ fn execute_inner<const HOOKED: bool>(
+                         let c = i.arg_c() as i64;
+                         let hit = if let LuaValue::Table(tbl) = reg_ref(base_ptr, b) {
+                             let tbl = *tbl;
+-                            tbl.try_get_int_into(c, reg_mut(base_ptr, a))
++                            if exp&256!=0 {let v=tbl.get_int(c);if matches!(v,LuaValue::Nil){false}else{*reg_mut(base_ptr,a)=v;true}} else {tbl.try_get_int_into(c, reg_mut(base_ptr, a))}
+                         } else {
+                             false
+                         };
+@@ -3132,7 +3133,7 @@ fn execute_inner<const HOOKED: bool>(
+                         {
+                             let tbl = *tbl;
+                             let ks = *ks;
+-                            if tbl.try_get_short_str_into(&ks, reg_mut(base_ptr, a)) {
++                            if exp&32!=0 {let v=tbl.get_short_str(&ks);if matches!(v,LuaValue::Nil){false}else{*reg_mut(base_ptr,a)=v;true}} else if tbl.try_get_short_str_into(&ks, reg_mut(base_ptr, a)) {
+                                 true
+                             } else if ks.is_short() {
+                                 if let (Some(mt), Some(idx_name)) =
+@@ -3213,7 +3214,7 @@ fn execute_inner<const HOOKED: bool>(
+                         let hit = if let LuaValue::Table(tbl) = *reg_ref(base_ptr, a) {
+                             let key_ref = reg_ref(base_ptr, b);
+                             if let LuaValue::Int(n) = *key_ref {
+-                                if tbl.try_update_nonnil_int(n, rc_ref) {
++                                if exp&16==0 && tbl.try_update_nonnil_int(n, rc_ref) {
+                                     if rc_ref.is_collectable() {
+                                         let rc_v = rc_ref.load();
+                                         state.gc_table_barrier_back(&tbl, &rc_v);
+@@ -3292,7 +3293,7 @@ fn execute_inner<const HOOKED: bool>(
+                         {
+                             let tbl = *tbl;
+                             let s = *s;
+-                            if tbl.try_set_short_str_fast(&s, rc_ref, || {
++                            if exp&8==0 && tbl.try_set_short_str_fast(&s, rc_ref, || {
+                                 tbl.0.color() != lua_gc::Color::Black && !tbl.0.age().is_old()
+                             }) {
+                                 if rc_ref.is_collectable() {
+@@ -3362,7 +3363,7 @@ fn execute_inner<const HOOKED: bool>(
+                             *reg_mut(base_ptr, a + 1) = LuaValue::Table(tbl);
+                             if tbl.try_get_short_str_into(&ks, reg_mut(base_ptr, a)) {
+                                 true
+-                            } else if let (Some(mt), Some(idx_name)) =
++                            } else if exp & 1 != 0 {false} else if let (Some(mt), Some(idx_name)) =
+                                 (tbl.metatable(), state.cached_tm_index)
+                             {
+                                 if let LuaValue::Table(idx_tbl) = mt.get_short_str(&idx_name) {
+@@ -4384,11 +4385,11 @@ fn execute_inner<const HOOKED: bool>(
+                         let ra = base + a;
+                         let b = i.arg_b();
+                         let nresults = i.arg_c() as i32 - 1;
+-                        if !HOOKED || state.hookmask == 0 {
+-                            if let LuaValue::LuaFn(callee_cl) = *reg_ref(base_ptr, a) {
++                        if exp & 2 == 0 && (!HOOKED || state.hookmask == 0) {
++                            if let (LuaValue::LuaFn(callee_cl),0) = (*reg_ref(base_ptr, a),exp&4) {
+                                 break 'call_handoff (callee_cl, ra, b, nresults);
+                             }
+-                            if let LuaValue::LightCFn(f) = *reg_ref(base_ptr, a) {
++                            if let (LuaValue::LightCFn(f),0) = (*reg_ref(base_ptr, a),exp&128) {
+                                 let pc_idx = pc_to_idx(pc, code_base!());
+                                 state.set_ci_savedpc(ci, pc_idx as u32);
+                                 if b != 0 {
+@@ -5771,6 +5772,8 @@ fn quicken_float_arith(
+     pc_idx: usize,
+     mode_bit: u8,
+ ) {
++    static OFF: std::sync::LazyLock<bool> = std::sync::LazyLock::new(||std::env::var_os("NO_FLOAT").is_some());
++    if *OFF { return; }
+     let Some(cells) = proto.exec_code_cells(mode_bit) else {
+         return;
+     };

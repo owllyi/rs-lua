@@ -1,0 +1,86 @@
+diff --git a/src/core/lobject.rs b/src/core/lobject.rs
+index c3ab96f..3214378 100644
+--- a/src/core/lobject.rs
++++ b/src/core/lobject.rs
+@@ -156,7 +156,19 @@ impl TValue {
+         let ptr = buf.as_mut_ptr().cast();
+         unsafe {
+             if self.tt == LUA_TNUMBER {
+-                return Some(snprintf(ptr, 64, c"%lld".as_ptr(), self.value.i) as usize);
++                // Decimal integers need at most 19 digits and one sign.
++                // Keep the trailing NUL for C-facing callers.
++                let i = self.value.i;
++                let mut n = i.unsigned_abs();
++                let sign = usize::from(i < 0);
++                let len = sign + n.checked_ilog10().map_or(1, |k| k as usize + 1);
++                buf[0] = b'-';
++                buf[len] = 0;
++                for byte in buf[sign..len].iter_mut().rev() {
++                    *byte = b'0' + (n % 10) as u8;
++                    n /= 10;
++                }
++                return Some(len);
+             }
+             if self.tt != LUA_VNUMFLT {
+                 return None;
+diff --git a/src/core/ltm.rs b/src/core/ltm.rs
+index 53c3eab..400d114 100644
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -445,6 +445,23 @@ pub(crate) unsafe fn luaV_concat(l: *mut lua_State, mut total: usize) -> VmResul
+                 let y = (*l).slot(top - 1);
+                 (*l).put(top - 2, y);
+             } else {
++                // Two strings can be copied directly from their rooted
++                // operands. Finish both copies before interning may run GC.
++                if total == 2
++                    && let Some(left) = x.string_view()
++                    && let Some(right) = (*l).slot(top - 1).string_view()
++                    && left.len() <= super::lstring::MAXSHORTLEN
++                    && right.len() <= super::lstring::MAXSHORTLEN - left.len()
++                {
++                    let mut buf = [0; super::lstring::MAXSHORTLEN];
++                    let len = left.len() + right.len();
++                    buf[..left.len()].copy_from_slice(left.as_bytes());
++                    buf[left.len()..len].copy_from_slice(right.as_bytes());
++                    let joined = (*l).api_string(&buf[..len]).ok_or(LUA_ERRMEM)?;
++                    (*l).put(floor, joined);
++                    (*l).set_top(floor + 1);
++                    return Ok(());
++                }
+                 let mut len = (*l).slot(top - 1).string_view().ok_or(LUA_ERRRUN)?.len();
+                 n = 1;
+                 while n < total && stringify(l, top - n - 1)? {
+diff --git a/src/libs/lbaselib.rs b/src/libs/lbaselib.rs
+index 177e53a..0f2d400 100644
+--- a/src/libs/lbaselib.rs
++++ b/src/libs/lbaselib.rs
+@@ -387,6 +387,17 @@ unsafe fn pairs(l: *mut lua_State) -> Results {
+ 
+ unsafe fn ipairsaux(l: *mut lua_State) -> Results {
+     let s = unsafe { &mut *l };
++    // A present array element cannot invoke __index. Leave holes, hash
++    // keys, conversions and errors to the ordinary VM lookup.
++    if let Some(i) = s.stack_value(2).and_then(TValue::as_integer)
++        && let Some(t) = s.stack_value(1).and_then(TValue::table)
++        && let Some(v) = unsafe { (*t).array_value(i.wrapping_add(1)) }
++        && v.tt != LUA_TNIL
++    {
++        s.push(TValue::integer(i.wrapping_add(1)));
++        s.push(v);
++        return Ok(2);
++    }
+     let index = TValue::integer(integer(s, 2)?.wrapping_add(1));
+     let obj = any(s, 1)?;
+     let value = unsafe { luaV_get(l, obj, index) }?;
+@@ -877,8 +888,8 @@ pub(super) unsafe extern "C" fn rs_base_open(l: *mut lua_State) -> c_int {
+ // Only synchronous bodies. pairs itself can suspend via __pairs.
+ #[cfg(all(feature = "rust-api", feature = "c-api"))]
+ pub(super) const BODIES: &[super::builtin::Entry] = &[
+-    (IPairsAux, |l| unsafe { evaluate(l, Op::IPairsAux) }),
+-    (Next, |l| unsafe { evaluate(l, Op::Next) }),
++    (IPairsAux, |l| unsafe { ipairsaux(l) }),
++    (Next, |l| unsafe { next(&mut *l) }),
+     (IPairs, |l| unsafe { evaluate(l, Op::IPairs) }),
+     (Type, |l| unsafe { evaluate(l, Op::Type) }),
+     (Assert, |l| unsafe { evaluate(l, Op::Assert) }),

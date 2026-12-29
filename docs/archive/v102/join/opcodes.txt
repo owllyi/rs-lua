@@ -1,0 +1,46 @@
+
+main <join.lua:0,0> (5 instructions at 0x55bdb1442d10)
+0+ params, 2 slots, 1 upvalue, 0 locals, 2 constants, 1 function
+	1	[1]	VARARGPREP	0
+	2	[1]	GETTABUP 	0 0 0	; _ENV "cases"
+	3	[6]	CLOSURE  	1 0	; 0x55bdb1443030
+	4	[1]	SETFIELD 	0 1 1	; "join"
+	5	[6]	RETURN   	0 1 1	; 0 out
+
+function <join.lua:1,6> (35 instructions at 0x55bdb1443030)
+1 param, 8 slots, 0 upvalues, 9 locals, 3 constants, 0 functions
+	1	[2]	NEWTABLE 	1 0 0	; 0
+	2	[2]	EXTRAARG 	0
+	3	[2]	LOADI    	2 0
+	4	[3]	LOADI    	3 1
+	5	[3]	LOADI    	4 256
+	6	[3]	LOADI    	5 1
+	7	[3]	FORPREP  	3 6	; exit to 15
+	8	[3]	LOADK    	6 0	; "SKU"
+	9	[3]	MOVE     	7 5
+	10	[3]	CONCAT   	6 2
+	11	[3]	ADD      	7 5 0
+	12	[3]	MMBIN    	5 0 6	; __add
+	13	[3]	SETTABLE 	1 6 7
+	14	[3]	FORLOOP  	3 7	; to 8
+	15	[4]	LOADI    	3 1
+	16	[4]	LOADI    	4 2048
+	17	[4]	LOADI    	5 1
+	18	[4]	FORPREP  	3 14	; exit to 34
+	19	[4]	LOADK    	6 0	; "SKU"
+	20	[4]	MODK     	7 5 1	; 271
+	21	[4]	MMBINK   	5 1 9 0	; __mod 271
+	22	[4]	CONCAT   	6 2
+	23	[4]	GETTABLE 	6 1 6
+	24	[4]	TEST     	6 1
+	25	[4]	JMP      	1	; to 27
+	26	[4]	LOADI    	6 0
+	27	[4]	MODK     	7 5 2	; 6
+	28	[4]	MMBINK   	5 2 9 0	; __mod 6
+	29	[4]	MUL      	6 6 7
+	30	[4]	MMBIN    	6 7 8	; __mul
+	31	[4]	ADD      	2 2 6
+	32	[4]	MMBIN    	2 6 6	; __add
+	33	[4]	FORLOOP  	3 15	; to 19
+	34	[5]	RETURN1  	2
+	35	[6]	RETURN0  	

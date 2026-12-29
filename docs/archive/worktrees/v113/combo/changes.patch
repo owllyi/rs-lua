@@ -1,0 +1,82 @@
+diff --git a/src/core/ldo.rs b/src/core/ldo.rs
+index 70b3dec..697bd7f 100644
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -240,6 +240,19 @@ impl Installed {
+     }
+ }
+ 
++// The installed frame owns all slots up to limit. No allocation or hooks.
++#[inline(never)]
++unsafe fn fill_missing(l: *mut lua_State, limit: StkId) {
++    unsafe {
++        let mut top = (*l).top.ptr;
++        while top < limit {
++            (*top).set_nil();
++            top = top.add(1);
++        }
++        (*l).top.ptr = top;
++    }
++}
++
+ struct Target {
+     closure: *mut super::lfunc::LClosure,
+     proto: *mut super::lfunc::RuntimeProto,
+@@ -287,12 +300,10 @@ impl Target {
+             (*ci).transfer = Transfer { nres: 0 };
+             (*ci).status = status;
+             (*l).ci = ci;
+-            let mut top = (*l).top.ptr;
+-            while top < base.add(p.params as usize) {
+-                (*top).set_nil();
+-                top = top.add(1);
++            let limit = base.add(p.params as usize);
++            if (*l).top.ptr < limit {
++                fill_missing(l, limit);
+             }
+-            (*l).top.ptr = top;
+             count_vm!(LuaFrame);
+             Call::Lua(Installed(ci, self.closure))
+         }
+@@ -447,6 +458,12 @@ pub(super) unsafe fn return_fixed(
+             return Err(LUA_ERRRUN);
+         }
+         let wanted = (*ci).wanted();
++        if wanted == 1
++            && let Some(src) = source
++        {
++            StackValue::move_value(dest, src);
++            return Ok(Returned::commit(l, ci, dest.add(1)));
++        }
+         let copy = source.is_some() && wanted != 0;
+         let mut top = dest;
+         if wanted > 1 && wanted as usize > (*l).stack_last.ptr.offset_from_unsigned(dest) {
+diff --git a/src/core/lvm/runtime/code.rs b/src/core/lvm/runtime/code.rs
+index d116ee3..93d2174 100644
+--- a/src/core/lvm/runtime/code.rs
++++ b/src/core/lvm/runtime/code.rs
+@@ -52,6 +52,11 @@ impl<'a> Code<'a> {
+ 
+     /// Executable PCs exclude the end. The inclusive form above exists for
+     /// finishOp, which can rewind a suspended return from the one-past PC.
++    #[inline(never)]
++    pub(super) fn rebind(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
++        Self::bind::<true>(words, saved)
++    }
++
+     #[inline]
+     pub fn enter(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
+         Self::bind::<true>(words, saved)
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index e015cf8..37ff789 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -84,7 +84,7 @@ pub(in crate::core) unsafe fn luaV_execute(
+                 let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
+                 let p = (*cl).prototype;
+                 check((*ci).state.lua.program.matches(p))?;
+-                let code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
++                let code = Code::rebind(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+                 (ci, cl, p, code)
+             }};
+         }

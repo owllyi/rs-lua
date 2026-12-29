@@ -1,0 +1,570 @@
+From 29b3db3bbc4ba5ed3ec88b91f44ed0f3de6b9bc2 Mon Sep 17 00:00:00 2001
+From: rs-lua <archive@example.invalid>
+Date: Mon, 28 Dec 2026 16:53:33 +0000
+Subject: [PATCH] V11.0: measure VM activity and separate object lookup, calls
+ and field access
+
+---
+ Cargo.toml                             |  4 ++
+ benchmarks/lua-suite/object_factors.py | 55 ++++++++++++++++++++
+ benchmarks/lua-suite/profile_cases.py  | 59 ++++++++++++++++++++++
+ docs/v11/BASELINE.md                   | 70 ++++++++++++++++++++++++++
+ examples/vm_profile.rs                 | 15 ++++++
+ src/core/ldo.rs                        |  9 ++++
+ src/core/lgc.rs                        |  2 +
+ src/core/lgc/control.rs                |  1 +
+ src/core/lgc/weak.rs                   |  2 +
+ src/core/lmem.rs                       |  2 +
+ src/core/ltable.rs                     |  3 ++
+ src/core/ltable/runtime.rs             |  1 +
+ src/core/ltm.rs                        | 10 ++++
+ src/core/lvm/runtime/execute.rs        | 11 ++++
+ src/profile.rs                         | 66 ++++++++++++++++++++++++
+ tests/thirdparty/check_profile.py      | 17 ++++---
+ 16 files changed, 320 insertions(+), 7 deletions(-)
+ create mode 100644 benchmarks/lua-suite/object_factors.py
+ create mode 100644 benchmarks/lua-suite/profile_cases.py
+ create mode 100644 docs/v11/BASELINE.md
+ create mode 100644 examples/vm_profile.rs
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 134c632..7a96b4a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -52,3 +52,7 @@ required-features = ["c-api"]
+ [[example]]
+ name = "native_stream"
+ required-features = ["rust-api"]
++
++[[example]]
++name = "vm_profile"
++required-features = ["vm-profile", "rust-api"]
+diff --git a/benchmarks/lua-suite/object_factors.py b/benchmarks/lua-suite/object_factors.py
+new file mode 100644
+index 0000000..785cb7d
+--- /dev/null
++++ b/benchmarks/lua-suite/object_factors.py
+@@ -0,0 +1,55 @@
++"""Run controlled variants of objects with the normal run.py arguments."""
++import run
++
++SETUP = """
++local account={}
++account.__index=account
++function account:post(amount)
++  self.balance=self.balance+amount
++  return self.balance
++end
++local a=setmetatable({balance=0},account)
++local post=account.post
++"""
++BODIES = {
++    "method": "s=s+a:post(amount)",
++    "direct": "s=s+account.post(a,amount)",
++    "cached": "s=s+post(a,amount)",
++    "fields": "a.balance=a.balance+amount s=s+a.balance",
++    "scalar": "balance=balance+amount s=s+balance",
++}
++
++
++def main():
++    source, marker, driver = run.SOURCE.partition("local fn=assert(cases[case])")
++    assert marker
++    source += SETUP
++    for name, body in BODIES.items():
++        init = "local balance=seed" if name == "scalar" else "a.balance=seed"
++        source += f"""
++function cases.{name}(seed)
++  local a,account,post=a,account,post
++  {init}
++  local s=0
++  for i=1,4096 do
++    local amount=i%7-3
++    {body}
++  end
++  return s
++end
++"""
++    source += """
++for seed=17,23 do
++  local ref=cases.objects(seed)
++  for _,name in ipairs({'method','direct','cached','fields','scalar'}) do
++    assert(cases[name](seed)==ref)
++  end
++end
++"""
++    run.SOURCE = source + marker + driver
++    run.GROUPS = {"factors": "objects " + " ".join(BODIES)}
++    run.main()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/benchmarks/lua-suite/profile_cases.py b/benchmarks/lua-suite/profile_cases.py
+new file mode 100644
+index 0000000..c0b0a96
+--- /dev/null
++++ b/benchmarks/lua-suite/profile_cases.py
+@@ -0,0 +1,59 @@
++"""Measure VM events, never elapsed time. Run trusted binaries only."""
++import argparse
++import csv
++import subprocess
++import sys
++from pathlib import Path
++
++from run import GROUPS, SOURCE, invoke
++
++
++def sample(binary, case, expected):
++    setup, marker, _ = SOURCE.partition("local start=os.clock()")
++    assert marker
++    chunk = f"local case='{case}'\n" + setup + """
++return function()
++  local checksum=0
++  for i=1,7 do checksum=checksum+fn(17+i%7) end
++  return checksum
++end
++"""
++    p = subprocess.run([binary], input=chunk, capture_output=True, text=True,
++                       timeout=30, check=True)
++    assert p.stdout.strip() == expected, (case, p.stdout, expected)
++    counts = {}
++    for line in p.stderr.splitlines():
++        prefix, kind, name, value = line.split(",")
++        assert prefix == "vm" and kind in ("dispatch", "event")
++        assert name not in counts and name != "UNKNOWN"
++        counts[name] = int(value)
++    def total(names):
++        return sum(counts.get(k, 0) for k in names.split())
++    assert total("GetHit GetMiss") == total("GETTABUP GETTABLE GETI GETFIELD SELF")
++    assert total("SetHit SetMiss") == total("SETTABUP SETTABLE SETI SETFIELD")
++    assert counts["LuaFrame"] and counts["ReturnCommit"]
++    if case in ("pool", "churn", "motion"):
++        assert total("TableCreate") == {"pool": 455, "churn": 28679, "motion": 0}[case]
++    return counts
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("reference", type=Path)
++    parser.add_argument("binary", type=Path)
++    args = parser.parse_args()
++    rows = []
++    for case in (" ".join(GROUPS.values()) + " small hot wide skew").split():
++        (_, checksum), _, _ = invoke(args.reference.resolve(), case, 7)
++        for trial in range(3):
++            counts = sample(args.binary.resolve(), case, checksum)
++            rows.append(dict(case=case, trial=trial, checksum=checksum, **counts))
++    keys = ["case", "trial", "checksum"]
++    keys += sorted(set().union(*rows).difference(keys))
++    writer = csv.DictWriter(sys.stdout, keys, restval=0)
++    writer.writeheader()
++    writer.writerows(rows)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/docs/v11/BASELINE.md b/docs/v11/BASELINE.md
+new file mode 100644
+index 0000000..5d05914
+--- /dev/null
++++ b/docs/v11/BASELINE.md
+@@ -0,0 +1,70 @@
++# V11.0 基线和对象访问拆分
++
++基线取 V10.3 ac707d4，Linux x86-64，Rust 1.100.1，普通 Full Release，无 PGO/JIT。
++官方 Lua 5.5.1、冻结基线和相同文件的重复角色同轮随机排序。每批各跑 CPU 2、3
++每核 10 轮，第二批交换 CPU 顺序，目标 15 ms。36 项分成核心 24、外部库 8、压力 4。
++每项取同轮耗时比中位数，核心取几何平均。区间按 CPU 分层整轮重采样 3000 次，
++只反映本机轮间波动。普通构建的 .text 与冻结基线 SHA256 相同，整文件摘要不同。
++
++| 核心耗时 / C | 基线 | 95% 区间 | 重复角色 |
++|---|---:|---:|---:|
++| 第一批 | 1.3482 | 1.3293–1.3690 | 1.3477 |
++| 第二批 | 1.3459 | 1.3280–1.3653 | 1.3576 |
++
++## 独立诊断
++
++在仓库根目录设置 LUA_SRC 指向官方 src，执行以下命令。
++
++```sh
++cargo build --locked --release --no-default-features --features full,vm-profile --example vm_profile --target-dir target/profile
++python3 -B benchmarks/lua-suite/profile_cases.py "$LUA_SRC/lua" target/profile/release/examples/vm_profile > counters.csv
++```
++
++每项启动三个独立进程。Rust 宿主加载脚本、预热、完整 GC 后清零，调用一次包装函数，
++包含 7 次标准种子调用，返回后立即报告。校验 24 核心和 4 压力的校验和、读写分派守恒及部分已知建表数。
++下表为中位数，时间比来自上面的普通构建。诊断程序不参与计时。
++
++| 负载 | 两批耗时 / C | 建表 | GC 步进 | 短键覆盖 | Lua 帧安装 |
++|---|---|---:|---:|---:|---:|
++| pool | 1.880 / 1.917 | 455 | 0 | 27776 | 8 |
++| churn | 1.185 / 1.189 | 28679 | 142 | 0 | 8 |
++| combat | 1.743 / 1.793 | 903 | 6 | 37632 | 8 |
++| objects | 1.899 / 1.832 | 14 | 0 | 28672 | 28680 |
++| closure | 1.368 / 1.400 | 0 | 0 | 0 | 28687 |
++
++分派只计主循环实际解码。GetHit 和 SetHit 表示首探直接完成，包含成功插入。
++WriteHashProbe 统计 write_slot 的节点检查，包含慢路径。TableIndex 计表型 __index 转发。
++GcStep 计通过暂停检查的步进，TableScanSlots 累加 traverse_table 的容量。
++BackBarrier 计通过守卫的反向屏障。分配字节只覆盖 VM 分配器成功更新，PeakGrowth
++为相对窗口起点的最大正净增长，不含宿主和 Rust 在该分配器之外的内存。
++计数本身不能换算成时间占比。诊断测试已将旧版 prefix 断言更新为当前分派及元方法检查。
++
++## 对象访问拆分
++
++用普通构建执行，第二批更换输出目录并交换 CPU 顺序。每个变体先与原用例核对全部 7 个种子。
++
++```sh
++python3 -B benchmarks/lua-suite/object_factors.py factors23 C="$LUA_SRC/lua" base="$B" repeat="$B" --rounds 10 --cpus 2,3 --ms 15
++```
++
++B 指向冻结的 V10.3 可执行文件。每轮两程序的耗时差除以 reps 和 4096 后取中位数，单位 ns/次。
++除原用例外均预建实例，循环内计算相同 amount，并在每次样本开始重置余额。
++
++| 操作 | 第一批 | 第二批 | 重复角色两批 |
++|---|---:|---:|---:|
++| 原 objects | 41.23 | 38.73 | 39.58 / 38.76 |
++| 预建实例，方法调用 | 38.98 | 40.67 | 41.17 / 42.13 |
++| 直接从类取方法 | 32.72 | 31.74 | 32.97 / 33.91 |
++| 缓存方法 | 29.37 | 27.35 | 26.34 / 26.74 |
++| 展开调用，保留两读一写 | 16.63 | 14.02 | 19.48 / 13.79 |
++| 仅局部变量 | 2.46 | 2.49 | 2.36 / 2.12 |
++
++预建实例未稳定缩小差距。方法查找、调用和字段更新均值得拆分验证。变体会改变字节码和寄存器使用，
++各行差值不能当作独立成本相加。pool、combat 和 objects 共同覆盖大量短键更新，先验证已存在短键
++的一次定位更新，保留数组入口，避免 V9 重复探测。用 orders、matrix、template、middleclass 检查回退。
++第二项独立验证 Lua 调用和返回，以 closure 交叉检查。GC 优化另看 churn 的分配和扫描数据。
++
++## 尚未解决
++
++tests/reader_handler.lua 第 5 行在官方 Lua 通过，在冻结基线和本分支普通构建均失败。
++需独立处理错误对象与回溯语义。未运行完整官方套件、ABI 全矩阵和长测。本阶段没有生产提速结论。
+diff --git a/examples/vm_profile.rs b/examples/vm_profile.rs
+new file mode 100644
+index 0000000..7b47e7a
+--- /dev/null
++++ b/examples/vm_profile.rs
+@@ -0,0 +1,15 @@
++//! Read a setup chunk returning a function, measure one call before VM teardown.
++use rs_lua::{Lua, LuaFunction, profile};
++use std::io::{self, Read};
++
++fn main() -> Result<(), Box<dyn std::error::Error>> {
++    let mut source = Vec::new();
++    io::stdin().read_to_end(&mut source)?;
++    let mut lua = Lua::new()?;
++    let sample: LuaFunction = lua.eval(source)?;
++    profile::reset();
++    let checksum: i64 = sample.call(&mut lua, ())?;
++    profile::report();
++    println!("{checksum}");
++    Ok(())
++}
+diff --git a/src/core/ldo.rs b/src/core/ldo.rs
+index 8cc145f..70b3dec 100644
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -74,6 +74,13 @@ pub(super) unsafe fn luaD_reallocstack(
+         (*l).stack.ptr = new;
+         convert::<false>(l, new);
+         (*l).stack_last.ptr = new.add(size);
++        #[cfg(feature = "vm-profile")]
++        if count > oldcount {
++            count_vm!(StackGrow);
++            count_vm!(NilSlots, (count - oldcount) as u64);
++        } else if count < oldcount {
++            count_vm!(StackShrink);
++        }
+         for n in oldcount..count {
+             new.add(n).write(StackValue::EMPTY)
+         }
+@@ -286,6 +293,7 @@ impl Target {
+                 top = top.add(1);
+             }
+             (*l).top.ptr = top;
++            count_vm!(LuaFrame);
+             Call::Lua(Installed(ci, self.closure))
+         }
+     }
+@@ -412,6 +420,7 @@ impl Returned {
+             let status = (*ci).status;
+             (*l).top.ptr = top;
+             (*l).ci = caller;
++            count_vm!(ReturnCommit);
+             if status & (CallInfo::FRESH | CallInfo::C) != 0 {
+                 Self(None)
+             } else {
+diff --git a/src/core/lgc.rs b/src/core/lgc.rs
+index 0d0ad4f..0ca890b 100644
+--- a/src/core/lgc.rs
++++ b/src/core/lgc.rs
+@@ -327,6 +327,7 @@ pub(super) unsafe fn barrier_back(l: *mut lua_State, o: *mut GCObject, v: TValue
+         if (*o).marked & BLACK == 0 || v.tt & 64 == 0 || (*v.value.gc).marked & WHITE == 0 {
+             return;
+         }
++        count_vm!(BackBarrier);
+         let old = (*o).marked & AGE;
+         if old == 6 {
+             (*o).marked &= !BLACK
+@@ -350,6 +351,7 @@ impl super::lmem::Allocator {
+     /// frame. The allocation domain always belongs to the same universe.
+     #[inline]
+     pub(super) unsafe fn remember_write(self, owner: *mut GCObject, v: TValue) {
++        count_vm!(RememberWrite);
+         unsafe {
+             if (*owner).marked & BLACK == 0 || v.tt & 64 == 0 || v.value.gc == owner {
+                 return;
+diff --git a/src/core/lgc/control.rs b/src/core/lgc/control.rs
+index 9c34977..470892e 100644
+--- a/src/core/lgc/control.rs
++++ b/src/core/lgc/control.rs
+@@ -141,6 +141,7 @@ unsafe fn step(l: *mut lua_State) {
+             }
+             return;
+         }
++        count_vm!(GcStep);
+         if (*g).gckind == GEN_MINOR {
+             generation::young(l);
+             return;
+diff --git a/src/core/lgc/weak.rs b/src/core/lgc/weak.rs
+index e8e46a2..0f41a6f 100644
+--- a/src/core/lgc/weak.rs
++++ b/src/core/lgc/weak.rs
+@@ -86,6 +86,8 @@ pub(super) unsafe fn traverse_table(l: *mut lua_State, t: *mut Table) -> usize {
+     unsafe {
+         let g = (*l).global;
+         let (mt, array, nodes) = (*t).gc_shape();
++        count_vm!(TableScan);
++        count_vm!(TableScanSlots, (array + nodes) as u64);
+         mark(l, mt.cast());
+         match mode(l, mt) {
+             0 => {
+diff --git a/src/core/lmem.rs b/src/core/lmem.rs
+index 66dcb14..8d85128 100644
+--- a/src/core/lmem.rs
++++ b/src/core/lmem.rs
+@@ -28,6 +28,8 @@ impl Allocator {
+     unsafe fn update(self, old: usize, new: usize) {
+         unsafe {
+             (*self.0).live = self.bytes() - old + new;
++            #[cfg(feature = "vm-profile")]
++            crate::profile::allocation(old, new);
+         }
+     }
+     #[cfg(any(feature = "c-api", not(feature = "rust-api")))]
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index a6292c2..6d7a1e6 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -763,6 +763,7 @@ impl Table {
+         if let Some(i) = key.array_index()
+             && i < self.asize()
+         {
++            count_vm!(WriteArrayProbe);
+             return WriteSlot::Array(i);
+         }
+         if self.capacity() == 0 {
+@@ -770,7 +771,9 @@ impl Table {
+         }
+         let mut pos = self.main(key);
+         let mut deleted = WriteSlot::Absent;
++        count_vm!(WriteHashLookup);
+         loop {
++            count_vm!(WriteHashProbe);
+             let node = self.node(pos);
+             if node.live() {
+                 if node.key().raw_equal(key) {
+diff --git a/src/core/ltable/runtime.rs b/src/core/ltable/runtime.rs
+index 74aec93..83c60bd 100644
+--- a/src/core/ltable/runtime.rs
++++ b/src/core/ltable/runtime.rs
+@@ -95,6 +95,7 @@ impl lua_State {
+                     (*p).resize_array(alloc, array)?;
+                 }
+             }
++            count_vm!(TableCreate);
+             Some(value)
+         }
+     }
+diff --git a/src/core/ltm.rs b/src/core/ltm.rs
+index 53c3eab..fd8ee4b 100644
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -193,8 +193,18 @@ pub(super) unsafe fn luaV_finishget(
+                 }
+             };
+             if tm.tt & 15 == LUA_TFUNCTION {
++                count_vm!(FunctionIndex);
+                 return luaT_callTM(l, tm, &[obj, key], true);
+             }
++            #[cfg(feature = "vm-profile")]
++            {
++                if obj.string().is_some() {
++                    count_vm!(StringIndex);
++                }
++                if tm.table().is_some() {
++                    count_vm!(TableIndex);
++                }
++            }
+             obj = tm;
+             match luaV_fastget(obj, key) {
+                 Ok(v) => return Ok(v),
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index c93ff66..e015cf8 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -146,6 +146,8 @@ pub(in crate::core) unsafe fn luaV_execute(
+                     code.fetch_present(&(*p).code)
+                 };
+                 let op = i.op();
++                #[cfg(feature = "vm-profile")]
++                crate::profile::add(op as usize, 1);
+                 // SAFETY: use only fields/spans proved by validate::word for
+                 // this opcode. CLOSE admits the one-past index, MMBIN uses
+                 // another word and TFOR can consume a second stage. Each has
+@@ -319,6 +321,12 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             OP_GETTABLE => ltm::luaV_fastget(object, key),
+                             _ => ltm::field(object, key),
+                         };
++                        #[cfg(feature = "vm-profile")]
++                        if result.is_ok() {
++                            count_vm!(GetHit);
++                        } else {
++                            count_vm!(GetMiss);
++                        }
+                         let value = match result {
+                             Ok(value) => value,
+                             Err(miss) => protect!(ltm::luaV_finishget(l, object, key, miss)),
+@@ -339,7 +347,10 @@ pub(in crate::core) unsafe fn luaV_execute(
+                         };
+                         let value = if k { constant!(c) } else { read!(c) };
+                         if !ltm::probe_set(l, object, key, value) {
++                            count_vm!(SetMiss);
+                             protect!(ltm::finish_set(l, object, key, value));
++                        } else {
++                            count_vm!(SetHit);
+                         }
+                     }
+                     OP_NEWTABLE => {
+diff --git a/src/profile.rs b/src/profile.rs
+index 0213da7..3a5ea6c 100644
+--- a/src/profile.rs
++++ b/src/profile.rs
+@@ -20,6 +20,22 @@ events!(
+     StackShrink,
+     NilSlots,
+     GcStep,
++    TableCreate,
++    TableScan,
++    TableScanSlots,
++    WriteArrayProbe,
++    WriteHashLookup,
++    WriteHashProbe,
++    RememberWrite,
++    BackBarrier,
++    LuaFrame,
++    ReturnCommit,
++    AllocCreate,
++    AllocResize,
++    AllocFree,
++    AllocGrowth,
++    AllocReleased,
++    PeakGrowth,
+     InternHit,
+     InternMiss,
+     ShortLookup,
+@@ -62,3 +78,53 @@ pub fn report() {
+         }
+     });
+ }
++
++/// Start a fresh measurement on this thread.
++#[doc(hidden)]
++pub fn reset() {
++    COUNTS.with(|counts| {
++        for c in counts {
++            c.set(0);
++        }
++    });
++}
++
++/// Positive high water mark relative to the window's initial live byte count.
++pub(crate) fn allocation(old: usize, new: usize) {
++    use Event::*;
++    let kind = match (old, new) {
++        (0, 0) => return,
++        (0, _) => AllocCreate,
++        (_, 0) => AllocFree,
++        _ => AllocResize,
++    };
++    event(kind, 1);
++    if new < old {
++        event(AllocReleased, (old - new) as u64);
++        return;
++    }
++    event(AllocGrowth, (new - old) as u64);
++    COUNTS.with(|c| {
++        let peak = &c[WIDTH + PeakGrowth as usize];
++        let delta = c[WIDTH + AllocGrowth as usize]
++            .get()
++            .saturating_sub(c[WIDTH + AllocReleased as usize].get());
++        peak.set(peak.get().max(delta));
++    });
++}
++
++#[test]
++fn window_peak() {
++    use Event::*;
++    reset();
++    allocation(9, 0);
++    allocation(0, 12);
++    allocation(12, 17);
++    allocation(17, 3);
++    COUNTS.with(|c| {
++        assert_eq!(c[WIDTH + PeakGrowth as usize].get(), 8);
++        assert_eq!(c[WIDTH + AllocReleased as usize].get(), 23);
++    });
++    reset();
++    COUNTS.with(|c| assert!(c.iter().all(|n| n.get() == 0)));
++}
+diff --git a/tests/thirdparty/check_profile.py b/tests/thirdparty/check_profile.py
+index 5079f1c..00dbcc1 100644
+--- a/tests/thirdparty/check_profile.py
++++ b/tests/thirdparty/check_profile.py
+@@ -20,6 +20,9 @@ t.answer=1
+ local j=0
+ while j<100 do j=j+1 t.answer=j end
+ assert(t.answer==100 and t.absent==nil)
++local a=setmetatable({}, {__index=function() return 42 end})
++assert(a.x==42)
++collectgarbage("collect")
+ print(total)
+ """
+ for index,path in enumerate(sys.argv[1:]):
+@@ -33,14 +36,14 @@ for index,path in enumerate(sys.argv[1:]):
+         prefix,kind,name,value=line.split(",")
+         assert prefix=="vm"
+         counters[kind,name]=int(value)
+-    assert counters["event","NumericSelfSkip"]==1
+-    assert counters["event","PrefixReturn"]==100
+-    assert counters["prefix_attempt","SELF"]==100
+-    assert counters.get(("prefix_stop","SELF"),0)==0
+-    assert counters.get(("dispatch","SELF"),0)==0
+-    assert counters["dispatch","SUB"]==100
+-    assert counters["prefix_attempt","SUB"]==100
++    assert counters["dispatch","SELF"]==100
++    assert counters["dispatch","SUB"]==200  # pair and accumulation
+     events = {name:n for (kind,name),n in counters.items() if kind == "event"}
++    assert events["StringIndex"] == 100 and events["TableIndex"] >= 100
++    assert events["FunctionIndex"] == 1
++    assert events["SetHit"] >= 100 and events["GetMiss"] >= 101
++    assert events["TableCreate"] > 0 and events["TableScanSlots"] > 0
++    assert events["AllocGrowth"] >= events["PeakGrowth"] > 0
+     assert events["ShortUpdate"] >= 100 and events["ShortInsert"] >= 1
+     assert events["ShortHit"] >= 101
+     assert events["ShortHit"] <= events["ShortLookup"]
+-- 
+2.56.1
+

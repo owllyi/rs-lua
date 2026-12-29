@@ -1,0 +1,140 @@
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index 6d7a1e6..61c0861 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -573,7 +573,34 @@ impl Table {
+     #[inline(always)]
+     pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+         let key = key.normalize_key();
+-        let slot = self.write_slot(key);
++        if let Some(i) = key.array_index()
++            && i < self.asize()
++        {
++            count_vm!(WriteArrayProbe);
++            if self.array_get(i).tt == LUA_TNIL && !self.no_newindex() {
++                return SetResult::Miss;
++            }
++            self.write_array(alloc, i, value);
++            return SetResult::Updated;
++        }
++        let slot = self.hash_slot(key);
++        self.commit_probe(alloc, key, value, slot)
++    }
++
++    #[inline(always)]
++    pub(super) fn pset_short(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
++        let slot = self.short_slot(key);
++        self.commit_probe(alloc, key, value, slot)
++    }
++
++    #[inline(always)]
++    fn commit_probe(
++        &mut self,
++        alloc: Allocator,
++        key: TValue,
++        value: TValue,
++        slot: WriteSlot,
++    ) -> SetResult {
+         match slot {
+             WriteSlot::Array(i) if self.array_get(i).tt != LUA_TNIL || self.no_newindex() => {
+                 self.write_array(alloc, i, value);
+@@ -766,6 +793,10 @@ impl Table {
+             count_vm!(WriteArrayProbe);
+             return WriteSlot::Array(i);
+         }
++        self.hash_slot(key)
++    }
++
++    fn hash_slot(&self, key: TValue) -> WriteSlot {
+         if self.capacity() == 0 {
+             return WriteSlot::Absent;
+         }
+@@ -791,6 +822,40 @@ impl Table {
+         }
+     }
+ 
++    #[inline(always)]
++    fn short_slot(&self, key: TValue) -> WriteSlot {
++        debug_assert_eq!(key.tt, LUA_VSHRSTR | 64);
++        if self.capacity() == 0 {
++            return WriteSlot::Absent;
++        }
++        let mut pos = self.main(key);
++        let mut deleted = WriteSlot::Absent;
++        count_vm!(WriteHashLookup);
++        loop {
++            count_vm!(WriteHashProbe);
++            let node = self.node(pos);
++            if node.live() {
++                let stored = node.key();
++                let same = if stored.tt == (LUA_VSHRSTR | 64) {
++                    stored.gc_object() == key.gc_object()
++                } else {
++                    stored.raw_equal(key)
++                };
++                if same {
++                    return WriteSlot::Occupied(pos);
++                }
++            } else if let Some(old) = node.pending_key()
++                && old.raw_equal(key)
++            {
++                deleted = WriteSlot::Deleted(pos, old);
++            }
++            if node.link == 0 {
++                return deleted;
++            }
++            pos = node.link as usize - 1;
++        }
++    }
++
+     fn write_array(&mut self, alloc: Allocator, i: usize, value: TValue) {
+         // SAFETY: i was checked against this array. No collection or resize
+         // occurs between write_slot and this store.
+diff --git a/src/core/ltm.rs b/src/core/ltm.rs
+index fd8ee4b..9ae3670 100644
+--- a/src/core/ltm.rs
++++ b/src/core/ltm.rs
+@@ -231,6 +231,25 @@ pub(super) unsafe fn probe_set(l: *mut lua_State, obj: TValue, key: TValue, valu
+     }
+ }
+ 
++#[inline(never)]
++pub(super) unsafe fn probe_field(
++    l: *mut lua_State,
++    obj: TValue,
++    key: TValue,
++    value: TValue,
++) -> bool {
++    if key.tt != (LUA_VSHRSTR | 64) {
++        return unsafe { probe_set(l, obj, key, value) };
++    }
++    unsafe {
++        if let Some(t) = obj.table() {
++            let alloc = (*(*l).global).alloc;
++            return !matches!((*t).pset_short(alloc, key, value), SetResult::Miss);
++        }
++        false
++    }
++}
++
+ pub(crate) unsafe fn luaV_set(
+     l: *mut lua_State,
+     obj: TValue,
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index e015cf8..c056ff3 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -346,7 +346,12 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             _ => constant!(b),
+                         };
+                         let value = if k { constant!(c) } else { read!(c) };
+-                        if !ltm::probe_set(l, object, key, value) {
++                        let done = if op == OP_SETFIELD {
++                            ltm::probe_field(l, object, key, value)
++                        } else {
++                            ltm::probe_set(l, object, key, value)
++                        };
++                        if !done {
+                             count_vm!(SetMiss);
+                             protect!(ltm::finish_set(l, object, key, value));
+                         } else {

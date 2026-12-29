@@ -1,0 +1,86 @@
+diff --git a/src/core/lresume.rs b/src/core/lresume.rs
+index 5c41d6f..4b78164 100644
+--- a/src/core/lresume.rs
++++ b/src/core/lresume.rs
+@@ -14,6 +14,48 @@ use crate::{
+ };
+ use std::ptr::null_mut;
+ 
++#[cfg(all(feature = "rust-api", feature = "c-api"))]
++#[inline(never)]
++pub(super) unsafe fn leaf(l: *mut lua_State, func: StkId) -> VmResult<bool> {
++    unsafe {
++        let f = (*func).get();
++        if f.tt != LUA_VLCF
++            || !std::ptr::fn_addr_eq(f.value.f, crate::libs::lbaselib::IPairsAux as lua_CFunction)
++            || (*l).hookmask != 0
++            || (*(*l).ci).next.is_null()
++            || !ldo::can_replace(l, func)
++            || (*l).stack_last.ptr.offset_from((*l).top.ptr) <= LUA_MINSTACK as isize
++        {
++            return Ok(false);
++        }
++
++        if (*l).ncalls & 65535 >= 199 {
++            return Ok(false);
++        }
++        let Some(t) = (*func.add(1)).get().table() else {
++            return Ok(false);
++        };
++        let Some(i) = (*func.add(2)).get().as_integer() else {
++            return Ok(false);
++        };
++        let i = i.wrapping_add(1);
++        let Some(v) = (*t).array_value(i) else {
++            return Ok(false);
++        };
++        if v.tt == LUA_TNIL {
++            return Ok(false);
++        }
++        let k = crate::defs::lobject::TValue::integer(i);
++
++        (*l).ncalls += 1;
++        (*func).set(k);
++        (*func.add(1)).set(v);
++        (*l).top.ptr = func.add(2);
++        (*l).ncalls -= 1;
++        Ok(true)
++    }
++}
++
+ pub(crate) const FORWARD: i32 = 0x100;
+ const RECOVERY: u32 = 7 << 12;
+ 
+@@ -142,7 +184,10 @@ pub(super) unsafe fn invoke(
+ 
+ #[cfg(feature = "c-api")]
+ unsafe extern "C" {
+-    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++    #[expect(
++        improper_ctypes,
++        reason = "C sees lua_State only through opaque pointers, never by value"
++    )]
+     fn rs_invoke_k(l: *mut lua_State, k: lua_KFunction, status: i32, ctx: isize) -> i32;
+ }
+ unsafe fn continuation(l: *mut lua_State, ci: *mut CallInfo, status: i32) -> VmResult<usize> {
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index c93ff66..25ef81e 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -606,7 +606,15 @@ pub(in crate::core) unsafe fn luaV_execute(
+                             (*l).top.ptr = window.limit(a + 6);
+                             save!();
+                             window.retire();
+-                            ldo::call_yieldable(l, 2, stage.c() as i32)?;
++                            #[cfg(all(feature = "rust-api", feature = "c-api"))]
++                            let done = stage.c() == 2
++                                && events == 0
++                                && crate::core::lresume::leaf(l, (*l).top.ptr.sub(3))?;
++                            #[cfg(not(all(feature = "rust-api", feature = "c-api")))]
++                            let done = false;
++                            if !done {
++                                ldo::call_yieldable(l, 2, stage.c() as i32)?;
++                            }
+                             refresh!();
+                             stage = code.fetch(&(*p).code).ok_or(LUA_ERRRUN)?;
+                             check(stage.op() == OP_TFORLOOP && stage.a() == a)?;

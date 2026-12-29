@@ -1,0 +1,2 @@
+GNU C11 / libc / libm compile, link and execute: OK
+GNU C++17 compile, link and execute: OK

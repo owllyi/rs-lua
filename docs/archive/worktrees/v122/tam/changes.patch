@@ -1,0 +1,130 @@
+diff --git a/src/core/lresume.rs b/src/core/lresume.rs
+index 5c41d6f..f621b4c 100644
+--- a/src/core/lresume.rs
++++ b/src/core/lresume.rs
+@@ -14,6 +14,36 @@ use crate::{
+ };
+ use std::ptr::null_mut;
+ 
++#[cfg(all(feature = "rust-api", feature = "c-api"))]
++#[inline(never)]
++pub(super) unsafe fn leaf(l: *mut lua_State, func: StkId) -> VmResult<bool> {
++    unsafe {
++        let f = (*func).get();
++        if f.tt != LUA_VLCF
++            || !std::ptr::fn_addr_eq(f.value.f, crate::libs::lbaselib::Type as lua_CFunction)
++            || (*l).hookmask != 0
++            || (*(*l).ci).next.is_null()
++            || !ldo::can_replace(l, func)
++            || (*l).stack_last.ptr.offset_from((*l).top.ptr) <= LUA_MINSTACK as isize
++        {
++            return Ok(false);
++        }
++
++        if (*l).gc_due() {
++            return Ok(false);
++        }
++        let name = crate::core::lapi::type_name(((*func.add(1)).get().tt & 15).into()).to_bytes();
++        let Some(v) = (*l).type_hit(name) else {
++            return Ok(false);
++        };
++
++        (*func).set(v);
++        (*l).top.ptr = func.add(1);
++
++        Ok(true)
++    }
++}
++
+ pub(crate) const FORWARD: i32 = 0x100;
+ const RECOVERY: u32 = 7 << 12;
+ 
+@@ -142,7 +172,10 @@ pub(super) unsafe fn invoke(
+ 
+ #[cfg(feature = "c-api")]
+ unsafe extern "C" {
+-    #[expect(improper_ctypes, reason = "C sees lua_State only through opaque pointers, never by value")]
++    #[expect(
++        improper_ctypes,
++        reason = "C sees lua_State only through opaque pointers, never by value"
++    )]
+     fn rs_invoke_k(l: *mut lua_State, k: lua_KFunction, status: i32, ctx: isize) -> i32;
+ }
+ unsafe fn continuation(l: *mut lua_State, ci: *mut CallInfo, status: i32) -> VmResult<usize> {
+diff --git a/src/core/lstring.rs b/src/core/lstring.rs
+index e3d445d..79e789c 100644
+--- a/src/core/lstring.rs
++++ b/src/core/lstring.rs
+@@ -453,11 +453,19 @@ impl lua_State {
+ 
+     pub(super) fn existing_short_key(&self, bytes: &[u8]) -> Option<TValue> {
+         // Lookup only. The caller uses the identity as a key without allocating.
+-        unsafe { (*self.global).strings.find(luaS_hash(bytes, self.seed()), bytes) }
++        unsafe {
++            (*self.global)
++                .strings
++                .find(luaS_hash(bytes, self.seed()), bytes)
++        }
+     }
+     fn strings(&mut self) -> &mut StringTable {
+         unsafe { &mut (*self.global).strings }
+     }
++    #[cfg(all(feature = "rust-api", feature = "c-api"))]
++    pub(crate) fn type_hit(&mut self, bytes: &[u8]) -> Option<TValue> {
++        self.lookup_short(luaS_hash(bytes, self.seed()), bytes)
++    }
+     fn lookup_short(&mut self, hash: u32, bytes: &[u8]) -> Option<TValue> {
+         let found = self.strings().find(hash, bytes);
+         #[cfg(feature = "vm-profile")]
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index c93ff66..786de54 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -351,7 +351,16 @@ pub(in crate::core) unsafe fn luaV_execute(
+                     OP_ADDI => arith!(OP_ADD, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
+                     OP_ADDK => arith!(OP_ADD, read!(i.b()), constant!(i.c())),
+                     OP_SUBK => arith!(OP_SUB, read!(i.b()), constant!(i.c())),
+-                    OP_MULK => arith!(OP_MUL, read!(i.b()), constant!(i.c())),
++                    OP_MULK => {
++                        let x = read!(i.b());
++                        let y = constant!(i.c());
++                        if let (Some(lf), Some(rf)) = (x.as_float(), y.as_float()) {
++                            jump!(1);
++                            store!(i.a(), TValue::float(lf * rf));
++                        } else {
++                            arith!(OP_MUL, x, y);
++                        }
++                    }
+                     OP_MODK => arith!(OP_MOD, read!(i.b()), constant!(i.c())),
+                     OP_POWK => arith!(OP_POW, read!(i.b()), constant!(i.c())),
+                     OP_DIVK => arith!(OP_DIV, read!(i.b()), constant!(i.c())),
+@@ -361,7 +370,16 @@ pub(in crate::core) unsafe fn luaV_execute(
+                     OP_BXORK => arith!(OP_BXOR, read!(i.b()), constant!(i.c())),
+                     OP_SHLI => arith!(OP_SHL, TValue::integer(i.c() as i64 - 127), read!(i.b())),
+                     OP_SHRI => arith!(OP_SHR, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
+-                    OP_ADD => arith!(OP_ADD, read!(i.b()), read!(i.c())),
++                    OP_ADD => {
++                        let x = read!(i.b());
++                        let y = read!(i.c());
++                        if let (Some(lf), Some(rf)) = (x.as_float(), y.as_float()) {
++                            jump!(1);
++                            store!(i.a(), TValue::float(lf + rf));
++                        } else {
++                            arith!(OP_ADD, x, y);
++                        }
++                    }
+                     OP_SUB => arith!(OP_SUB, read!(i.b()), read!(i.c())),
+                     OP_MUL => arith!(OP_MUL, read!(i.b()), read!(i.c())),
+                     OP_MOD => arith!(OP_MOD, read!(i.b()), read!(i.c())),
+@@ -502,6 +520,11 @@ pub(in crate::core) unsafe fn luaV_execute(
+                         }
+                         save!();
+                         window.retire();
++                        #[cfg(all(feature = "rust-api", feature = "c-api"))]
++                        if b == 2 && c == 2 && events == 0 && crate::core::lresume::leaf(l, func)? {
++                            refresh!();
++                            continue;
++                        }
+                         match ldo::prepare_call(l, func, c as i32 - 1)? {
+                             Call::Lua(active) => {
+                                 (ci, cl, p, code) = begin!(active);

@@ -1,0 +1,22 @@
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index c93ff66..126accb 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -351,7 +351,16 @@ pub(in crate::core) unsafe fn luaV_execute(
+                     OP_ADDI => arith!(OP_ADD, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
+                     OP_ADDK => arith!(OP_ADD, read!(i.b()), constant!(i.c())),
+                     OP_SUBK => arith!(OP_SUB, read!(i.b()), constant!(i.c())),
+-                    OP_MULK => arith!(OP_MUL, read!(i.b()), constant!(i.c())),
++                    OP_MULK => {
++                        let x = read!(i.b());
++                        let y = constant!(i.c());
++                        if let (Some(lf), Some(rf)) = (x.as_float(), y.as_float()) {
++                            jump!(1);
++                            store!(i.a(), TValue::float(lf * rf));
++                        } else {
++                            arith!(OP_MUL, x, y);
++                        }
++                    }
+                     OP_MODK => arith!(OP_MOD, read!(i.b()), constant!(i.c())),
+                     OP_POWK => arith!(OP_POW, read!(i.b()), constant!(i.c())),
+                     OP_DIVK => arith!(OP_DIV, read!(i.b()), constant!(i.c())),

@@ -1,0 +1,116 @@
+
+bin/field:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000052eb0 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_>:
+   52eb0:	push   %rbp
+   52eb1:	push   %r15
+   52eb3:	push   %r14
+   52eb5:	push   %r13
+   52eb7:	push   %r12
+   52eb9:	push   %rbx
+   52eba:	sub    $0x38,%rsp
+   52ebe:	mov    %rdx,%r14
+   52ec1:	mov    %rdi,%r15
+   52ec4:	mov    (%rdx),%rax
+   52ec7:	cmpb   $0x3,0x8(%rdx)
+   52ecb:	sete   %cl
+   52ece:	test   %rax,%rax
+   52ed1:	setg   %dl
+   52ed4:	and    %cl,%dl
+   52ed6:	cmp    $0x1,%dl
+   52ed9:	jne    52ef6 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x46>
+   52edb:	dec    %rax
+   52ede:	mov    0xc(%rsi),%ecx
+   52ee1:	cmp    %rcx,%rax
+   52ee4:	jae    52ef6 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x46>
+   52ee6:	mov    %rax,0x8(%r15)
+   52eea:	movq   $0x0,(%r15)
+   52ef1:	jmp    53028 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x178>
+   52ef6:	cmpq   $0x0,0x18(%rsi)
+   52efb:	je     52ffe <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x14e>
+   52f01:	mov    %rsi,%rdi
+   52f04:	mov    %rsi,%rbx
+   52f07:	mov    %r14,%rsi
+   52f0a:	call   68a60 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table4main>
+   52f0f:	mov    %rax,%r12
+   52f12:	mov    0x18(%rbx),%r13
+   52f16:	mov    0x8(%r15),%rax
+   52f1a:	mov    %rax,0x18(%rsp)
+   52f1f:	mov    0x10(%r15),%rax
+   52f23:	mov    %rax,0x8(%rsp)
+   52f28:	mov    %r15,0x10(%rsp)
+   52f2d:	movzbl 0x18(%r15),%eax
+   52f32:	mov    %al,0x7(%rsp)
+   52f36:	mov    $0x3,%eax
+   52f3b:	mov    %rax,0x20(%rsp)
+   52f40:	jmp    52f79 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0xc9>
+   52f42:	data16 data16 data16 data16 cs nopw 0x0(%rax,%rax,1)
+   52f50:	mov    %rbx,0x28(%rsp)
+   52f55:	mov    %r15b,0x30(%rsp)
+   52f5a:	lea    0x28(%rsp),%rdi
+   52f5f:	mov    %r14,%rsi
+   52f62:	call   *0xc2040(%rip)        # 114fa8 <_DYNAMIC+0x710>
+   52f68:	test   %al,%al
+   52f6a:	jne    53007 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x157>
+   52f70:	lea    -0x1(%rbp),%r12
+   52f74:	test   %rbp,%rbp
+   52f77:	je     52fd5 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x125>
+   52f79:	lea    (%r12,%r12,2),%rax
+   52f7d:	movzbl 0x9(%r13,%rax,8),%r15d
+   52f83:	mov    0xc(%r13,%rax,8),%ebp
+   52f88:	test   %r15b,%r15b
+   52f8b:	je     52f70 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0xc0>
+   52f8d:	mov    0x10(%r13,%rax,8),%rbx
+   52f92:	jg     52f50 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0xa0>
+   52f94:	cmp    $0xc0,%r15b
+   52f98:	je     52f70 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0xc0>
+   52f9a:	and    $0x7f,%r15b
+   52f9e:	mov    %rbx,0x28(%rsp)
+   52fa3:	mov    %r15b,0x30(%rsp)
+   52fa8:	lea    0x28(%rsp),%rdi
+   52fad:	mov    %r14,%rsi
+   52fb0:	call   *0xc1ff2(%rip)        # 114fa8 <_DYNAMIC+0x710>
+   52fb6:	test   %al,%al
+   52fb8:	je     52f70 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0xc0>
+   52fba:	mov    $0x2,%eax
+   52fbf:	mov    %rax,0x20(%rsp)
+   52fc4:	mov    %r15b,0x7(%rsp)
+   52fc9:	mov    %rbx,0x8(%rsp)
+   52fce:	mov    %r12,0x18(%rsp)
+   52fd3:	jmp    52f70 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0xc0>
+   52fd5:	mov    0x10(%rsp),%rax
+   52fda:	mov    0x18(%rsp),%rcx
+   52fdf:	mov    %rcx,0x8(%rax)
+   52fe3:	mov    0x8(%rsp),%rcx
+   52fe8:	mov    %rcx,0x10(%rax)
+   52fec:	movzbl 0x7(%rsp),%ecx
+   52ff1:	mov    %cl,0x18(%rax)
+   52ff4:	mov    0x20(%rsp),%rcx
+   52ff9:	mov    %rcx,(%rax)
+   52ffc:	jmp    53028 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x178>
+   52ffe:	movq   $0x3,(%r15)
+   53005:	jmp    53028 <_RINvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB6_5Table10write_slotKb0_EBa_+0x178>
+   53007:	mov    0x10(%rsp),%rax
+   5300c:	mov    0x8(%rsp),%rcx
+   53011:	mov    %rcx,0x10(%rax)
+   53015:	movzbl 0x7(%rsp),%ecx
+   5301a:	mov    %cl,0x18(%rax)
+   5301d:	mov    %r12,0x8(%rax)
+   53021:	movq   $0x1,(%rax)
+   53028:	add    $0x38,%rsp
+   5302c:	pop    %rbx
+   5302d:	pop    %r12
+   5302f:	pop    %r13
+   53031:	pop    %r14
+   53033:	pop    %r15
+   53035:	pop    %rbp
+   53036:	ret
+
+Disassembly of section .init:
+
+Disassembly of section .fini:
+
+Disassembly of section .plt:

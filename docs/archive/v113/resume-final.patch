@@ -1,0 +1,29 @@
+diff --git a/src/core/lvm/runtime/code.rs b/src/core/lvm/runtime/code.rs
+index d116ee3..93d2174 100644
+--- a/src/core/lvm/runtime/code.rs
++++ b/src/core/lvm/runtime/code.rs
+@@ -52,6 +52,11 @@ impl<'a> Code<'a> {
+ 
+     /// Executable PCs exclude the end. The inclusive form above exists for
+     /// finishOp, which can rewind a suspended return from the one-past PC.
++    #[inline(never)]
++    pub(super) fn rebind(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
++        Self::bind::<true>(words, saved)
++    }
++
+     #[inline]
+     pub fn enter(words: &'a [Instruction], saved: SavedPc) -> Option<Self> {
+         Self::bind::<true>(words, saved)
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index e015cf8..37ff789 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -84,7 +84,7 @@ pub(in crate::core) unsafe fn luaV_execute(
+                 let cl = (*(*ci).func.ptr).get().lua_closure().ok_or(LUA_ERRRUN)?;
+                 let p = (*cl).prototype;
+                 check((*ci).state.lua.program.matches(p))?;
+-                let code = Code::enter(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
++                let code = Code::rebind(&(*p).code, (*ci).state.lua.savedpc).ok_or(LUA_ERRRUN)?;
+                 (ci, cl, p, code)
+             }};
+         }

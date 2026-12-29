@@ -1,0 +1,7 @@
+mkdir -p target/host
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/architecture_edges.lua >target/host/architecture-c.out
+target/release/lua -E tests/architecture_edges.lua >target/host/architecture-rs.out
+cmp target/host/architecture-c.out target/host/architecture-rs.out
+"/lab/state/deps/lua-5.5.1/src/lua" -E tests/library_calls.lua >target/library-calls.c.txt
+target/release/lua -E tests/library_calls.lua >target/library-calls.rs.txt
+cmp target/library-calls.c.txt target/library-calls.rs.txt

@@ -1,0 +1,57 @@
+    Updating crates.io index
+    Blocking waiting for file lock on package cache
+ Downloading crates ...
+  Downloaded cfg_aliases v0.1.1
+  Downloaded errno v0.3.14
+  Downloaded utf8parse v0.2.2
+  Downloaded cfg-if v1.0.4
+  Downloaded nibble_vec v0.1.0
+  Downloaded endian-type v0.1.2
+  Downloaded home v0.5.12
+  Downloaded fd-lock v4.0.4
+  Downloaded filetime v0.2.29
+  Downloaded bitflags v2.11.1
+  Downloaded smallvec v1.15.1
+  Downloaded libloading v0.9.0
+  Downloaded log v0.4.29
+  Downloaded memchr v2.8.0
+  Downloaded rustyline v14.0.0
+  Downloaded unicode-segmentation v1.13.2
+  Downloaded radix_trie v0.2.1
+  Downloaded unicode-width v0.1.14
+  Downloaded nix v0.28.0
+  Downloaded rustix v1.1.4
+  Downloaded libc v0.2.186
+  Downloaded linux-raw-sys v0.12.1
+    Blocking waiting for file lock on package cache
+   Compiling lua-gc v0.7.6 (/lab/review/omni/crates/lua-gc)
+   Compiling cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling bitflags v2.11.1
+   Compiling cfg_aliases v0.1.1
+   Compiling rustix v1.1.4
+   Compiling nix v0.28.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling smallvec v1.15.1
+   Compiling lua-types v0.7.6 (/lab/review/omni/crates/lua-types)
+   Compiling nibble_vec v0.1.0
+   Compiling endian-type v0.1.2
+   Compiling radix_trie v0.2.1
+   Compiling lua-vm v0.7.6 (/lab/review/omni/crates/lua-vm)
+   Compiling filetime v0.2.29
+   Compiling unicode-segmentation v1.13.2
+   Compiling home v0.5.12
+   Compiling log v0.4.29
+   Compiling fd-lock v4.0.4
+   Compiling memchr v2.8.0
+   Compiling unicode-width v0.1.14
+   Compiling lua-code v0.7.6 (/lab/review/omni/crates/lua-code)
+   Compiling lua-lex v0.7.6 (/lab/review/omni/crates/lua-lex)
+   Compiling utf8parse v0.2.2
+   Compiling lua-rs-lfs v0.7.6 (/lab/review/omni/crates/lua-rs-lfs)
+   Compiling rustyline v14.0.0
+   Compiling lua-parse v0.7.6 (/lab/review/omni/crates/lua-parse)
+   Compiling lua-stdlib v0.7.6 (/lab/review/omni/crates/lua-stdlib)
+   Compiling libloading v0.9.0
+   Compiling omnilua-cli v0.7.6 (/lab/review/omni/crates/lua-cli)
+    Finished `release` profile [optimized] target(s) in 1m 12s

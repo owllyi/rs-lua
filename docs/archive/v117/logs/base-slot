@@ -1,0 +1,116 @@
+
+bin/base:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000067a10 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot>:
+   67a10:	push   %rbp
+   67a11:	push   %r15
+   67a13:	push   %r14
+   67a15:	push   %r13
+   67a17:	push   %r12
+   67a19:	push   %rbx
+   67a1a:	sub    $0x38,%rsp
+   67a1e:	mov    %rdx,%r14
+   67a21:	mov    %rdi,%r15
+   67a24:	mov    (%rdx),%rax
+   67a27:	cmpb   $0x3,0x8(%rdx)
+   67a2b:	sete   %cl
+   67a2e:	test   %rax,%rax
+   67a31:	setg   %dl
+   67a34:	and    %cl,%dl
+   67a36:	cmp    $0x1,%dl
+   67a39:	jne    67a51 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x41>
+   67a3b:	dec    %rax
+   67a3e:	mov    0xc(%rsi),%ecx
+   67a41:	cmp    %rcx,%rax
+   67a44:	jae    67a51 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x41>
+   67a46:	mov    %rax,0x8(%r15)
+   67a4a:	xor    %eax,%eax
+   67a4c:	jmp    67b73 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x163>
+   67a51:	cmpq   $0x0,0x18(%rsi)
+   67a56:	je     67b4c <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x13c>
+   67a5c:	mov    %rsi,%rdi
+   67a5f:	mov    %rsi,%rbx
+   67a62:	mov    %r14,%rsi
+   67a65:	call   687b0 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table4main>
+   67a6a:	mov    %rax,%r12
+   67a6d:	mov    0x18(%rbx),%rbp
+   67a71:	mov    0x8(%r15),%rax
+   67a75:	mov    %rax,0x18(%rsp)
+   67a7a:	mov    0x10(%r15),%rax
+   67a7e:	mov    %rax,0x8(%rsp)
+   67a83:	mov    %r15,0x10(%rsp)
+   67a88:	movzbl 0x18(%r15),%eax
+   67a8d:	mov    %al,0x7(%rsp)
+   67a91:	mov    $0x3,%eax
+   67a96:	mov    %rax,0x20(%rsp)
+   67a9b:	jmp    67ac9 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0xb9>
+   67a9d:	nopl   (%rax)
+   67aa0:	mov    %rbx,0x28(%rsp)
+   67aa5:	mov    %r15b,0x30(%rsp)
+   67aaa:	lea    0x28(%rsp),%rdi
+   67aaf:	mov    %r14,%rsi
+   67ab2:	call   *0xacbc8(%rip)        # 114680 <_DYNAMIC+0x8c8>
+   67ab8:	test   %al,%al
+   67aba:	jne    67b53 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x143>
+   67ac0:	lea    -0x1(%r13),%r12
+   67ac4:	test   %r13,%r13
+   67ac7:	je     67b25 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x115>
+   67ac9:	lea    (%r12,%r12,2),%rax
+   67acd:	movzbl 0x9(%rbp,%rax,8),%r15d
+   67ad3:	mov    0xc(%rbp,%rax,8),%r13d
+   67ad8:	test   %r15b,%r15b
+   67adb:	je     67ac0 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0xb0>
+   67add:	mov    0x10(%rbp,%rax,8),%rbx
+   67ae2:	jg     67aa0 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x90>
+   67ae4:	cmp    $0xc0,%r15b
+   67ae8:	je     67ac0 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0xb0>
+   67aea:	and    $0x7f,%r15b
+   67aee:	mov    %rbx,0x28(%rsp)
+   67af3:	mov    %r15b,0x30(%rsp)
+   67af8:	lea    0x28(%rsp),%rdi
+   67afd:	mov    %r14,%rsi
+   67b00:	call   *0xacb7a(%rip)        # 114680 <_DYNAMIC+0x8c8>
+   67b06:	test   %al,%al
+   67b08:	je     67ac0 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0xb0>
+   67b0a:	mov    $0x2,%eax
+   67b0f:	mov    %rax,0x20(%rsp)
+   67b14:	mov    %r15b,0x7(%rsp)
+   67b19:	mov    %rbx,0x8(%rsp)
+   67b1e:	mov    %r12,0x18(%rsp)
+   67b23:	jmp    67ac0 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0xb0>
+   67b25:	mov    0x10(%rsp),%r15
+   67b2a:	mov    0x18(%rsp),%rax
+   67b2f:	mov    %rax,0x8(%r15)
+   67b33:	mov    0x8(%rsp),%rax
+   67b38:	mov    %rax,0x10(%r15)
+   67b3c:	movzbl 0x7(%rsp),%eax
+   67b41:	mov    %al,0x18(%r15)
+   67b45:	mov    0x20(%rsp),%rax
+   67b4a:	jmp    67b73 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x163>
+   67b4c:	mov    $0x3,%eax
+   67b51:	jmp    67b73 <_RNvMs0_NtNtCs1zwOxCCF5UF_6rs_lua4core6ltableNtB5_5Table10write_slot+0x163>
+   67b53:	mov    0x10(%rsp),%r15
+   67b58:	mov    0x8(%rsp),%rax
+   67b5d:	mov    %rax,0x10(%r15)
+   67b61:	movzbl 0x7(%rsp),%eax
+   67b66:	mov    %al,0x18(%r15)
+   67b6a:	mov    %r12,0x8(%r15)
+   67b6e:	mov    $0x1,%eax
+   67b73:	mov    %rax,(%r15)
+   67b76:	add    $0x38,%rsp
+   67b7a:	pop    %rbx
+   67b7b:	pop    %r12
+   67b7d:	pop    %r13
+   67b7f:	pop    %r14
+   67b81:	pop    %r15
+   67b83:	pop    %rbp
+   67b84:	ret
+
+Disassembly of section .init:
+
+Disassembly of section .fini:
+
+Disassembly of section .plt:

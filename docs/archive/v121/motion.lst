@@ -1,0 +1,37 @@
+
+main <motion.lua:0,0> (4 instructions at 0x55a0f6b39d10)
+0+ params, 2 slots, 1 upvalue, 0 locals, 0 constants, 1 function
+	1	[1]	VARARGPREP	0
+	2	[5]	CLOSURE  	0 0	; 0x55a0f6b39ef0
+	3	[5]	RETURN   	0 2 1	; 1 out
+	4	[5]	RETURN   	0 1 1	; 0 out
+
+function <motion.lua:1,5> (27 instructions at 0x55a0f6b39ef0)
+1 param, 8 slots, 1 upvalue, 6 locals, 8 constants, 0 functions
+	1	[2]	ADDK     	1 0 0	; 0.5
+	2	[2]	MMBINK   	0 0 6 0	; __add 0.5
+	3	[2]	LOADK    	2 1	; 0.25
+	4	[3]	LOADI    	3 1
+	5	[3]	LOADI    	4 8192
+	6	[3]	LOADI    	5 1
+	7	[3]	FORPREP  	3 12	; exit to 21
+	8	[3]	MULK     	6 2 2	; 0.97
+	9	[3]	MMBINK   	2 2 8 0	; __mul 0.97
+	10	[3]	MODK     	7 5 3	; 13
+	11	[3]	MMBINK   	5 3 9 0	; __mod 13
+	12	[3]	ADDI     	7 7 -6
+	13	[3]	MMBINI   	7 6 7 0	; __sub
+	14	[3]	MULK     	7 7 4	; 0.01
+	15	[3]	MMBINK   	7 4 8 0	; __mul 0.01
+	16	[3]	ADD      	2 6 7
+	17	[3]	MMBIN    	6 7 6	; __add
+	18	[3]	ADD      	1 1 2
+	19	[3]	MMBIN    	1 2 6	; __add
+	20	[3]	FORLOOP  	3 13	; to 8
+	21	[4]	GETTABUP 	3 0 5	; _ENV "math"
+	22	[4]	GETFIELD 	3 3 6	; "floor"
+	23	[4]	MULK     	4 1 7	; 1000000.0
+	24	[4]	MMBINK   	1 7 8 0	; __mul 1000000.0
+	25	[4]	TAILCALL 	3 2 0	; 1 in
+	26	[4]	RETURN   	3 0 0	; all out
+	27	[5]	RETURN0  	

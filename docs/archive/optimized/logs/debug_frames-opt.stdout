@@ -1,0 +1,8 @@
+suspended 0/0/0 calls 0 returns 0 tails 0
+suspended 0/0/1 calls 0 returns 0 tails 0
+suspended 0/1/0 calls 0 returns 0 tails 0
+suspended 0/1/1 calls 0 returns 0 tails 0
+suspended 1/0/0 calls 4 returns 4 tails 0
+suspended 1/0/1 calls 3 returns 3 tails 1
+suspended 1/1/0 calls 4 returns 4 tails 0
+suspended 1/1/1 calls 3 returns 3 tails 1

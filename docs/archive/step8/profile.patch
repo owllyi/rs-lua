@@ -1,0 +1,88 @@
+diff --git a/crates/lua-cli/src/main.rs b/crates/lua-cli/src/main.rs
+index f2542f2..b466e65 100644
+--- a/crates/lua-cli/src/main.rs
++++ b/crates/lua-cli/src/main.rs
+@@ -1682,6 +1682,10 @@ fn resolve_version_override() -> Option<(&'static str, String)> {
+ }
+ 
+ fn main() -> ExitCode {
++ struct Dump;
++ impl Drop for Dump {fn drop(&mut self){eprintln!("{:?}",lua_vm::vm::COUNTERS);}}
++ let _dump=Dump;
++
+     #[cfg(feature = "dhat-heap")]
+     let _dhat = dhat::Profiler::new_heap();
+ 
+diff --git a/crates/lua-vm/src/state.rs b/crates/lua-vm/src/state.rs
+index 6c934db..261bf78 100644
+--- a/crates/lua-vm/src/state.rs
++++ b/crates/lua-vm/src/state.rs
+@@ -3604,6 +3604,7 @@ impl LuaState {
+     pub fn set_ipairs_aux_ids(&mut self, id: LuaCFnPtr, raw_id: LuaCFnPtr) {
+         {
+             let mut g = self.global_mut();
++            if std::env::var_os("NO_IP").is_some(){ return; }
+             g.ipairs_aux_id = Some(id);
+             g.ipairs_aux_raw_id = Some(raw_id);
+         }
+diff --git a/crates/lua-vm/src/verify.rs b/crates/lua-vm/src/verify.rs
+index 6154e5e..5e22ca2 100644
+--- a/crates/lua-vm/src/verify.rs
++++ b/crates/lua-vm/src/verify.rs
+@@ -928,6 +928,10 @@ fn build_exec_code(proto: &GcRef<LuaProto>, mode_bit: u8, legacy_for: bool) {
+         }
+     }
+ 
++    static MASK: std::sync::LazyLock<u128> = std::sync::LazyLock::new(||std::env::var("DROP_OP").unwrap_or_default().parse().unwrap_or(0));
++    for (i,ins) in exec.iter_mut().enumerate(){
++        if (*MASK >> (ins.raw() & 127)) & 1 != 0 { *ins=code[i]; }
++    }
+     LuaProto::set_exec_code(proto, mode_bit, exec.into_boxed_slice());
+ }
+ 
+diff --git a/crates/lua-vm/src/vm.rs b/crates/lua-vm/src/vm.rs
+index 01c9654..fe1233a 100644
+--- a/crates/lua-vm/src/vm.rs
++++ b/crates/lua-vm/src/vm.rs
+@@ -2926,7 +2926,7 @@ fn execute_inner<const HOOKED: bool>(
+                 }
+                 let i: Instruction = pc_read(pc);
+                 pc = pc.wrapping_add(1);
+-                let raw_op = i.raw() & 0x7F;
++                let raw_op = i.raw() & 0x7F; COUNTERS[raw_op as usize].fetch_add(1,std::sync::atomic::Ordering::Relaxed);
+                 #[cfg(feature = "opcode-profile")]
+                 if raw_op <= 85 {
+                     crate::opcode_profile::record(i.opcode());
+@@ -4679,7 +4679,7 @@ fn execute_inner<const HOOKED: bool>(
+                                     if let (LuaValue::Table(tbl), LuaValue::Int(ctrl)) =
+                                         (*reg_ref(base_ptr, a + 1), *reg_ref(base_ptr, ctrl_reg))
+                                     {
+-                                        if is_ipairs_raw || !tbl.has_metatable() {
++                                        if is_ipairs_raw || !tbl.has_metatable() { COUNTERS[128].fetch_add(1,std::sync::atomic::Ordering::Relaxed);
+                                             let next_i = (ctrl as u64).wrapping_add(1u64) as i64;
+                                             let val = tbl.get_int(next_i);
+                                             let tfl_i = pc_read(pc);
+@@ -5379,7 +5379,7 @@ fn execute_inner<const HOOKED: bool>(
+                         {
+                             let tbl = *tbl;
+                             let ks = *ks;
+-                            if let Some(next) = tbl.try_add_int_short_str(&ks, imm) {
++                            if let Some(next) = tbl.try_add_int_short_str(&ks, imm) { COUNTERS[129].fetch_add(1,std::sync::atomic::Ordering::Relaxed);
+                                 *reg_mut(base_ptr, a) = LuaValue::Int(next);
+                                 pc = pc.wrapping_add(3);
+                                 true
+@@ -5771,6 +5771,8 @@ fn quicken_float_arith(
+     pc_idx: usize,
+     mode_bit: u8,
+ ) {
++    static OFF: std::sync::LazyLock<bool> = std::sync::LazyLock::new(||std::env::var_os("NO_FLOAT").is_some());
++    if *OFF { return; }
+     let Some(cells) = proto.exec_code_cells(mode_bit) else {
+         return;
+     };
+@@ -6512,3 +6514,5 @@ fn exec_varargpack(
+     }
+     Ok(())
+ }
++
++pub static COUNTERS:[std::sync::atomic::AtomicU64;130]=[const {std::sync::atomic::AtomicU64::new(0)};130];

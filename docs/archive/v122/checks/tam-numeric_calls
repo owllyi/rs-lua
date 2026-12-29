@@ -1,0 +1,27 @@
+numeric calls OK
+integer	-9223372036854775808
+integer	9223372036854775807
+integer	0
+integer	1
+integer	-2
+integer	0
+integer	0
+float	inf
+float	-inf
+float	9.2233720368547758e+18
+integer	-9223372036854775808
+float	nan
+integer	3
+integer	-9223372036854775808
+integer	9223372036854775807
+integer	0
+integer	2
+integer	-1
+integer	0
+integer	0
+float	inf
+float	-inf
+float	9.2233720368547758e+18
+integer	-9223372036854775808
+float	nan
+integer	4

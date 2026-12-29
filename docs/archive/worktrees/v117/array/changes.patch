@@ -1,0 +1,34 @@
+diff --git a/src/core/ltable.rs b/src/core/ltable.rs
+index 6d7a1e6..02643eb 100644
+--- a/src/core/ltable.rs
++++ b/src/core/ltable.rs
+@@ -573,7 +573,17 @@ impl Table {
+     #[inline(always)]
+     pub(super) fn luaH_pset(&mut self, alloc: Allocator, key: TValue, value: TValue) -> SetResult {
+         let key = key.normalize_key();
+-        let slot = self.write_slot(key);
++        if let Some(i) = key.array_index()
++            && i < self.asize()
++        {
++            count_vm!(WriteArrayProbe);
++            if self.array_get(i).tt == LUA_TNIL && !self.no_newindex() {
++                return SetResult::Miss;
++            }
++            self.write_array(alloc, i, value);
++            return SetResult::Updated;
++        }
++        let slot = self.hash_slot(key);
+         match slot {
+             WriteSlot::Array(i) if self.array_get(i).tt != LUA_TNIL || self.no_newindex() => {
+                 self.write_array(alloc, i, value);
+@@ -766,6 +776,10 @@ impl Table {
+             count_vm!(WriteArrayProbe);
+             return WriteSlot::Array(i);
+         }
++        self.hash_slot(key)
++    }
++
++    fn hash_slot(&self, key: TValue) -> WriteSlot {
+         if self.capacity() == 0 {
+             return WriteSlot::Absent;
+         }

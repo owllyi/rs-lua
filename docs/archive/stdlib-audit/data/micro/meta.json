@@ -1,0 +1,594 @@
+{
+  "programs": {
+    "C": "4585f069a766733b7f2f07e629bc81b6afb640f2499e11e240ecf07bdddaae27",
+    "main": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "repeat": "a255986301a27a1f9c52adba3283619a00b4020da7c56a9ba837b1e80604bebe",
+    "static": "c81f99aa32f353b961d0991dc4d3c5e8ea2d9871a0c99b285036402e80366435",
+    "off": "3d85c86b557bf031d5b059f24a1db4880d6bd1b7dfdf4f1089532c0788a9bda2",
+    "on": "3d85c86b557bf031d5b059f24a1db4880d6bd1b7dfdf4f1089532c0788a9bda2"
+  },
+  "cpus": [
+    2,
+    3
+  ],
+  "rounds": 8,
+  "counts": {
+    "control.loop": 2057143,
+    "control.lua_call": 605042,
+    "control.index": 452830,
+    "base.type": 296296,
+    "base.type_table": 275862,
+    "base.assert": 620690,
+    "base.select": 276923,
+    "base.rawlen": 476821,
+    "base.rawget": 338028,
+    "base.rawset": 203966,
+    "base.rawequal": 290323,
+    "base.tonumber": 125000,
+    "base.tostring": 121622,
+    "base.getmetatable": 376963,
+    "base.ipairs_setup": 321429,
+    "base.pairs_setup": 236842,
+    "base.ipairs64": 5530,
+    "base.pairs64": 5990,
+    "base.next64": 4609,
+    "base.next": 194595,
+    "base.ipairsaux": 393443,
+    "base.pcall": 232258,
+    "base.load": 7912,
+    "math.abs": 541353,
+    "math.floor": 378947,
+    "math.max": 473684,
+    "math.tointeger": 580645,
+    "math.type": 347826,
+    "math.random": 363636,
+    "math.sqrt": 486486,
+    "math.sin": 241611,
+    "string.len": 521739,
+    "string.byte": 275862,
+    "string.sub": 190476,
+    "string.char": 122867,
+    "string.find_plain": 231511,
+    "string.match": 57878,
+    "string.gsub": 30151,
+    "string.gmatch": 20997,
+    "string.format": 40956,
+    "string.pack": 67164,
+    "string.unpack": 115016,
+    "string.rep": 26588,
+    "string.upper": 17647,
+    "table.create": 94364,
+    "table.pack": 70588,
+    "table.unpack": 132597,
+    "table.pushpop": 133333,
+    "table.shift64": 9651,
+    "table.move64": 16537,
+    "table.move512": 2105,
+    "table.concat64": 5210,
+    "table.sort64": 1578,
+    "table.sort8": 13187,
+    "utf8.len": 15126,
+    "utf8.len_ascii": 11726,
+    "utf8.offset": 97826,
+    "utf8.codepoint": 277992,
+    "utf8.char": 17476,
+    "utf8.codes": 6250,
+    "coroutine.running": 447205,
+    "coroutine.status": 330275,
+    "coroutine.isyieldable": 500000,
+    "coroutine.resume": 114467,
+    "coroutine.wrap": 125217,
+    "coroutine.create": 50000,
+    "package.require_hit": 101408,
+    "package.preload": 54217,
+    "package.searchpath": 14062,
+    "io.type": 121417,
+    "io.write32": 114650,
+    "io.read32": 79383,
+    "io.line32": 75710,
+    "os.clock": 52478,
+    "os.difftime": 376963,
+    "os.date": 25742,
+    "os.time": 276923,
+    "debug.getinfo": 15319,
+    "debug.getmetatable": 349515,
+    "debug.getregistry": 473684,
+    "debug.gethook": 418605,
+    "debug.traceback": 1691
+  },
+  "cases": {
+    "control.loop": [
+      "",
+      "x=x+i",
+      1,
+      3000000
+    ],
+    "control.lua_call": [
+      "local function f(v) return v end",
+      "x=x+f(i)",
+      1,
+      3000000
+    ],
+    "control.index": [
+      "local t={} for j=1,64 do t[j]=j end ",
+      "x=x+t[(i&63)+1]",
+      1,
+      3000000
+    ],
+    "base.type": [
+      "local f=type ",
+      "x=x+#f(i)",
+      1,
+      3000000
+    ],
+    "base.type_table": [
+      "local f=type local t={}",
+      "x=x+#f(t)",
+      1,
+      3000000
+    ],
+    "base.assert": [
+      "local f=assert ",
+      "x=x+f(i)",
+      1,
+      3000000
+    ],
+    "base.select": [
+      "local f=select ",
+      "x=x+f('#',i,nil,3)",
+      1,
+      3000000
+    ],
+    "base.rawlen": [
+      "local f=rawlen local t={} for j=1,64 do t[j]=j end ",
+      "x=x+f(t)",
+      1,
+      3000000
+    ],
+    "base.rawget": [
+      "local f=rawget local t={} for j=1,64 do t[j]=j end ",
+      "x=x+f(t,(i&63)+1)",
+      1,
+      3000000
+    ],
+    "base.rawset": [
+      "local f=rawset local t={1}",
+      "x=x+f(t,1,i)[1]",
+      1,
+      3000000
+    ],
+    "base.rawequal": [
+      "local f=rawequal ",
+      "x=x+(f(i,i) and 1 or 0)",
+      1,
+      3000000
+    ],
+    "base.tonumber": [
+      "local f=tonumber ",
+      "x=x+f(\"12345.25\")",
+      1,
+      3000000
+    ],
+    "base.tostring": [
+      "local f=tostring ",
+      "x=x+#f(i%32)",
+      1,
+      3000000
+    ],
+    "base.getmetatable": [
+      "local f=getmetatable local t={}",
+      "x=x+(f(t)==nil and 1 or 0)",
+      1,
+      3000000
+    ],
+    "base.ipairs_setup": [
+      "local f=ipairs local t={} local a=ipairs(t)",
+      "x=x+(f(t)==a and 1 or 0)",
+      1,
+      3000000
+    ],
+    "base.pairs_setup": [
+      "local f=pairs local t={} local a=pairs(t)",
+      "x=x+(f(t)==a and 1 or 0)",
+      1,
+      3000000
+    ],
+    "base.ipairs64": [
+      "local t={} for j=1,64 do t[j]=j end ",
+      "for k,v in ipairs(t) do x=x+v end",
+      64,
+      3000000
+    ],
+    "base.pairs64": [
+      "local t={} for j=1,64 do t[j]=j end ",
+      "for k,v in pairs(t) do x=x+v end",
+      64,
+      3000000
+    ],
+    "base.next64": [
+      "local t={} for j=1,64 do t[j]=j end ",
+      "for k,v in next,t do x=x+v end",
+      64,
+      3000000
+    ],
+    "base.next": [
+      "local t={} for j=1,64 do t[j]=j end local f=next",
+      "local j,v=f(t,i&31 | 1) x=x+v",
+      1,
+      3000000
+    ],
+    "base.ipairsaux": [
+      "local t={} for j=1,64 do t[j]=j end local f=ipairs(t)",
+      "local j,v=f(t,i&63) x=x+v",
+      1,
+      3000000
+    ],
+    "base.pcall": [
+      "local f=pcall local function g(i)return i end",
+      "local ok,v=f(g,i) x=x+v",
+      1,
+      3000000
+    ],
+    "base.load": [
+      "local f=load",
+      "local g=f(\"return 1+2\") x=x+g()",
+      1,
+      50000
+    ],
+    "math.abs": [
+      "local f=math.abs ",
+      "x=x+f(-i)",
+      1,
+      3000000
+    ],
+    "math.floor": [
+      "local f=math.floor ",
+      "x=x+f(i+0.25)",
+      1,
+      3000000
+    ],
+    "math.max": [
+      "local f=math.max ",
+      "x=x+f(i,7)",
+      1,
+      3000000
+    ],
+    "math.tointeger": [
+      "local f=math.tointeger ",
+      "x=x+f(i)",
+      1,
+      3000000
+    ],
+    "math.type": [
+      "local f=math.type ",
+      "x=x+#f(i)",
+      1,
+      3000000
+    ],
+    "math.random": [
+      "local f=math.random math.randomseed(17,33)",
+      "x=x+f(1,1024)",
+      1,
+      3000000
+    ],
+    "math.sqrt": [
+      "local f=math.sqrt ",
+      "x=x+f((i%2048)^2)",
+      1,
+      3000000
+    ],
+    "math.sin": [
+      "local f=math.sin ",
+      "x=x+(f(i)>=0 and 1 or 0)",
+      1,
+      3000000
+    ],
+    "string.len": [
+      "local f=string.len local s='abc123'",
+      "x=x+f(s)",
+      1,
+      3000000
+    ],
+    "string.byte": [
+      "local f=string.byte local s='abcdefgh87654321'",
+      "x=x+f(s,1+(i&15))",
+      1,
+      3000000
+    ],
+    "string.sub": [
+      "local f=string.sub local s='abcdefgh87654321'",
+      "x=x+#f(s,1+(i&7),16)",
+      1,
+      3000000
+    ],
+    "string.char": [
+      "local f=string.char ",
+      "x=x+#f(i&255,65,66)",
+      1,
+      3000000
+    ],
+    "string.find_plain": [
+      "local f=string.find local s=('a'):rep(256)..'END'",
+      "x=x+f(s,'END',1,true)",
+      1,
+      3000000
+    ],
+    "string.match": [
+      "local f=string.match local s='__hello123__'",
+      "x=x+#f(s,'%a+%d+')",
+      1,
+      3000000
+    ],
+    "string.gsub": [
+      "local f=string.gsub local s='a12 b23 c34 d45'",
+      "x=x+#f(s,'%d+','!')",
+      1,
+      3000000
+    ],
+    "string.gmatch": [
+      "local s='a12 b23 c34 d45' local f=string.gmatch",
+      "for w in f(s,'%d+') do x=x+#w end",
+      4,
+      3000000
+    ],
+    "string.format": [
+      "local f=string.format ",
+      "x=x+#f('%d-%04x',i,i&255)",
+      1,
+      3000000
+    ],
+    "string.pack": [
+      "local f=string.pack ",
+      "x=x+#f('<I4I2B',i,i&255,4)",
+      1,
+      3000000
+    ],
+    "string.unpack": [
+      "local f=string.unpack local s=string.pack('<I4I2B',17,33,4)",
+      "x=x+f('<I4I2B',s)",
+      1,
+      3000000
+    ],
+    "string.rep": [
+      "local f=string.rep ",
+      "x=x+#f('abc',64)",
+      1,
+      3000000
+    ],
+    "string.upper": [
+      "local f=string.upper local s=('hiThErE'):rep(16)",
+      "x=x+#f(s)",
+      1,
+      3000000
+    ],
+    "table.create": [
+      "local f=table.create ",
+      "x=x+#f(16,0)",
+      1,
+      3000000
+    ],
+    "table.pack": [
+      "local f=table.pack ",
+      "x=x+f(i,1,nil,i).n",
+      1,
+      3000000
+    ],
+    "table.unpack": [
+      "local f=table.unpack local t={1,2,3,4,5,6,7,8}",
+      "local a,b,c,d,e,f1,g,h=f(t); x=x+a+h",
+      1,
+      3000000
+    ],
+    "table.pushpop": [
+      "local a,b=table.insert,table.remove local t={}",
+      "a(t,i); x=x+b(t)",
+      1,
+      3000000
+    ],
+    "table.shift64": [
+      "local t={} for j=1,64 do t[j]=j end local a,b=table.insert,table.remove",
+      "a(t,1,i); x=x+b(t,1)",
+      128,
+      3000000
+    ],
+    "table.move64": [
+      "local t={} for j=1,64 do t[j]=j end local u=table.create(64) local f=table.move",
+      "f(t,1,64,1,u);x=x+u[i%64+1]",
+      64,
+      3000000
+    ],
+    "table.move512": [
+      "local t,u={},table.create(512) for j=1,512 do t[j]=j end local f=table.move",
+      "f(t,1,512,1,u);x=x+u[i%512+1]",
+      512,
+      3000000
+    ],
+    "table.concat64": [
+      "local t={} for j=1,64 do t[j]='ab' end local f=table.concat",
+      "x=x+#f(t,',')",
+      64,
+      3000000
+    ],
+    "table.sort64": [
+      "local t={} for j=1,64 do t[j]=j end local a,b=table.sort,table.move local u={} for j=1,64 do t[j]=(j*47)%67 end",
+      "b(t,1,64,1,u) a(u) x=x+u[32]",
+      1,
+      50000
+    ],
+    "table.sort8": [
+      "local f=table.sort",
+      "local t={3,7,1,5,2,8,6,4} f(t) x=x+t[4]",
+      1,
+      3000000
+    ],
+    "utf8.len": [
+      "local f=utf8.len local s=('a\u4e2d\u03a9\ud83d\ude00'):rep(16) ",
+      "x=x+f(s)",
+      1,
+      3000000
+    ],
+    "utf8.len_ascii": [
+      "local f=utf8.len local s=('abc'):rep(100)",
+      "x=x+f(s)",
+      1,
+      3000000
+    ],
+    "utf8.offset": [
+      "local f=utf8.offset local s=('a\u4e2d\u03a9\ud83d\ude00'):rep(16) ",
+      "x=x+f(s,-50)",
+      1,
+      3000000
+    ],
+    "utf8.codepoint": [
+      "local f=utf8.codepoint local s=('a\u4e2d\u03a9\ud83d\ude00'):rep(16) ",
+      "x=x+f(s,2)",
+      1,
+      3000000
+    ],
+    "utf8.char": [
+      "local f=utf8.char ",
+      "x=x+#f(97,20013,128512)",
+      1,
+      3000000
+    ],
+    "utf8.codes": [
+      "local s=('a\u4e2d\u03a9\ud83d\ude00'):rep(16) local f=utf8.codes",
+      "for j,v in f(s) do x=x+v end",
+      64,
+      3000000
+    ],
+    "coroutine.running": [
+      "local f=coroutine.running local co=coroutine.running()",
+      "x=x+(f()==co and 1 or 0)",
+      1,
+      3000000
+    ],
+    "coroutine.status": [
+      "local f=coroutine.status local co=coroutine.create(function() end)",
+      "x=x+#f(co)",
+      1,
+      3000000
+    ],
+    "coroutine.isyieldable": [
+      "local f=coroutine.isyieldable ",
+      "x=x+(f() and 0 or 1)",
+      1,
+      3000000
+    ],
+    "coroutine.resume": [
+      "local f=coroutine.resume local co=coroutine.create(function() local y=coroutine.yield while true do y(7) end end)",
+      "local ok,v=f(co) x=x+v",
+      1,
+      3000000
+    ],
+    "coroutine.wrap": [
+      "local f=coroutine.wrap(function() local y=coroutine.yield while true do y(7) end end)",
+      "x=x+f()",
+      1,
+      3000000
+    ],
+    "coroutine.create": [
+      "local f=coroutine.create local function g()end local prev",
+      "local co=f(g) if prev~=co then x=x+1 end prev=co",
+      1,
+      50000
+    ],
+    "package.require_hit": [
+      "local f=require package.loaded.audit_unit=17",
+      "x=x+f('audit_unit')",
+      1,
+      3000000
+    ],
+    "package.preload": [
+      "local f=require local cache=package.loaded; package.preload.audit_init=function() return 11 end",
+      "cache.audit_init=nil x=x+f('audit_init')",
+      1,
+      3000000
+    ],
+    "package.searchpath": [
+      "local f=package.searchpath ",
+      "x=x+(f('audit_missing','./?.lua')==nil and 1 or 0)",
+      1,
+      3000000
+    ],
+    "io.type": [
+      "local f=io.type local h=io.stdout",
+      "x=x+#f(h)",
+      1,
+      3000000
+    ],
+    "io.write32": [
+      "local h=assert(io.tmpfile()) local s=('a'):rep(32) local f=h.write",
+      "if f(h,s) then x=x+1 end",
+      1,
+      150000
+    ],
+    "io.read32": [
+      "local h=assert(io.tmpfile()) h:write(('a'):rep(32*n)) h:seek('set',0) local f=h.read",
+      "x=x+#f(h,32)",
+      1,
+      150000
+    ],
+    "io.line32": [
+      "local h=assert(io.tmpfile()) h:write((('a'):rep(31)..'\\n'):rep(n)) h:seek('set',0) local f=h.read",
+      "x=x+#f(h,'l')",
+      1,
+      150000
+    ],
+    "os.clock": [
+      "local f=os.clock ",
+      "x=x+(f()>=0 and 1 or 0)",
+      1,
+      3000000
+    ],
+    "os.difftime": [
+      "local f=os.difftime ",
+      "x=x+f(i+1,i)",
+      1,
+      3000000
+    ],
+    "os.date": [
+      "local f=os.date ",
+      "x=x+#f('!%Y-%m-%d',i)",
+      1,
+      3000000
+    ],
+    "os.time": [
+      "local f=os.time ",
+      "x=x+(f()>0 and 1 or 0)",
+      1,
+      3000000
+    ],
+    "debug.getinfo": [
+      "local f=debug.getinfo local function g(v)return v end",
+      "x=x+f(g,'u').nparams",
+      1,
+      3000000
+    ],
+    "debug.getmetatable": [
+      "local f=debug.getmetatable local t={}",
+      "x=x+(f(t)==nil and 1 or 0)",
+      1,
+      3000000
+    ],
+    "debug.getregistry": [
+      "local f=debug.getregistry local reg=debug.getregistry()",
+      "x=x+(f()==reg and 1 or 0)",
+      1,
+      3000000
+    ],
+    "debug.gethook": [
+      "local f=debug.gethook ",
+      "x=x+(f()==nil and 1 or 0)",
+      1,
+      3000000
+    ],
+    "debug.traceback": [
+      "local f=debug.traceback ",
+      "x=x+(#f('abc',1)>3 and 1 or 0)",
+      1,
+      3000000
+    ]
+  },
+  "seed": 8701
+}

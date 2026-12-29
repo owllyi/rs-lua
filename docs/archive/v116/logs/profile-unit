@@ -1,0 +1,73 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/build/rs-lua/c99d244aea337387/out/rs_lua-c99d244aea337387)
+
+running 66 tests
+test core::lcode::tests::field_and_literal_keep_one_constant_slot_across_index_growth ... ok
+test core::lcode::tests::corrected_lines_keep_absolute_markers ... ok
+test core::ldump::tests::all_varint_widths ... ok
+test core::lfunc::captures::long_identifiers_share_text_literals_but_not_the_source_name ... ok
+test core::lfunc::captures::long_literal_identity_is_local_to_one_text_load ... ok
+test core::lfunc::captures::fixed_proto_borrows_all_three_tables ... ok
+test core::lfunc::captures::forwarded_metatable_outlives_replacement_and_mode_switches ... ok
+test core::lfunc::captures::nested_text_sources_follow_the_compilers_shared_name ... ok
+test core::lfunc::captures::number_conversion_stores_a_young_string_in_an_old_c_closure ... ok
+test core::lfunc::captures::p0_finalizer_ownership_phases ... ok
+test core::lfunc::captures::p0_sweep_weak_values ... ok
+test core::lfunc::captures::p0_incremental_edges ... ok
+test core::lfunc::captures::p0_userdata_phases ... ok
+test core::lfunc::captures::recursive_destination_roots_an_unfinished_closure_through_retry ... ok
+test core::lfunc::captures::sweep_preserves_order_when_the_last_survivor_is_registered ... ok
+test core::lgcparams::tests::default_ratios_keep_fractional_bits ... ok
+test core::lgcparams::tests::encoding_boundaries ... ok
+test core::lgcparams::tests::overflow_and_shift_order ... ok
+test core::llex::tests::escape_forms ... ok
+test core::llex::tests::name_continuations_cover_the_ascii_identifier_set ... ok
+test core::lfunc::captures::shared_open_slot_moves_and_then_closes ... ok
+test core::llex::tests::plain_quoted_bytes_stop_only_at_the_active_delimiter ... ok
+test core::lobject::tests::exact_integers_preserve_range_and_reject_fractional_floats ... ok
+test core::lfunc::captures::p0_metatable_promotion ... ok
+test core::lobject::tests::integer_power_of_two_divisors_round_down ... ok
+test core::lobject::tests::decimal_boundaries_and_invalid_bytes ... ok
+test core::lobject::tests::numeric_tokens_across_scratch_boundary ... ok
+test core::lparser::tests::comparisons_keep_the_float_flag_after_a_failed_immediate_probe ... ok
+test core::lparser::tests::declaration_targets_keep_their_registers_across_initializers ... ok
+test core::lparser::tests::goto_final_label_exits_the_parameter_scope ... ok
+test core::lparser::tests::parentheses_read_the_upvalue_before_evaluating_the_key ... ok
+test core::lparser::tests::readonly_assignment_names_the_first_target_before_the_rhs ... ok
+test core::lparser::tests::sibling_functions_keep_their_own_locals_and_capture_names ... ok
+test core::lparser::tests::single_varargs_relocate_but_open_returns_reserve_a_slot ... ok
+test core::lparser::tests::nested_function_and_table_arguments_share_one_limit ... ok
+test core::lstring::header_tests::short_lengths_use_only_the_non_graph_bits ... ok
+test core::ltable::header_tests::incremental_colors_do_not_change_the_epoch_or_table_flags ... ok
+test core::ltable::header_tests::remembered_set_and_finalization_are_independent ... ok
+test core::ltable::header_tests::table_metamethod_misses_are_independent_of_gc_and_capacity ... ok
+test core::ltable::tests::delete_reinsert_then_delete_while_iterating ... ok
+test core::lstring::header_tests::string_ownership_and_hash_survive_gc_reset ... ok
+test core::luserdata::tests::p0_userdata_allocation_formats_are_disjoint ... ok
+test core::lvm::runtime::code::tests::executable_and_companion_cursors_cannot_overrun_the_program ... ok
+test core::lvm::runtime::code::tests::first_word_is_not_a_resumed_or_one_past_pc ... ok
+test core::lfunc::captures::userdata_barrier_ages ... ok
+test core::lvm::runtime::code::tests::previous_matches_slice_lookup_and_does_not_move_pc ... ok
+test core::lvm::runtime::code::tests::relative_jump_preserves_pc_on_failure_and_accepts_one_past_end ... ok
+test core::lvm::runtime::code::tests::saved_hook_pc_preserves_boundaries_but_cannot_authorize_a_read ... ok
+test core::lvm::runtime::code::tests::resume_accepts_only_complete_word_boundaries_including_the_end ... ok
+test core::lvm::runtime::code::tests::saved_pc_must_be_aligned_and_inside_the_active_prototype ... ok
+test core::lvm::runtime::code::tests::verified_transfers_match_checked_offsets_across_the_whole_program ... ok
+test core::lvm::validate::tests::child_must_be_valid_before_parent_is_executable ... ok
+test core::lvm::validate::tests::hidden_variadic_frames_cannot_skip_displacement_on_return ... ok
+test core::lvm::validate::tests::nonterminal_programs_remain_checked_after_hook_replay ... ok
+test core::lvm::validate::tests::only_a_live_call_successor_can_resume_the_caller ... ok
+test core::lvm::validate::tests::extra_words_are_operands_even_across_hook_replay ... ok
+test core::ltable::tests::promote_permuted_positive_keys ... ok
+test core::lvm::validate::tests::only_owned_terminal_programs_admit_sequential_fetch ... ok
+test core::lvm::validate::tests::publication_proves_direct_and_companion_control_edges ... ok
+test core::lvm::validate::tests::publication_checks_all_static_spans_even_after_a_return ... ok
+test defs::lobject::tests::numeric_accessors_require_exact_tags_and_preserve_bits ... ok
+test core::lzio::tests::count_matches_varint_at_every_reader_boundary ... ok
+test defs::lobject::tests::stack_layout_and_close_link ... ok
+test profile::window_peak ... ok
+test core::lvm::validate::tests::reject_every_reserved_opcode_even_in_unreachable_code ... ok
+test core::lobject::tests::float_remainders_match_fmod_at_significand_boundaries ... ok
+
+test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

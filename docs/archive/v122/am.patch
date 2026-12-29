@@ -1,0 +1,40 @@
+diff --git a/src/core/lvm/runtime/execute.rs b/src/core/lvm/runtime/execute.rs
+index c93ff66..099109d 100644
+--- a/src/core/lvm/runtime/execute.rs
++++ b/src/core/lvm/runtime/execute.rs
+@@ -351,7 +351,16 @@ pub(in crate::core) unsafe fn luaV_execute(
+                     OP_ADDI => arith!(OP_ADD, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
+                     OP_ADDK => arith!(OP_ADD, read!(i.b()), constant!(i.c())),
+                     OP_SUBK => arith!(OP_SUB, read!(i.b()), constant!(i.c())),
+-                    OP_MULK => arith!(OP_MUL, read!(i.b()), constant!(i.c())),
++                    OP_MULK => {
++                        let x = read!(i.b());
++                        let y = constant!(i.c());
++                        if let (Some(lf), Some(rf)) = (x.as_float(), y.as_float()) {
++                            jump!(1);
++                            store!(i.a(), TValue::float(lf * rf));
++                        } else {
++                            arith!(OP_MUL, x, y);
++                        }
++                    }
+                     OP_MODK => arith!(OP_MOD, read!(i.b()), constant!(i.c())),
+                     OP_POWK => arith!(OP_POW, read!(i.b()), constant!(i.c())),
+                     OP_DIVK => arith!(OP_DIV, read!(i.b()), constant!(i.c())),
+@@ -361,7 +370,16 @@ pub(in crate::core) unsafe fn luaV_execute(
+                     OP_BXORK => arith!(OP_BXOR, read!(i.b()), constant!(i.c())),
+                     OP_SHLI => arith!(OP_SHL, TValue::integer(i.c() as i64 - 127), read!(i.b())),
+                     OP_SHRI => arith!(OP_SHR, read!(i.b()), TValue::integer(i.c() as i64 - 127)),
+-                    OP_ADD => arith!(OP_ADD, read!(i.b()), read!(i.c())),
++                    OP_ADD => {
++                        let x = read!(i.b());
++                        let y = read!(i.c());
++                        if let (Some(lf), Some(rf)) = (x.as_float(), y.as_float()) {
++                            jump!(1);
++                            store!(i.a(), TValue::float(lf + rf));
++                        } else {
++                            arith!(OP_ADD, x, y);
++                        }
++                    }
+                     OP_SUB => arith!(OP_SUB, read!(i.b()), read!(i.c())),
+                     OP_MUL => arith!(OP_MUL, read!(i.b()), read!(i.c())),
+                     OP_MOD => arith!(OP_MOD, read!(i.b()), read!(i.c())),

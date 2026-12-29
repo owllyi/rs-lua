@@ -1,0 +1,20 @@
+2026-12-28T12:25:15Z
+bfa9abc09f0a00b4483bfa9ffa6ffbaa416eb1f7	refs/heads/main
+85cc6f916eeac8daf33bb8f387c82a0d3f5e0ef2	refs/heads/research/v9
+git fsck --full --no-dangling OK
+src / manifest / lock / toolchain identical
+Cargo.lock: OK
+target/release/lua: OK
+target/release/luac: OK
+target/release/librs_lua.a: OK
+target/handoff-example.lua: OK
+target/handoff-example.luac: OK
+target/handoff-official.luac: OK
+## main...origin/main
+## HEAD (no branch)
+Worktrees clean. Build output in main target/ only.
+lua-5.5.1-tests.tar.gz 42 files unchanged after preparation
+lua-5.5.1.tar.gz 75 files unchanged after preparation
+lua release flags verified, features full + rust-api + c-api, no PGO/JIT flags
+luac release flags verified, features full + rust-api + c-api, no PGO/JIT flags
+rs_lua release flags verified, features full + rust-api + c-api, no PGO/JIT flags

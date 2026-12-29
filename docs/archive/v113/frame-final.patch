@@ -1,0 +1,40 @@
+diff --git a/src/core/ldo.rs b/src/core/ldo.rs
+index 70b3dec..432b1c6 100644
+--- a/src/core/ldo.rs
++++ b/src/core/ldo.rs
+@@ -240,6 +240,19 @@ impl Installed {
+     }
+ }
+ 
++// The installed frame owns all slots up to limit. No allocation or hooks.
++#[inline(never)]
++unsafe fn fill_missing(l: *mut lua_State, limit: StkId) {
++    unsafe {
++        let mut top = (*l).top.ptr;
++        while top < limit {
++            (*top).set_nil();
++            top = top.add(1);
++        }
++        (*l).top.ptr = top;
++    }
++}
++
+ struct Target {
+     closure: *mut super::lfunc::LClosure,
+     proto: *mut super::lfunc::RuntimeProto,
+@@ -287,12 +300,10 @@ impl Target {
+             (*ci).transfer = Transfer { nres: 0 };
+             (*ci).status = status;
+             (*l).ci = ci;
+-            let mut top = (*l).top.ptr;
+-            while top < base.add(p.params as usize) {
+-                (*top).set_nil();
+-                top = top.add(1);
++            let limit = base.add(p.params as usize);
++            if (*l).top.ptr < limit {
++                fill_missing(l, limit);
+             }
+-            (*l).top.ptr = top;
+             count_vm!(LuaFrame);
+             Call::Lua(Installed(ci, self.closure))
+         }

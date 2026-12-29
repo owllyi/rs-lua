@@ -1,0 +1,23 @@
+diff --git a/src/core/ltable/runtime.rs b/src/core/ltable/runtime.rs
+index 83c60bd..d31db14 100644
+--- a/src/core/ltable/runtime.rs
++++ b/src/core/ltable/runtime.rs
+@@ -89,7 +89,17 @@ impl lua_State {
+             if array != 0 || hash != 0 {
+                 if RECOVER {
+                     let l = self as *mut Self;
+-                    active::scope(l, &[value], || resize(l, p, Growth { array, hash }))?;
++                    active::scope(l, &[value], || {
++                        if array != 0 {
++                            return resize(l, p, Growth { array, hash });
++                        }
++                        // A fresh hash-only table has nothing to migrate.
++                        if (*p).allocate_hash(alloc, hash).is_none() {
++                            lgc::emergency(l);
++                            (*p).allocate_hash(alloc, hash)?;
++                        }
++                        Some(())
++                    })?;
+                 } else {
+                     (*p).allocate_hash(alloc, hash)?;
+                     (*p).resize_array(alloc, array)?;

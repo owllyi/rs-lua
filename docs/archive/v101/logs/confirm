@@ -1,0 +1,62 @@
+tests/stdlib_numeric.lua OK
+tests/library_calls.lua OK
+tests/type_calls.lua OK
+tests/numeric_calls.lua OK
+tests/stdlib_ranges.lua OK
+tests/vm_iteration.lua OK
+tests/vm_reentry.lua OK
+/lab/state/stdlib-audit/fixtures/edge.lua OK
+/lab/state/stdlib-audit/fixtures/diff.lua OK
+all,case,logs,repeat,off,0.96282
+all,case,template,repeat,off,1.03729
+all,case,parseini,repeat,off,0.94292
+all,case,config,repeat,off,0.98073
+all,case,motion,repeat,off,0.97321
+all,case,routing,repeat,off,1.00538
+all,case,logs,hot,off,0.95757
+all,case,template,hot,off,1.02682
+all,case,parseini,hot,off,0.92766
+all,case,config,hot,off,0.91754
+all,case,motion,hot,off,1.03007
+all,case,routing,hot,off,1.00478
+all,case,logs,on,off,0.95865
+all,case,template,on,off,1.05589
+all,case,parseini,on,off,0.89583
+all,case,config,on,off,0.91754
+all,case,motion,on,off,0.98003
+all,case,routing,on,off,1.04671
+0,total,core,repeat,main,1.04235
+0,total,core,combo,main,1.01872
+0,total,core,lean,main,0.98954
+1,total,core,repeat,main,1.02395
+1,total,core,combo,main,1.02087
+1,total,core,lean,main,1.0072
+all,case,motion,repeat,main,0.99265
+all,case,template,repeat,main,1.07946
+all,case,parseini,repeat,main,1.09013
+all,case,objects,repeat,main,0.97915
+all,case,middleclass,repeat,main,1.10941
+all,group,libraries,repeat,main,1.04645
+all,total,core,repeat,main,1.0246
+all,total,extended,repeat,main,1.02627
+all,case,motion,combo,main,1.08395
+all,case,template,combo,main,0.98741
+all,case,parseini,combo,main,1.06602
+all,case,objects,combo,main,1.09591
+all,case,middleclass,combo,main,0.98626
+all,group,libraries,combo,main,0.98579
+all,total,core,combo,main,1.01613
+all,total,extended,combo,main,1.01376
+all,case,motion,lean,main,0.96774
+all,case,template,lean,main,0.96223
+all,case,parseini,lean,main,1.00583
+all,case,objects,lean,main,1.03096
+all,case,middleclass,lean,main,1.02218
+all,group,libraries,lean,main,1.01118
+all,total,core,lean,main,0.98841
+all,total,extended,lean,main,0.99014
+role,ref,ratio,p025,p975
+combo,main,1.0161288337485208,0.993392041345848,1.0344287679400277
+repeat,main,1.024604481790573,1.0052106080668575,1.048616092150077
+lean,main,0.9884091430274857,0.974002663499752,1.011186868676686
+combo,lean,1.0074622534958608,0.9774810849942639,1.0348205618767932
